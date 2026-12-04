@@ -32,6 +32,8 @@ export interface VerifyDispatchSubmit {
   responderIds: string[]
   /** Of those, the ones who are not on the commander's team yet: they join it as backup. */
   backupIds: string[]
+  /** Entered here when the detection has no position of its own. */
+  location?: { lat: number; lng: number }
 }
 
 /** The team nearest the casualty, as the window needs it. */
@@ -63,6 +65,8 @@ interface VerifyDispatchModalProps {
   candidates: ResponderCandidate[]
   /** True once the incident already has a response team — new picks join it. */
   hasTeam: boolean
+  /** The detection has no position (the drone sent no GPS): ask where the casualty is. */
+  needsLocation?: boolean
   onSubmit: (input: VerifyDispatchSubmit) => void
 }
 
@@ -86,8 +90,17 @@ export function VerifyDispatchModal({
   otherTeamMemberIds,
   candidates,
   hasTeam,
+  needsLocation = false,
   onSubmit,
 }: VerifyDispatchModalProps) {
+  const [latText, setLatText] = useState('')
+  const [lngText, setLngText] = useState('')
+  const lat = Number(latText)
+  const lng = Number(lngText)
+  const locationValid =
+    latText.trim() !== '' && lngText.trim() !== '' && Number.isFinite(lat) && Number.isFinite(lng) &&
+    Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+  const askLocation = needsLocation && mode === 'verify'
   const [priority, setPriority] = useState<IncidentPriority>(suggestedPriority)
   const [notes, setNotes] = useState('')
   // With a team, its available members are already chosen, plus the nearest
@@ -118,6 +131,7 @@ export function VerifyDispatchModal({
       notes,
       responderIds,
       backupIds: myTeam ? responderIds.filter((id) => !myTeam.memberIds.includes(id)) : [],
+      location: askLocation && locationValid ? { lat, lng } : undefined,
     })
   }
 
@@ -138,7 +152,7 @@ export function VerifyDispatchModal({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={!isVerify && selectedCount === 0}>
+          <Button onClick={submit} disabled={(!isVerify && selectedCount === 0) || (askLocation && !locationValid)}>
             {isVerify ? <CheckCircle2 className="size-4" /> : <Send className="size-4" />}
             {submitLabel}
           </Button>
@@ -166,6 +180,34 @@ export function VerifyDispatchModal({
                   className="w-full resize-none rounded-md border border-border-strong bg-surface-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 />
               </div>
+
+              {askLocation ? (
+                <fieldset>
+                  <legend className="mb-1 text-sm font-medium text-foreground">Where is the casualty?</legend>
+                  <p className="mb-1.5 text-xs text-foreground-secondary">
+                    The drone sent no GPS for this detection. Enter the location (from the pilot, radio, or the map) to
+                    create the incident.
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      aria-label="Latitude"
+                      inputMode="decimal"
+                      placeholder="Latitude, e.g. 10.3157"
+                      value={latText}
+                      onChange={(event) => setLatText(event.target.value)}
+                      className="rounded-md border border-border-strong bg-surface-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    />
+                    <input
+                      aria-label="Longitude"
+                      inputMode="decimal"
+                      placeholder="Longitude, e.g. 123.8854"
+                      value={lngText}
+                      onChange={(event) => setLngText(event.target.value)}
+                      className="rounded-md border border-border-strong bg-surface-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                    />
+                  </div>
+                </fieldset>
+              ) : null}
 
               <fieldset>
                 <legend className="mb-1.5 text-sm font-medium text-foreground">Incident priority</legend>

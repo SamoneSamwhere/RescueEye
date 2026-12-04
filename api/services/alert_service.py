@@ -21,6 +21,7 @@ WebSocket so Command Staff see delivery as it happens.
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 from datetime import datetime, timezone
 
@@ -54,6 +55,9 @@ _RANK = {"SENT": 0, "DELIVERED": 1, "READ": 2}
 
 # Seconds after sending at which the provider is asked whether it delivered.
 SMS_CHECKS_S = (10, 30, 60, 120, 300)
+# A send the gateway refuses (network blip, gateway busy) is tried once more
+# after this long before the alert is marked FAILED.
+SMS_RETRY_S = float(os.getenv("SMS_RETRY_S", "20"))
 PUSH_CHECKS_S = (15, 60, 300)
 
 
@@ -114,7 +118,10 @@ def compose_message(incident: dict, label: str | None = None, place: str | None 
     gps = f"GPS: {lat:.5f}, {lng:.5f}"
     # No https:// - phones still make it a tappable link, and it saves 8 characters.
     map_link = f"maps.google.com/?q={lat:.5f},{lng:.5f}"
-    tail = "Open RescueEye to accept or decline."
+    # With replies forwarded to the API (routers/sms_inbound.py), a responder
+    # with no data can answer by text.
+    tail = ("Reply 1 to accept, 2 to decline." if os.getenv("SMS_INBOUND_KEY", "").strip()
+            else "Open RescueEye to accept or decline.")
 
     description = " ".join((incident.get("description") or "").split())
     if description and not description.endswith((".", "!", "?")):
@@ -197,6 +204,10 @@ async def set_status(alert: dict, new_status: str, actor_id: int, *, acknowledge
     if "acknowledgedAt" in patch:
         await _audit(alert["id"], "acknowledgedAt", None, patch["acknowledgedAt"], actor_id)
     await _publish(updated)
+    if patch.get("status") == "FAILED" and alert.get("alertType") in ("SMS", "PUSH"):
+        # Both failing means the responder never heard: services/mission_watch.py steps in early.
+        from services import mission_watch
+        mission_watch.delivery_failed(alert.get("incidentId"), alert.get("recipientId"), alert["alertType"])
     return updated
 
 
@@ -226,12 +237,35 @@ async def _deliver_sms(alert: dict, phone: str | None, actor_id: int) -> dict:
         return await set_status(alert, "FAILED", actor_id)
     gateway = get_sms_gateway()
     result = await gateway.send(number, alert["message"])
+    from services import health_monitor
+    health_monitor.sms_result(result.ok)
     if not result.ok:
-        logger.warning(f"[alerts] SMS alert {alert['id']} failed: {result.error}")
-        return await set_status(alert, "FAILED", actor_id)
+        logger.warning(f"[alerts] SMS alert {alert['id']} failed ({result.error}); retrying in {SMS_RETRY_S:g}s")
+        asyncio.create_task(_retry_sms(alert, number, actor_id))
+        return alert
     if result.provider_id:
         asyncio.create_task(_follow_delivery(alert, gateway.delivery_state, result.provider_id, SMS_CHECKS_S, actor_id))
     return alert
+
+
+async def _retry_sms(alert: dict, number: str, actor_id: int) -> None:
+    """The one retry of a refused SMS; FAILED only if that fails too."""
+    await asyncio.sleep(SMS_RETRY_S)
+    gateway = get_sms_gateway()
+    try:
+        result = await gateway.send(number, alert["message"])
+    except Exception as exc:  # noqa: BLE001
+        logger.warning(f"[alerts] SMS alert {alert['id']} retry raised: {exc}")
+        result = None
+    from services import health_monitor
+    health_monitor.sms_result(result is not None and result.ok)
+    if result is None or not result.ok:
+        logger.warning(f"[alerts] SMS alert {alert['id']} failed after retry")
+        current = await supabase_db.select("alert", id=alert["id"])
+        await set_status(current[0] if current else alert, "FAILED", actor_id)
+        return
+    if result.provider_id:
+        asyncio.create_task(_follow_delivery(alert, gateway.delivery_state, result.provider_id, SMS_CHECKS_S, actor_id))
 
 
 async def _deliver_push(alert: dict, token: str | None, actor_id: int) -> dict:

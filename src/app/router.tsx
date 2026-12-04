@@ -49,6 +49,7 @@ import { SystemAdminLayout } from './layouts/SystemAdminLayout'
 import { AgencyAdminLayout } from './layouts/AgencyAdminLayout'
 import { CommandStaffLayout } from './layouts/CommandStaffLayout'
 import { CasualtyAlertPopup } from '../components/detections'
+import { ServerNotices } from '../components/system/ServerNotices'
 
 const fieldResponderRoutes: RouteObject = {
         element: (
@@ -153,6 +154,7 @@ const websiteRouter = () =>
               <CommandStaffLayout />
               {/* Outside the pages, so a casualty pops up wherever the operator is. */}
               <CasualtyAlertPopup />
+              <ServerNotices />
               <OperationsSync />
               <TeamAutoReplace />
             </CommandStaffDataProvider>

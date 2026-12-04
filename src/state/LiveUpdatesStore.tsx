@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { API_BASE_URL } from '../lib/apiClient'
 import { notifySessionExpired, withToken } from '../lib/sessionToken'
@@ -8,6 +8,7 @@ import { useMissionStore } from './MissionStore'
 import { upsertAlert } from '../features/alerts'
 import type { AlertRecord } from '../features/alerts'
 import type { Mission } from '../types/mission'
+import type { Detection } from '../types/detection'
 
 /** A responder's latest GPS fix from their own device, as pushed by the API. */
 export interface LiveResponderPosition {
@@ -25,6 +26,24 @@ type LiveMessage =
   | { type: 'mission'; mission: Mission }
   | { type: 'alert'; alert: AlertRecord }
   | { type: 'team'; team: unknown }
+  | { type: 'mission_unanswered'; reason: string; mission: Mission; redispatchedTo: string | null }
+  | { type: 'system_health'; issues: ServerIssue[] }
+  | { type: 'casualty_detected'; detection: Detection & { apiDetectionId?: string } }
+
+/** A problem the server reports on its own (api/services/health_monitor.py). */
+export interface ServerIssue {
+  key: string
+  severity: 'warning' | 'critical'
+  message: string
+}
+
+/** Something the server stepped in on or warns about, shown to Command Staff until dismissed. */
+export interface ServerNotice {
+  id: string
+  severity: 'warning' | 'critical' | 'info'
+  message: string
+  at: string
+}
 
 /** What the app sends up the socket: this responder's GPS fix. */
 export interface OutgoingLocationMessage {
@@ -45,6 +64,13 @@ interface LiveUpdatesContextValue {
   connected: boolean
   /** Sends a message if the socket is open; returns false (and sends nothing) otherwise. */
   send: (message: OutgoingLocationMessage) => boolean
+  /** Unanswered dispatches the server followed up on (api/services/mission_watch.py). */
+  notices: ServerNotice[]
+  /** Current system problems (feeds down, models not loaded, SMS failing...). */
+  issues: ServerIssue[]
+  dismissNotice: (id: string) => void
+  /** Called with every casualty the server queues or refreshes for review; returns an unsubscribe. */
+  onServerCasualty: (listener: (detection: Detection & { apiDetectionId?: string }) => void) => () => void
 }
 
 const LiveUpdatesContext = createContext<LiveUpdatesContextValue | undefined>(undefined)
@@ -69,7 +95,10 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [positions, setPositions] = useState<Record<string, LiveResponderPosition>>({})
   const [connected, setConnected] = useState(false)
+  const [notices, setNotices] = useState<ServerNotice[]>([])
+  const [issues, setIssues] = useState<ServerIssue[]>([])
   const socketRef = useRef<WebSocket | null>(null)
+  const casualtyListeners = useRef(new Set<(detection: Detection & { apiDetectionId?: string }) => void>())
 
   const applyMission = useRef(applyRemoteMission)
   useEffect(() => {
@@ -99,6 +128,29 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
       } else if (message.type === 'team') {
         // A team was formed, changed or disbanded on some console: refetch.
         void queryClient.invalidateQueries({ queryKey: ['teams'] })
+      } else if (message.type === 'mission_unanswered') {
+        const why =
+          message.reason === 'declined'
+            ? 'was declined and nobody else is on the incident'
+            : message.reason === 'alerts_failed'
+              ? 'could not reach the responder (SMS and app alert both failed)'
+              : 'has not been answered'
+        const next = message.redispatchedTo
+          ? ' The next nearest available responder was alerted automatically.'
+          : ' Choose another responder for this incident.'
+        setNotices((prev) => [
+          ...prev.filter((n) => n.id !== message.mission.id),
+          {
+            id: message.mission.id,
+            severity: message.redispatchedTo ? 'warning' : 'critical',
+            message: `A dispatch for incident ${message.mission.incidentId} ${why}.${next}`,
+            at: new Date().toISOString(),
+          },
+        ])
+      } else if (message.type === 'system_health') {
+        setIssues(message.issues)
+      } else if (message.type === 'casualty_detected') {
+        casualtyListeners.current.forEach((listener) => listener(message.detection))
       }
     }
 
@@ -147,7 +199,19 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     return true
   }
 
-  return <LiveUpdatesContext.Provider value={{ positions, connected, send }}>{children}</LiveUpdatesContext.Provider>
+  const dismissNotice = (id: string) => setNotices((prev) => prev.filter((n) => n.id !== id))
+  const onServerCasualty = useCallback((listener: (detection: Detection & { apiDetectionId?: string }) => void) => {
+    casualtyListeners.current.add(listener)
+    return () => {
+      casualtyListeners.current.delete(listener)
+    }
+  }, [])
+
+  return (
+    <LiveUpdatesContext.Provider value={{ positions, connected, send, notices, issues, dismissNotice, onServerCasualty }}>
+      {children}
+    </LiveUpdatesContext.Provider>
+  )
 }
 
 export function useLiveUpdates() {

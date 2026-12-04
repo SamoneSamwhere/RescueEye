@@ -1,4 +1,5 @@
 import { supabase } from '../lib/supabase'
+import { api } from '../lib/apiClient'
 import type { IncidentType } from '../lib/incidentClassification'
 import type { IncidentPriority } from '../types/incident'
 
@@ -32,25 +33,15 @@ export async function insertIncident(input: {
   lng: number
   description?: string
 }): Promise<IncidentRow> {
-  const nowIso = new Date().toISOString()
-  const { data, error } = await supabase
-    .from('incident')
-    .insert({
-      agencyId: input.agencyId,
-      reportedBy: input.reportedBy,
-      incidentType: input.incidentType,
-      severity: input.severity,
-      status: 'OPEN',
-      lat: input.lat,
-      lng: input.lng,
-      description: input.description || null,
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    })
-    .select()
-    .single()
-  if (error) throw error
-  return data as IncidentRow
+  // Through the API (api/routers/records.py): it takes the agency and reporter
+  // from the session and checks the type, severity and coordinates.
+  return api.post<IncidentRow>('/records/incidents', {
+    incidentType: input.incidentType,
+    severity: input.severity,
+    lat: input.lat,
+    lng: input.lng,
+    description: input.description || null,
+  })
 }
 
 export async function getIncidentsByIds(ids: number[]): Promise<IncidentRow[]> {

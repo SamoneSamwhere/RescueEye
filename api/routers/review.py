@@ -69,6 +69,13 @@ async def save_detection(
         "mediaAsset": media if isinstance(media, dict) else (existing[0]["mediaAsset"] if existing else None),
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }))
+    # Keep the server's own casualty queue (services/detection_persist.py) in
+    # step with what screens save and decide.
+    from services import detection_persist
+    if status != "PENDING":
+        detection_persist.reviewed(str(agency), detection_id)
+    elif detection.get("category") == "CASUALTY":
+        detection_persist.screen_saved(str(agency), detection_id, detection)
     return {"saved": True}
 
 

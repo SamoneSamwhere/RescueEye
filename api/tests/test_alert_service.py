@@ -133,7 +133,19 @@ def test_failed_sms_still_delivers_push_and_dashboard(env, monkeypatch):
 
     alerts = asyncio.run(alert_service.dispatch(7, [21], dispatched_by=3))
     by_type = {a["alertType"]: a["status"] for a in alerts}
-    assert by_type == {"SMS": "FAILED", "PUSH": "SENT", "DASHBOARD": "SENT"}
+    # A refused SMS gets one retry (SMS_RETRY_S later) before it counts as FAILED.
+    assert by_type == {"SMS": "SENT", "PUSH": "SENT", "DASHBOARD": "SENT"}
+
+
+def test_an_sms_that_fails_its_retry_too_is_marked_failed(env, monkeypatch):
+    db, _ = env
+    _use_sms(monkeypatch, FakeSms(ok=False))
+    monkeypatch.setattr(alert_service, "SMS_RETRY_S", 0)
+    alerts = asyncio.run(alert_service.dispatch(7, [21], dispatched_by=3))
+    sms = next(a for a in alerts if a["alertType"] == "SMS")
+    row = next(r for r in db.tables["alert"] if r["id"] == sms["id"])
+    asyncio.run(alert_service._retry_sms(row, "09171234567", 3))
+    assert next(r for r in db.tables["alert"] if r["id"] == sms["id"])["status"] == "FAILED"
 
 
 def test_only_existing_incidents_can_be_dispatched(env, monkeypatch):

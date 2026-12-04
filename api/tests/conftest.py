@@ -12,6 +12,10 @@ import os
 
 os.environ.setdefault("NTFY_MIN_CONF", "2.0")
 os.environ.setdefault("INCIDENT_CONF_MIN", "2.0")
+# Background loops stay off in tests (each test drives what it needs directly).
+os.environ.setdefault("SERVER_DETECTION", "false")
+os.environ.setdefault("MISSION_WATCH", "false")
+os.environ.setdefault("HEALTH_MONITOR", "false")
 
 import base64
 import io

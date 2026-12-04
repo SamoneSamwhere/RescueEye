@@ -21,6 +21,7 @@ import { suggestPriority } from '../lib/priority'
 import { useCasualtyAssessment, TEAM_SIZE_LABEL } from '../features/assessment/useCasualtyAssessment'
 import { membersOfOtherTeams, nearestTeam, useAddBackup, useTeams } from '../features/teams/useTeams'
 import type { DetectionValidationStatus } from '../types/detection'
+import { hasLocation } from '../types/detection'
 import { PageHelpButton } from '../components/help/PageHelpButton'
 
 type StatusFilter = DetectionValidationStatus | 'ALL'
@@ -139,12 +140,12 @@ export function CommandStaffDetectionReviewPage() {
     } — each mission starts as PENDING.`
   }
 
-  async function handleVerifySubmit({ priority, notes, responderIds, backupIds }: VerifyDispatchSubmit) {
+  async function handleVerifySubmit({ priority, notes, responderIds, backupIds, location }: VerifyDispatchSubmit) {
     if (!selectedDetection) return
     const detectionId = selectedDetection.id
     let incidentId: string | null
     try {
-      incidentId = await verifyDetection(detectionId, priority, notes)
+      incidentId = await verifyDetection(detectionId, priority, notes, location)
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'The incident could not be saved. The detection is still pending.',
@@ -222,6 +223,7 @@ export function CommandStaffDetectionReviewPage() {
           otherTeamMemberIds={membersOfOtherTeams(allTeams, myTeam?.id)}
           candidates={responderCandidates}
           hasTeam={teamMemberNames.length > 0}
+          needsLocation={!hasLocation(selectedDetection)}
           onSubmit={dialog === 'verify' ? handleVerifySubmit : handleDispatchSubmit}
         />
       ) : null}

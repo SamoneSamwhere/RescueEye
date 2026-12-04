@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { mockMissions } from '../data/mockMissions'
 import { demoSeed } from '../lib/demoMode'
-import { api } from '../lib/apiClient'
+import { api, ApiError } from '../lib/apiClient'
 import type { Mission } from '../types/mission'
 
 interface MissionStoreContextValue {
@@ -18,10 +18,76 @@ interface MissionStoreContextValue {
 
 const MissionStoreContext = createContext<MissionStoreContextValue | undefined>(undefined)
 
+/**
+ * Mission changes made with no connection - a responder pressing Accept or
+ * Arrived where there is no signal - are kept on the device and sent when it
+ * comes back, instead of being lost. Only the latest state of each mission is
+ * kept. A change the server refuses (not a connection problem) is dropped.
+ */
+const OUTBOX_KEY = 'rescueeye.missionOutbox'
+
+function readOutbox(): Record<string, Mission> {
+  try {
+    return JSON.parse(localStorage.getItem(OUTBOX_KEY) || '{}') as Record<string, Mission>
+  } catch {
+    return {}
+  }
+}
+
+function writeOutbox(outbox: Record<string, Mission>) {
+  try {
+    if (Object.keys(outbox).length === 0) localStorage.removeItem(OUTBOX_KEY)
+    else localStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox))
+  } catch {
+    // Storage full or blocked: the change is lost as before, nothing else breaks.
+  }
+}
+
+function isOffline(error: unknown) {
+  return error instanceof ApiError && error.status === 0
+}
+
+async function sendMission(mission: Mission): Promise<'sent' | 'offline' | 'refused'> {
+  try {
+    await api.put(`/missions/${encodeURIComponent(mission.id)}`, mission)
+    return 'sent'
+  } catch (error) {
+    if (isOffline(error)) return 'offline'
+    console.warn(`[missions] the API refused ${mission.id}`, error)
+    return 'refused'
+  }
+}
+
+let flushing = false
+
+/** Sends whatever was kept while offline, oldest change first per mission. */
+export async function flushMissionOutbox() {
+  if (flushing) return
+  flushing = true
+  try {
+    for (const mission of Object.values(readOutbox())) {
+      const result = await sendMission(mission)
+      if (result === 'offline') break
+      const outbox = readOutbox()
+      // Only clear it if no newer change for this mission was queued meanwhile.
+      if (outbox[mission.id] && JSON.stringify(outbox[mission.id]) === JSON.stringify(mission)) {
+        delete outbox[mission.id]
+        writeOutbox(outbox)
+      }
+    }
+  } finally {
+    flushing = false
+  }
+}
+
 /** Best-effort: the backend being down must not block a responder's button press. */
 function writeBack(mission: Mission) {
-  api.put(`/missions/${encodeURIComponent(mission.id)}`, mission).catch((error: unknown) => {
-    console.warn(`[missions] could not write ${mission.id} back to the API`, error)
+  void sendMission(mission).then((result) => {
+    if (result === 'offline') {
+      writeOutbox({ ...readOutbox(), [mission.id]: mission })
+    } else if (result === 'sent') {
+      void flushMissionOutbox()
+    }
   })
 }
 
@@ -43,6 +109,19 @@ export function MissionStoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     missionsRef.current = missions
   })
+
+  // Send changes kept while offline as soon as the connection is back, and
+  // keep trying quietly in case the 'online' event never fires (a weak signal).
+  useEffect(() => {
+    void flushMissionOutbox()
+    const onOnline = () => void flushMissionOutbox()
+    window.addEventListener('online', onOnline)
+    const timer = setInterval(onOnline, 20_000)
+    return () => {
+      window.removeEventListener('online', onOnline)
+      clearInterval(timer)
+    }
+  }, [])
 
   function addMission(mission: Mission) {
     setMissions((prev) => [...prev, mission])

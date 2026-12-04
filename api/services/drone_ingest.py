@@ -120,6 +120,13 @@ def set_registered(drones: list[dict]) -> None:
     paths = {drone_stream_path(d["id"], d.get("callsign") or "drone"): d.get("callsign") or "Drone" for d in drones}
     agencies = {drone_stream_path(d["id"], d.get("callsign") or "drone"): str(d["agencyId"])
                 for d in drones if d.get("agencyId") is not None}
+    # The registered operator's phone places the drone when nothing better
+    # does (services/drone_locations.py). Keyed by stream name, as feeds are.
+    from services import drone_locations
+    drone_locations.set_operators({
+        drone_stream_path(d["id"], d.get("callsign") or "drone").split("/", 1)[1]: str(d["assignedOperatorId"])
+        for d in drones if d.get("assignedOperatorId") is not None
+    })
     with _state_lock:
         _registered.clear()
         _registered.update(paths)
@@ -142,7 +149,7 @@ def _refresh_registered() -> None:
     try:
         url, key = supabase_db._config()
         res = httpx.get(
-            f"{url}/rest/v1/drone", params={"select": "id,callsign,agencyId"},
+            f"{url}/rest/v1/drone", params={"select": "id,callsign,agencyId,assignedOperatorId"},
             headers={"apikey": key, "Authorization": f"Bearer {key}"}, timeout=5,
         )
         res.raise_for_status()

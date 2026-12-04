@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { api, ApiError, apiErrorText } from '../lib/apiClient'
 import { supabase, handleDatabaseError } from '../lib/supabase'
 
 export interface DroneRecord {
@@ -156,51 +157,17 @@ export function useDroneDatabase() {
     setError(null)
 
     try {
-      // Validate uniqueness
-      const serialExists = await checkSerialNumberExists(droneData.serialNumber)
-      if (serialExists) {
-        throw new Error('This serial number is already registered.')
-      }
-
-      if (droneData.registrationNumber) {
-        const regExists = await checkRegistrationNumberExists(droneData.registrationNumber)
-        if (regExists) {
-          throw new Error('This registration number is already in use.')
-        }
-      }
-
-      const { data, error: dbError } = await supabase
-        .from('drone')
-        .insert([
-          {
-            callsign: droneData.callsign,
-            manufacturer: droneData.manufacturer,
-            model: droneData.model,
-            droneType: droneData.droneType,
-            serialNumber: droneData.serialNumber.trim(),
-            registrationNumber: droneData.registrationNumber?.trim() || null,
-            operationalStatus: droneData.operationalStatus || 'ACTIVE',
-            dateAcquired: droneData.dateAcquired,
-            lastInspectionDate: droneData.lastInspectionDate || null,
-            notes: droneData.notes || null,
-            assignedOperatorId: droneData.assignedOperatorId || null,
-            status: 'IDLE',
-            agencyId: droneData.agencyId,
-            addedBy: droneData.addedBy,
-            createdAt: new Date().toISOString(),
-            updatedAt: new Date().toISOString(),
-          },
-        ])
-        .select()
-        .single()
-
-      if (dbError) {
-        throw dbError
-      }
-
+      // Through the API (api/routers/records.py): it checks the caller's role
+      // and agency, the fields, and that serial and registration numbers are unused.
+      const { agencyId: _agency, addedBy: _addedBy, ...body } = droneData
+      const data = await api.post<DroneRecord>('/records/drones', {
+        ...body,
+        serialNumber: body.serialNumber.trim(),
+        registrationNumber: body.registrationNumber?.trim() || null,
+      })
       return { data, error: null }
     } catch (err) {
-      const errorMsg = handleDatabaseError(err)
+      const errorMsg = err instanceof ApiError ? apiErrorText(err) : handleDatabaseError(err)
       setError(errorMsg)
       return { data: null, error: errorMsg }
     } finally {
@@ -219,20 +186,12 @@ export function useDroneDatabase() {
     setError(null)
 
     try {
-      const { data, error: dbError } = await supabase
-        .from('drone')
-        .update({ ...updates, updatedAt: new Date().toISOString() })
-        .eq('id', droneId)
-        .select()
-        .single()
-
-      if (dbError) {
-        throw dbError
-      }
-
+      const { id: _id, agencyId: _agency, addedBy: _addedBy, createdAt: _created, updatedAt: _updated,
+        lastLat: _lat, lastLng: _lng, ...allowed } = updates
+      const data = await api.patch<DroneRecord>(`/records/drones/${droneId}`, allowed)
       return { data, error: null }
     } catch (err) {
-      const errorMsg = handleDatabaseError(err)
+      const errorMsg = err instanceof ApiError ? apiErrorText(err) : handleDatabaseError(err)
       setError(errorMsg)
       return { data: null, error: errorMsg }
     } finally {
@@ -248,19 +207,10 @@ export function useDroneDatabase() {
     setError(null)
 
     try {
-      const { data, error: dbError } = await supabase.from('drone').delete().eq('id', droneId).select('id')
-
-      if (dbError) {
-        throw dbError
-      }
-      // Row-level security hides rows rather than refusing, so a blocked delete "succeeds" on nothing.
-      if (!data || data.length === 0) {
-        throw new Error("This drone couldn't be removed. It may already be gone, or you may not have permission.")
-      }
-
+      await api.delete(`/records/drones/${droneId}`)
       return { data: true, error: null }
     } catch (err) {
-      const errorMsg = handleDatabaseError(err)
+      const errorMsg = err instanceof ApiError ? apiErrorText(err) : handleDatabaseError(err)
       setError(errorMsg)
       return { data: null, error: errorMsg }
     } finally {

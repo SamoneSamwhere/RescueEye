@@ -32,6 +32,10 @@ export interface Feed {
    * for each, and DJI Fly does not send the gimbal angle, so the operator says.
    */
   cameraView?: CameraView
+  /** Who chose cameraView: by hand, by default, or automatically from the horizon in view. */
+  cameraViewSource?: 'default' | 'operator' | 'auto'
+  /** 'angled' when the picture shows the horizon but the feed was set to straight down by hand. */
+  cameraViewHint?: CameraView | null
 }
 
 export type CameraView = 'down' | 'angled'

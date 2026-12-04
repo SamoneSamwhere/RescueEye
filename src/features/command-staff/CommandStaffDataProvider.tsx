@@ -19,8 +19,9 @@ import { useDetectionStore } from '../../state/DetectionStore'
 import { useMediaAssetStore } from '../../state/MediaAssetStore'
 import { useNotificationStore } from '../../state/NotificationStore'
 import { useDroneStore } from '../../state/DroneStore'
+import { useLiveUpdates } from '../../state/LiveUpdatesStore'
 import { useDroneDatabase } from '../../db/useDroneDatabase'
-import { useLiveDetections } from '../media/useLiveDetections'
+import { detectionSnapshotUrl, useLiveDetections } from '../media/useLiveDetections'
 import { useResponderPositions } from '../media/useResponderPositions'
 import type { DroneRecord } from '../../db/useDroneDatabase'
 import { insertIncident } from '../../db/incidents'
@@ -60,7 +61,13 @@ interface CommandStaffDataContextValue {
    * Returns the new Incident's id, or null if the detection could not be verified.
    * Rejects if a real account's incident could not be saved to the database.
    */
-  verifyDetection: (detectionId: string, priority: IncidentPriority, notes: string) => Promise<string | null>
+  verifyDetection: (
+    detectionId: string,
+    priority: IncidentPriority,
+    notes: string,
+    /** Where the casualty is, for a detection that has no position (DJI Fly sends no GPS). */
+    manualLocation?: { lat: number; lng: number },
+  ) => Promise<string | null>
   rejectDetection: (detectionId: string, notes: string) => void
   updateIncidentPriority: (incidentId: string, priority: IncidentPriority) => void
   /** Alerts the selected responders; together they form (or join) the incident's response team. */
@@ -157,7 +164,15 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
             knownAssets.add(mediaAsset.id)
             addMediaAsset(mediaAsset)
           }
-          if (!knownDetections.has(detection.id)) storeAddDetection(detection)
+          if (knownDetections.has(detection.id)) continue
+          // Saved by the server's own detection (api/services/detection_persist.py),
+          // which cannot put a session token in the crop's URL: build it here.
+          const fromServer = detection as Detection & { apiDetectionId?: string }
+          storeAddDetection(
+            !fromServer.snapshotUrl && fromServer.apiDetectionId
+              ? { ...detection, snapshotUrl: detectionSnapshotUrl(fromServer.apiDetectionId) }
+              : detection,
+          )
         }
       })
       .catch((err: unknown) => console.warn('Could not load saved detections', err))
@@ -221,6 +236,37 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
       capturedAt: now().toISOString(),
     })
   }, [agencyId, liveFeedAssetId, liveFeedAsset, addMediaAsset])
+
+  // The server queues real agencies' casualties itself (api/services/detection_persist.py)
+  // and decides which sightings are the same person; its records arrive here.
+  const { onServerCasualty } = useLiveUpdates()
+  useEffect(() => {
+    if (!realAccount) return
+    return onServerCasualty((incoming) => {
+      const detection: Detection = incoming.apiDetectionId
+        ? { ...incoming, snapshotUrl: detectionSnapshotUrl(incoming.apiDetectionId) }
+        : incoming
+      const known = latest.current.detections.find((d) => d.id === detection.id)
+      if (!known) {
+        if (latest.current.mediaAssets.some((m) => m.id === detection.mediaAssetId)) storeAddDetection(detection)
+        return
+      }
+      // A decision already made is never reopened by a later sighting.
+      if (known.validationStatus !== 'PENDING') return
+      updateDetection(detection.id, {
+        confidence: detection.confidence,
+        boundingBox: detection.boundingBox,
+        location: detection.location ?? known.location,
+        detectedAt: detection.detectedAt,
+        snapshotUrl: detection.snapshotUrl ?? known.snapshotUrl,
+        casualtyScore: detection.casualtyScore,
+        casualtyReasons: detection.casualtyReasons,
+        sceneDamage: detection.sceneDamage,
+        locationSource: detection.locationSource,
+        locationAccuracyM: detection.locationAccuracyM,
+      })
+    })
+  }, [realAccount, onServerCasualty, storeAddDetection, updateDetection])
 
   // Fire-and-forget: the hook pushes into the detection store, which every
   // screen already reads. Its reachability state isn't surfaced yet — worth
@@ -339,14 +385,30 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
    * verified and that a new incident now exists. No-ops if the detection
    * has already been reviewed.
    */
-  async function verifyDetection(detectionId: string, priority: IncidentPriority, notes: string): Promise<string | null> {
+  async function verifyDetection(
+    detectionId: string,
+    priority: IncidentPriority,
+    notes: string,
+    manualLocation?: { lat: number; lng: number },
+  ): Promise<string | null> {
     if (!session || !agencyId) return null
-    const detection = detections.find((d) => d.id === detectionId)
-    if (!detection || detection.validationStatus !== 'PENDING') return null
+    const found = detections.find((d) => d.id === detectionId)
+    if (!found || found.validationStatus !== 'PENDING') return null
+    // No position from the drone: Command Staff may place the casualty themselves
+    // (from radio, the pilot, or the map) rather than leave it unverifiable.
+    let detection = found
+    if (!hasLocation(found) && manualLocation) {
+      const { lat, lng } = manualLocation
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        throw new Error('That location is not a valid latitude and longitude.')
+      }
+      detection = { ...found, location: { lat, lng }, locationSource: 'manual', locationAccuracyM: undefined }
+      updateDetection(detectionId, { location: detection.location, locationSource: 'manual', locationAccuracyM: undefined })
+    }
     // An incident is a place responders go. With no position there is nowhere
     // to send them, so the detection stays pending (it can still be rejected).
     if (!hasLocation(detection)) {
-      throw new Error('This detection has no location (the drone sent no GPS), so it cannot become an incident yet.')
+      throw new Error('This detection has no location (the drone sent no GPS). Enter where the casualty is to verify it.')
     }
 
     // A real account records the incident in the database first, and uses its

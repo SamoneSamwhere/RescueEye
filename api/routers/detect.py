@@ -415,9 +415,12 @@ def _run_victim_ort_sahi(frame: np.ndarray) -> tuple[list[dict], float]:
     """
     SAHI (Slicing Aided Hyper Inference):
     - Pass 1: full frame letterboxed to 1280 (high-res global pass)
-    - Pass 2…N: NxN overlapping tiles each letterboxed to 640 (zoom-in pass)
+    - Pass 2…N: NxN overlapping tiles, each letterboxed to the model's full
+      input size, so a 2x2 grid shows every subject about twice as large
     All detections merged then NMS'd together. Catches tiny people that the
-    full-frame pass misses at altitude.
+    full-frame pass misses at altitude. Measured 2026-12-04 on UAV-SAR (547
+    people ~30-40 px): off AP 0.621 / recall 0.50 / precision 0.83; on (2x2,
+    SAHI_SKIP_CONF 0.65) AP 0.716 / recall 0.62 / precision 0.78, ~7% slower.
     """
     sess = get_victim_ort_session()
     t0   = time.perf_counter()
@@ -1182,6 +1185,14 @@ def _analyse(jpeg: bytes, stream: StreamState, want_annotation: bool,
         # happened — the responder veto below must not act on a position that
         # is really the aircraft's, or a drone hovering near one rescuer would
         # suppress every casualty in the frame.
+        # A horizon in view means the camera is tilted, whatever the feed was
+        # left set to (services/camera_view_auto.py). Telemetry still wins.
+        if stream.key and not (location and location.gimbal_pitch_deg is not None):
+            try:
+                from services import camera_view_auto
+                camera_view_auto.observe(feed_registry.get_feed(stream.key), frame)
+            except feed_registry.FeedNotFound:
+                pass
         pitch_deg = _camera_pitch(stream.key, location)
         annotated = []
         for i, d in enumerate(detections):

@@ -21,6 +21,9 @@ from routers import review as review_router
 from routers import operations as operations_router
 from routers import teams as teams_router
 from routers import agency_documents as agency_documents_router
+from routers import records as records_router
+from routers import sms_inbound as sms_inbound_router
+from routers import reports as reports_router
 from routers.deps import SIGNED_IN
 from services import feed_registry
 from services import drone_ingest
@@ -58,9 +61,20 @@ async def lifespan(_app: FastAPI):
     # Always-on drone ingest: drones stream in whenever they go live.
     drone_ingest.start()
 
+    # Background work that must not depend on someone having a page open:
+    # detection on every live feed, follow-up on unanswered dispatches, and
+    # health warnings (services/detection_loop.py, mission_watch.py, health_monitor.py).
+    from services import detection_loop, health_monitor, mission_watch
+    detection_loop.start()
+    mission_watch.start()
+    health_monitor.start()
+
     yield
 
     logger.info("[shutdown] Stopping stream producer ...")
+    await detection_loop.stop()
+    await mission_watch.stop()
+    await health_monitor.stop()
     drone_ingest.stop()
     stream.shutdown()
 
@@ -139,6 +153,9 @@ app.include_router(alerts_router.router,    prefix="/alerts",     tags=["alerts"
 app.include_router(operations_router.router, prefix="/operations", tags=["operations"], dependencies=[SIGNED_IN])
 app.include_router(teams_router.router,       prefix="/teams",      tags=["teams"], dependencies=[SIGNED_IN])
 app.include_router(agency_documents_router.router, prefix="/agencies", tags=["agencies"])  # upload pass or sign-in, checked per endpoint
+app.include_router(records_router.router,    prefix="/records",    tags=["records"], dependencies=[SIGNED_IN])
+app.include_router(sms_inbound_router.router, prefix="/sms", tags=["sms"])  # provider webhook: SMS_INBOUND_KEY, checked in the route
+app.include_router(reports_router.router,    prefix="/reports",    tags=["reports"], dependencies=[SIGNED_IN])
 
 
 @app.get("/health", tags=["system"])

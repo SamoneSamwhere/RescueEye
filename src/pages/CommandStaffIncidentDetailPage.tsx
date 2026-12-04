@@ -1,5 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
-import { ArrowLeft, CheckCircle2, Archive, Send, Tag, Gauge, Clock, Flame, Users } from 'lucide-react'
+import { ArrowLeft, CheckCircle2, Archive, Send, Tag, Gauge, Clock, Flame, Users, Download } from 'lucide-react'
+import { apiUrl } from '../lib/apiClient'
+import { withToken } from '../lib/sessionToken'
 import { PageHeader } from '../components/layout'
 import { Reveal } from '../components/landing/Reveal'
 import { Panel, Button, PriorityBadge, Badge, DetectionStatusBadge, MissionStatusBadge, EmptyState, DetailField } from '../components/ui'
@@ -112,13 +114,27 @@ export function CommandStaffIncidentDetailPage() {
         title={incident.id}
         description={`${DETECTION_CATEGORY_LABEL[detection.category]} incident — verified ${formatDateTime(incident.verifiedAt)}`}
         actions={
-          <Link
-            to={ROUTES.commandStaffIncidents}
-            className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-secondary hover:text-foreground"
-          >
-            <ArrowLeft className="size-4" />
-            Back to Incidents
-          </Link>
+          <div className="flex items-center gap-4">
+            {/^d+$/.test(incident.id) ? (
+              // The after-action timeline (api/routers/reports.py): every dispatch,
+              // alert delivery and responder step, with times and names.
+              <a
+                href={withToken(apiUrl(`/reports/incidents/${incident.id}.csv`))}
+                download={`incident-${incident.id}-report.csv`}
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-secondary hover:text-foreground"
+              >
+                <Download className="size-4" />
+                Download report (CSV)
+              </a>
+            ) : null}
+            <Link
+              to={ROUTES.commandStaffIncidents}
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-secondary hover:text-foreground"
+            >
+              <ArrowLeft className="size-4" />
+              Back to Incidents
+            </Link>
+          </div>
         }
       />
 

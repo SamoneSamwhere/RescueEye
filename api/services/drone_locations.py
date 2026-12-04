@@ -93,6 +93,32 @@ class _PilotFix:
 
 _lock = threading.Lock()
 _pilots: dict[str, _PilotFix] = {}     # drone id -> latest fix from its pilot's phone
+# drone id (its stream name, e.g. "sentinel-1-7") -> the user id of the operator
+# assigned to it in the drone registry; filled by services/drone_ingest.py.
+_operators: dict[str, str] = {}
+
+
+def set_operators(by_drone: dict[str, str]) -> None:
+    with _lock:
+        _operators.clear()
+        _operators.update(by_drone)
+
+
+def _operator_fix(drone_id: str):
+    """
+    The assigned operator's own phone position, when nobody switched on pilot
+    mode: whoever is registered as flying this drone is standing near it.
+    """
+    from services import responder_registry
+
+    with _lock:
+        operator = _operators.get(drone_id)
+    if not operator:
+        return None
+    pos = next((p for p in responder_registry.active() if p.responder_id == operator and p.source == "device"), None)
+    if pos is None or time.monotonic() - pos.reported_at > PILOT_STALE_S:
+        return None
+    return pos
 
 
 def report_pilot(drone_id: str, lat: float, lng: float, accuracy_m: float | None,
@@ -142,6 +168,15 @@ def locate(drone_id: str, *, allow_simulated: bool | None = None) -> DroneLocati
             pilot_name=pilot.pilot_name,
         )
 
+    operator = _operator_fix(drone_id) if drone_id else None
+    if operator is not None:
+        return DroneLocation(
+            drone_id=drone_id, lat=operator.lat, lng=operator.lng,
+            accuracy_m=20.0 + PILOT_STANDOFF_M,
+            source="pilot", method="assigned_operator", age_s=now - operator.reported_at,
+            pilot_name=operator.name,
+        )
+
     if allow_simulated is None:
         allow_simulated = auth.demo_mode()
     if allow_simulated:
@@ -167,3 +202,4 @@ def reset() -> None:
     """Test hook."""
     with _lock:
         _pilots.clear()
+        _operators.clear()

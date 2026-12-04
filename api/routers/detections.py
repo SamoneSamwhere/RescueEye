@@ -41,7 +41,14 @@ async def assess_casualty(
 @router.get("/recent")
 async def recent_detections(limit: int = Query(default=20, ge=1, le=100),
                             user: auth.Principal = Depends(current_user)):
-    return {"detections": get_recent(limit, user.agency_id)}
+    from services import detection_loop
+    return {
+        "detections": get_recent(limit, user.agency_id),
+        # True when the server itself queues this agency's casualties for review
+        # (services/detection_persist.py): screens then show its records instead
+        # of building their own from this list.
+        "serverQueue": detection_loop.running() and str(user.agency_id or "").isdigit(),
+    }
 
 
 @router.get("/{detection_id}/snapshot")

@@ -235,6 +235,11 @@ class Feed:
     # DJI Fly's RTMP stream does not carry the gimbal angle. Telemetry, when a
     # drone sends it, overrides this.
     camera_view: str = "down"
+    # Who chose camera_view: "default", "operator" (set by hand, or remembered
+    # for this drone) or "auto" (services/camera_view_auto.py saw the horizon).
+    camera_view_source: str = "default"
+    # "angled" when the picture shows the horizon but an operator set "down".
+    camera_view_hint: str | None = None
     # A clip from the media library: which one, the drone it was attributed
     # to, where it was filmed (video_location.VideoGeo) and its length, so a
     # detection can be placed where the drone was at that moment of the clip.
@@ -319,6 +324,8 @@ class Feed:
             "ingestPath": self.ingest_path,
             "droneId":   self.drone_id,
             "cameraView": self.camera_view,
+            "cameraViewSource": self.camera_view_source,
+            "cameraViewHint": self.camera_view_hint,
             "mediaId":   self.media_id,
         }
 
@@ -558,6 +565,7 @@ def add_feed(source: str, label: str | None = None, kind: str = "live",
         )
         if feed.drone_id in _camera_view_by_drone:
             feed.camera_view = _camera_view_by_drone[feed.drone_id]
+            feed.camera_view_source = "operator"
         _registry[feed_id] = feed
 
     _start_producer(feed)
@@ -590,6 +598,8 @@ def set_camera_view(feed_id: str, view: str) -> Feed:
         raise ValueError(f"camera view must be one of {CAMERA_VIEWS}")
     feed = get_feed(feed_id)
     feed.camera_view = view
+    feed.camera_view_source = "operator"
+    feed.camera_view_hint = None
     if feed.drone_id:
         _camera_view_by_drone[feed.drone_id] = view
     return feed

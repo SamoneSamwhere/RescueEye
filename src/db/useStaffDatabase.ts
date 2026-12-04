@@ -79,10 +79,15 @@ export function useStaffDatabase() {
     }
   }
 
+  /** Through the API, which allows only the agency's own admin, and never on their own account. */
   const setStaffActive = async (userId: number, active: boolean) => {
-    const { error: dbError } = await supabase.from('user').update({ active }).eq('id', userId)
-    if (dbError) console.error('Set staff active error:', dbError)
-    return !dbError
+    try {
+      await api.patch(`/records/staff/${userId}/active`, { active })
+      return true
+    } catch (err) {
+      console.error('Set staff active error:', err)
+      return false
+    }
   }
 
   return { getAgencyStaff, createStaffUser, setStaffActive, isLoading }

@@ -61,6 +61,12 @@ export const detectionSnapshotUrl = (apiId: string) => withToken(apiUrl(`/detect
 
 interface RecentResponse {
   detections: ApiDetection[]
+  /**
+   * True when the server queues this agency's casualties itself
+   * (api/services/detection_persist.py). Screens then show the server's records,
+   * which arrive over the live socket, instead of building their own here.
+   */
+  serverQueue?: boolean
 }
 
 /** Ids are prefixed so an ingested record can never collide with a mock one. */
@@ -197,7 +203,7 @@ const SAME_CASUALTY_RADIUS_KM = 0.12
  * Raise this once detections are georeferenced to the casualty rather than the
  * drone, which is what would make proximity merging trustworthy on its own.
  */
-const MAX_PENDING_CASUALTIES = 1
+const MAX_PENDING_CASUALTIES = 3
 
 function isSameCasualty(a: Detection, b: Detection): boolean {
   return (
@@ -247,6 +253,7 @@ export function useLiveDetections({
   })
 
   useEffect(() => {
+    if (query.data?.serverQueue) return
     const items = query.data?.detections?.filter(isReviewable)
     if (!items?.length) return
     const { existing: current, onDetection: emit, onUpdateDetection: patch, mediaAssetId: assetId } =

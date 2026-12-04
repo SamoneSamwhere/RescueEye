@@ -1,0 +1,235 @@
+"""
+Saves casualties the server finds (services/detection_loop.py) into Detection
+Review, and decides what counts as the same casualty.
+
+For real agencies this is the one place that decision is made: open Command
+Staff screens get the records over the live socket ("casualty_detected") and
+show them as they are, so the queue is the same on every screen and
+survives a page being closed. Records keep the web app's shape and id scheme
+(src/features/media/useLiveDetections.ts toDetection; "api-track-<id>").
+
+A sighting is the same casualty as one already pending review when:
+
+  - the tracker kept the same subject (same track id);
+  - both have a position and they are within SAME_CASUALTY_RADIUS_M (the
+    position is often the drone's, which keeps moving, hence the generous
+    radius - the web app used the same 120 m);
+  - or the same feed lost that subject's track and picked a new one up
+    within REACQUIRE_S (a re-acquire after a turn, an occlusion or a clip
+    looping), with no position to compare.
+
+Otherwise it is a new casualty, up to MAX_PENDING_CASUALTIES pending per
+agency (3; it used to be 1, which hid a second real casualty until the first
+was decided). Past that, new ones wait - logged - rather than flood the queue.
+A record a commander already verified or rejected is never reopened.
+
+Only casualties the detector is >= CASUALTY_REVIEW_CONFIDENCE sure of are
+considered. Only real agencies (numeric ids) are saved; demo agencies' open
+screens are still told.
+"""
+from __future__ import annotations
+
+import logging
+import math
+import os
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+
+from services import live_hub, supabase_db
+
+logger = logging.getLogger("rescueeye.detect_persist")
+
+CASUALTY_REVIEW_CONFIDENCE = float(os.getenv("CASUALTY_REVIEW_CONFIDENCE", "0.75"))
+MAX_PENDING_CASUALTIES = int(os.getenv("MAX_PENDING_CASUALTIES", "3"))
+SAME_CASUALTY_RADIUS_M = float(os.getenv("SAME_CASUALTY_RADIUS_M", "120"))
+REACQUIRE_S = float(os.getenv("REACQUIRE_S", "15"))
+
+
+@dataclass
+class _Pending:
+    confidence: float
+    feed_id: str | None = None
+    track_key: str | None = None
+    last_seen: float = 0.0
+    lat: float | None = None
+    lng: float | None = None
+
+
+# agency id -> {record id: what is known of that pending casualty}
+_pending: dict[str, dict[str, _Pending]] = {}
+# agency id -> {"api-track-<n>": record id} - later tracks merged into a record
+_alias: dict[str, dict[str, str]] = {}
+
+
+def reset() -> None:
+    """Test hook."""
+    _pending.clear()
+    _alias.clear()
+
+
+def record_id(det: dict) -> str:
+    tid = det.get("track_id")
+    return f"api-track-{tid}" if tid is not None else f"api-one-{det.get('id')}"
+
+
+def _distance_m(a_lat, a_lng, b_lat, b_lng) -> float:
+    r = 6_371_000.0
+    p1, p2 = math.radians(a_lat), math.radians(b_lat)
+    dp, dl = p2 - p1, math.radians(b_lng - a_lng)
+    h = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(h))
+
+
+def to_record(det: dict, result: dict, agency_id: str) -> tuple[dict, dict]:
+    """(detection, mediaAsset) shaped like the web app's Detection and MediaAsset."""
+    fw, fh = result.get("frameWidth") or 0, result.get("frameHeight") or 0
+    b = det.get("bbox") or {}
+    box = ({"x": b.get("x", 0) / fw * 100, "y": b.get("y", 0) / fh * 100,
+            "width": b.get("w", 0) / fw * 100, "height": b.get("h", 0) / fh * 100}
+           if fw and fh else {"x": 40, "y": 40, "width": 20, "height": 20})
+    scene = result.get("scene")
+    detection = {
+        "id": record_id(det),
+        "mediaAssetId": f"media-live-{agency_id}",
+        "category": "CASUALTY",
+        "confidence": det.get("confidence"),
+        "boundingBox": box,
+        "detectedAt": det.get("timestamp") or datetime.now(timezone.utc).isoformat(),
+        "validationStatus": "PENDING",
+        # The crop is served by GET /detections/{id}/snapshot; the web app adds
+        # its own session token to that path when it shows it.
+        "apiDetectionId": det.get("id"),
+        "casualtyScore": det.get("casualty_score"),
+        "casualtyReasons": det.get("casualty_reasons"),
+        "sceneDamage": {k: scene[k] for k in ("label", "confidence", "severity") if k in scene} if scene else None,
+        "locationSource": det.get("location_source"),
+        "locationAccuracyM": det.get("location_accuracy_m"),
+        "foundBy": "server",
+    }
+    if det.get("lat") is not None and det.get("lng") is not None:
+        detection["location"] = {"lat": det["lat"], "lng": det["lng"]}
+    media = {"id": f"media-live-{agency_id}", "agencyId": str(agency_id), "sourceType": "LIVE_FEED",
+             "url": "live://drone-feed", "capturedAt": detection["detectedAt"]}
+    return detection, media
+
+
+async def _load(agency_id: str) -> dict[str, _Pending]:
+    if agency_id not in _pending:
+        rows = await supabase_db.select("review_detection", agencyId=int(agency_id), validationStatus="PENDING")
+        _pending[agency_id] = {}
+        for r in rows:
+            data = r.get("data") or {}
+            if data.get("category") != "CASUALTY":
+                continue
+            loc = data.get("location") or {}
+            _pending[agency_id][r["id"]] = _Pending(confidence=float(data.get("confidence") or 0),
+                                                    lat=loc.get("lat"), lng=loc.get("lng"))
+    return _pending[agency_id]
+
+
+def _active_tracks(feed_id: str) -> set[str]:
+    """Track keys the feed's tracker still holds."""
+    try:
+        from routers.detect import _streams
+        stream = _streams.get(feed_id)
+        return {f"api-track-{t.id}" for t in stream.tracker._tracks} if stream else set()
+    except Exception:  # noqa: BLE001 - no tracker means nothing is still being followed
+        return set()
+
+
+def match(pending: dict[str, _Pending], key: str, det: dict, feed_id: str, now: float) -> str | None:
+    """The pending record this sighting belongs to, or None for a new casualty."""
+    for rid, p in pending.items():
+        if p.track_key == key or rid == key:
+            return rid
+    lat, lng = det.get("lat"), det.get("lng")
+    if lat is not None and lng is not None:
+        for rid, p in pending.items():
+            if p.lat is not None and p.lng is not None and \
+                    _distance_m(lat, lng, p.lat, p.lng) <= SAME_CASUALTY_RADIUS_M:
+                return rid
+    live = _active_tracks(feed_id)
+    for rid, p in pending.items():
+        # Only when positions cannot settle it: two far-apart positions are
+        # two casualties, however recently the feed lost a track.
+        comparable = lat is not None and lng is not None and p.lat is not None and p.lng is not None
+        if (not comparable and p.feed_id == feed_id and now - p.last_seen <= REACQUIRE_S
+                and (p.track_key is None or p.track_key not in live)):
+            return rid
+    return None
+
+
+async def consider(result: dict, feed) -> None:
+    """Saves the reviewable casualties in one detection pass of `feed`."""
+    agency = feed.agency_id
+    if not agency:
+        return
+    casualties = [d for d in result.get("detections") or []
+                  if d.get("class") == "casualty" and (d.get("confidence") or 0) >= CASUALTY_REVIEW_CONFIDENCE]
+    for det in sorted(casualties, key=lambda d: -(d.get("confidence") or 0)):
+        await _one(det, result, feed, str(agency))
+
+
+async def _one(det: dict, result: dict, feed, agency: str) -> None:
+    detection, media = to_record(det, result, agency)
+    key = detection["id"]
+    if not agency.isdigit():
+        # Demo agency: nothing is saved, but open screens still hear about it.
+        await live_hub.broadcast({"type": "casualty_detected", "detection": detection}, agency)
+        return
+
+    now = time.monotonic()
+    pending = await _load(agency)
+    aliases = _alias.setdefault(agency, {})
+    rid = aliases.get(key) or match(pending, key, det, feed.id, now)
+    if rid is not None:
+        p = pending.get(rid)
+        if p is None:                    # decided meanwhile; the alias is stale
+            aliases.pop(key, None)
+            return
+        aliases[key] = rid
+        p.feed_id, p.track_key, p.last_seen = feed.id, key, now
+        if (detection["confidence"] or 0) <= p.confidence:
+            return                       # the record under review is at least as good
+        detection["id"] = rid
+    else:
+        if len(pending) >= MAX_PENDING_CASUALTIES:
+            logger.info(f"[detect-persist] agency {agency}: {len(pending)} casualties already await review; "
+                        f"{key} waits")
+            return
+        existing = await supabase_db.select("review_detection", id=key)
+        if existing and existing[0].get("validationStatus") != "PENDING":
+            return                       # already decided by a commander
+        rid = key
+    await supabase_db.upsert("review_detection", {
+        "id": rid, "agencyId": int(agency), "validationStatus": "PENDING",
+        "detectedAt": detection["detectedAt"], "data": detection, "mediaAsset": media,
+        "updatedAt": datetime.now(timezone.utc).isoformat(),
+    })
+    loc = detection.get("location") or {}
+    is_new = rid not in pending
+    pending[rid] = _Pending(confidence=float(detection["confidence"] or 0), feed_id=feed.id, track_key=key,
+                            last_seen=now, lat=loc.get("lat"), lng=loc.get("lng"))
+    if is_new:
+        logger.info(f"[detect-persist] agency {agency}: casualty {rid} queued for review "
+                    f"({detection['confidence']:.0%}) from {feed.id}")
+    await live_hub.broadcast({"type": "casualty_detected", "detection": detection}, agency)
+
+
+def reviewed(agency_id: str, record_id_: str) -> None:
+    """A commander decided on this record: it leaves the queue, making room for the next."""
+    _pending.get(str(agency_id), {}).pop(record_id_, None)
+    aliases = _alias.get(str(agency_id), {})
+    for k in [k for k, v in aliases.items() if v == record_id_]:
+        aliases.pop(k)
+
+
+def screen_saved(agency_id: str, record_id_: str, detection: dict) -> None:
+    """A screen saved a pending casualty itself (demo path, or an older client): track it too."""
+    pending = _pending.get(str(agency_id))
+    if pending is None or record_id_ in pending:
+        return
+    loc = detection.get("location") or {}
+    pending[record_id_] = _Pending(confidence=float(detection.get("confidence") or 0),
+                                   lat=loc.get("lat"), lng=loc.get("lng"))

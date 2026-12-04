@@ -437,7 +437,9 @@ async def delete_feed(feed_id: str, user: auth.Principal = FEED_MANAGER):
     except FeedNotFound:
         raise HTTPException(404, f"No such feed '{feed_id}'")
     from routers.detect import drop_stream
+    from services import detection_loop
     drop_stream(feed_id)
+    detection_loop.forget(feed_id)
     return {"ok": True, "removed": feed_id, "count": registry.count()}
 
 
@@ -536,6 +538,14 @@ async def detect_on_feed(feed_id: str, user: auth.Principal = Depends(current_us
     keeps working.
     """
     feed = _feed_for(feed_id, user)
+    # With server-side detection running (services/detection_loop.py) the
+    # page reads the latest pass instead of starting another: feeding the same
+    # frame to the tracker twice would distort motion and stillness.
+    from services import detection_loop
+    if detection_loop.running():
+        cached = detection_loop.latest(feed_id)
+        if cached is not None:
+            return cached
     jpeg = feed.snapshot()
     if jpeg is None:
         raise HTTPException(503, "No frame available yet.")

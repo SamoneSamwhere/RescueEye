@@ -4,7 +4,7 @@
 def test_recent_detections_is_empty_before_any_detect_call(client):
     resp = client.get("/detections/recent")
     assert resp.status_code == 200
-    assert resp.json() == {"detections": []}
+    assert resp.json()["detections"] == []
 
 
 def test_recent_detections_reflects_a_detect_call(client, prone_victim, bright_frame_b64):

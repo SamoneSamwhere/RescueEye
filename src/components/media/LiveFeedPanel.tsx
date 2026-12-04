@@ -345,6 +345,16 @@ function CameraViewToggle({ feed }: { feed: Feed }) {
         </button>
       ))}
       {setView.isError ? <span className="px-1 text-danger">Not saved</span> : null}
+      {feed.cameraViewSource === 'auto' ? (
+        <span className="px-1 text-foreground-muted" title="The horizon is in view, so the camera is tilted.">
+          (set automatically)
+        </span>
+      ) : null}
+      {feed.cameraViewHint === 'angled' && current === 'down' ? (
+        <span className="px-1 font-medium text-warning-fg" role="status">
+          The horizon is in view — this camera looks tilted. Switch to Angled?
+        </span>
+      ) : null}
     </div>
   )
 }

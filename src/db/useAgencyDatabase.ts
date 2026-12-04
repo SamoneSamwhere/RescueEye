@@ -136,101 +136,42 @@ export function useAgencyDatabase() {
     }
   }
 
-  /** Looks up who created an agency, so approve/reject can also flip that admin's active flag. */
-  const getAgencyCreator = async (agencyId: number): Promise<number | null> => {
-    const { data, error: dbError } = await supabase.from('agency').select('createdBy').eq('id', agencyId).single()
-    if (dbError || !data) return null
-    return data.createdBy
-  }
-
-  const approveAgency = async (agencyId: number, reviewedByUserId: number | null) => {
-    const { error: dbError } = await supabase
-      .from('agency')
-      .update({
-        registrationStatus: 'APPROVED',
-        accountStatus: 'ACTIVE',
-        validatedBy: reviewedByUserId,
-        validatedAt: new Date().toISOString(),
-        reviewNotes: null,
-      })
-      .eq('id', agencyId)
-
-    if (dbError) {
-      console.error('Approve agency error:', dbError)
+  /**
+   * Registration review goes through the API (api/routers/records.py), which
+   * checks the caller is a System Admin and records who decided. Approving
+   * also activates the agency's admin; rejecting deactivates them.
+   */
+  const reviewAgency = async (agencyId: number, action: string, notes?: string) => {
+    try {
+      await api.post(`/records/agencies/${agencyId}/review`, { action, notes: notes ?? null })
+      return true
+    } catch (err) {
+      console.error(`Agency review (${action}) failed:`, err)
+      setError(apiErrorText(err))
       return false
     }
-
-    const creatorId = await getAgencyCreator(agencyId)
-    if (creatorId) {
-      const { error: userError } = await supabase.from('user').update({ active: true }).eq('id', creatorId)
-      if (userError) console.error('Activate agency admin error:', userError)
-    }
-
-    return true
   }
 
-  const rejectAgency = async (agencyId: number, reviewedByUserId: number | null, reason: string) => {
-    const { error: dbError } = await supabase
-      .from('agency')
-      .update({
-        registrationStatus: 'REJECTED',
-        accountStatus: 'INACTIVE',
-        validatedBy: reviewedByUserId,
-        validatedAt: new Date().toISOString(),
-        reviewNotes: reason,
-      })
-      .eq('id', agencyId)
+  const approveAgency = async (agencyId: number, _reviewedByUserId: number | null) =>
+    reviewAgency(agencyId, 'approve')
 
-    if (dbError) {
-      console.error('Reject agency error:', dbError)
-      return false
-    }
+  const rejectAgency = async (agencyId: number, _reviewedByUserId: number | null, reason: string) =>
+    reviewAgency(agencyId, 'reject', reason)
 
-    const creatorId = await getAgencyCreator(agencyId)
-    if (creatorId) {
-      const { error: userError } = await supabase.from('user').update({ active: false }).eq('id', creatorId)
-      if (userError) console.error('Deactivate agency admin error:', userError)
-    }
+  const requestResubmission = async (agencyId: number, _reviewedByUserId: number | null, notes: string) =>
+    reviewAgency(agencyId, 'request_changes', notes)
 
-    return true
-  }
-
-  const requestResubmission = async (agencyId: number, reviewedByUserId: number | null, notes: string) => {
-    const { error: dbError } = await supabase
-      .from('agency')
-      .update({
-        registrationStatus: 'PENDING',
-        accountStatus: 'INACTIVE',
-        validatedBy: reviewedByUserId,
-        validatedAt: new Date().toISOString(),
-        reviewNotes: notes,
-      })
-      .eq('id', agencyId)
-
-    if (dbError) console.error('Request resubmission error:', dbError)
-    return !dbError
-  }
-
-  const resubmitAgency = async (agencyId: number) => {
-    const { error: dbError } = await supabase
-      .from('agency')
-      .update({
-        registrationStatus: 'PENDING',
-        validatedBy: null,
-        validatedAt: null,
-        reviewNotes: null,
-      })
-      .eq('id', agencyId)
-
-    if (dbError) console.error('Resubmit agency error:', dbError)
-    return !dbError
-  }
+  const resubmitAgency = async (agencyId: number) => reviewAgency(agencyId, 'resubmit')
 
   const setAgencyAccountStatus = async (agencyId: number, status: 'ACTIVE' | 'INACTIVE') => {
-    const { error: dbError } = await supabase.from('agency').update({ accountStatus: status }).eq('id', agencyId)
-
-    if (dbError) console.error('Set agency account status error:', dbError)
-    return !dbError
+    try {
+      await api.patch(`/records/agencies/${agencyId}/account`, { status })
+      return true
+    } catch (err) {
+      console.error('Set agency account status error:', err)
+      setError(apiErrorText(err))
+      return false
+    }
   }
 
   return {

@@ -85,7 +85,8 @@ export interface Detection {
    * simulation; and how far off it may be. Only on detections ingested from
    * the API — mock detections have neither.
    */
-  locationSource?: 'drone_gps' | 'pilot' | 'simulated' | 'video_metadata'
+  /** 'manual': entered by Command Staff at verification because the drone sent no position. */
+  locationSource?: 'drone_gps' | 'pilot' | 'simulated' | 'video_metadata' | 'manual'
   locationAccuracyM?: number
 }
 
