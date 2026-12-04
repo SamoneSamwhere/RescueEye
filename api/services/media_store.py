@@ -54,6 +54,10 @@ class MediaNotFound(Exception):
     pass
 
 
+# Largest clip accepted (MAX_UPLOAD_MB, as for feed uploads). A 4K drone clip runs ~25 MB per 10 s.
+MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "2048")) * 1024 * 1024)
+
+
 class UnsupportedMedia(Exception):
     pass
 
@@ -187,6 +191,10 @@ def _extract_frame(video: Path, t_sec: float, dest: Path) -> bool:
 
 # ── Public API ────────────────────────────────────────────────────────────────
 
+class MediaTooLarge(UnsupportedMedia):
+    """The upload passed MAX_UPLOAD_BYTES; it was not kept."""
+
+
 def save_upload(fileobj: BinaryIO, original_name: str, *,
                 content_type: str = "video/mp4",
                 agency_id: str | None = None,
@@ -215,8 +223,15 @@ def save_upload(fileobj: BinaryIO, original_name: str, *,
     stored = f"{media_id}_{safe_name(original_name)}"
     dest = MEDIA_DIR / stored
 
+    written = 0
     with dest.open("wb") as out:
-        shutil.copyfileobj(fileobj, out)
+        while chunk := fileobj.read(1024 * 1024):
+            written += len(chunk)
+            if written > MAX_UPLOAD_BYTES:
+                out.close()
+                dest.unlink(missing_ok=True)
+                raise MediaTooLarge(f"File too large. The limit is {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
+            out.write(chunk)
 
     size = dest.stat().st_size
     if size == 0:
@@ -398,11 +413,11 @@ def delete_media(media_id: str) -> None:
     logger.info(f"[media] deleted {gone.file} and {len(gone.frames)} frame(s)")
 
 
-def stats() -> dict:
-    records = list_media()
+def stats(agency_id: str | None = None) -> dict:
+    """Library totals for one agency (the server's folder layout is not shared)."""
+    records = list_media(agency_id=agency_id) if agency_id else []
     return {
         "count":       len(records),
         "frame_count": sum(len(r.frames) for r in records),
         "bytes":       sum(r.size_bytes for r in records),
-        "dir":         str(MEDIA_DIR),
     }

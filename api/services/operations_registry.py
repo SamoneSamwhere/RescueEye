@@ -64,7 +64,12 @@ def _clean_points(items, keys: tuple[str, ...]) -> list[dict]:
         point = {"lat": round(lat, 6), "lng": round(lng, 6)}
         for k in keys:
             if k in item:
-                point[k] = item[k] if k != "id" else str(item[k])[:64]
+                v = item[k]
+                if k == "id":
+                    v = str(v)[:64]
+                elif k == "verifiedAt":
+                    v = str(v)[:40] if v is not None else None
+                point[k] = v
         out.append(point)
     return out[:200]
 

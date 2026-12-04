@@ -35,6 +35,7 @@ import { useAgencyDatabase } from '../db/useAgencyDatabase'
 import { now } from '../lib/now'
 import { formatPhPhone, parsePhPhone } from '../lib/phone'
 import { cn } from '../lib/cn'
+import { passwordProblem } from '../lib/password'
 
 type AuthMode = 'signin' | 'signup'
 
@@ -77,7 +78,6 @@ function validateAddressStep(values: AgencyInfoValues): string | null {
 function validateAdminStep(values: AdminInfoValues): string | null {
   if (
     !values.firstName.trim() ||
-    !values.middleName.trim() ||
     !values.lastName.trim() ||
     !values.position ||
     !values.email.trim() ||
@@ -85,14 +85,16 @@ function validateAdminStep(values: AdminInfoValues): string | null {
     !values.password ||
     !values.confirmPassword
   ) {
-    return 'Please fill in all required admin fields, including your middle name.'
+    return 'Please fill in all required admin fields.'
   }
   for (const [label, value] of [
     ['First name', values.firstName],
-    ['Middle name', values.middleName],
     ['Last name', values.lastName],
   ] as const) {
     if (!NAME_PATTERN.test(value.trim())) return `${label} can only contain letters, spaces, hyphens, and apostrophes.`
+  }
+  if (values.middleName.trim() && !NAME_PATTERN.test(values.middleName.trim())) {
+    return 'Middle name can only contain letters, spaces, hyphens, and apostrophes.'
   }
   if (values.position === OTHER_POSITION && !values.positionOther.trim()) {
     return 'Enter your position.'
@@ -102,9 +104,8 @@ function validateAdminStep(values: AdminInfoValues): string | null {
   }
   const adminPhone = parsePhPhone(values.phone, ['mobile'])
   if (!adminPhone.ok) return adminPhone.error
-  if (values.password.length < 8) {
-    return 'Password must be at least 8 characters.'
-  }
+  const weak = passwordProblem(values.password, values.email)
+  if (weak) return weak
   if (values.password !== values.confirmPassword) {
     return 'Passwords do not match.'
   }
@@ -149,7 +150,11 @@ const SIGN_IN_INPUT_CLASS =
 export function AuthPage() {
   const { login, logout, session } = useAuth()
   const { addAgency } = useAgencyStore()
-  const { createAgency: createAgencyInDb, isLoading: isCreatingAgency } = useAgencyDatabase()
+  const {
+    createAgency: createAgencyInDb,
+    uploadRegistrationDocument,
+    isLoading: isCreatingAgency,
+  } = useAgencyDatabase()
   const [searchParams, setSearchParams] = useSearchParams()
   const mode: AuthMode = searchParams.get('mode') === 'signup' ? 'signup' : 'signin'
 
@@ -193,6 +198,10 @@ export function AuthPage() {
   const [agreedToTerms, setAgreedToTerms] = useState(false)
   const [signupError, setSignupError] = useState<string | null>(null)
   const [submitted, setSubmitted] = useState(false)
+  // Set once the organization is created, so a failed document upload can be
+  // retried without registering it a second time.
+  const [registered, setRegistered] = useState<{ agencyId: number; uploadToken: string } | null>(null)
+  const [isUploadingDocuments, setIsUploadingDocuments] = useState(false)
 
   useEffect(() => {
     // Field responders only sign in on mobile — registration is a desktop, agency-admin flow.
@@ -275,46 +284,68 @@ export function AuthPage() {
     const address = formatAddress(agency)
     const position = resolvedPosition(admin)
 
-    let result: Awaited<ReturnType<typeof createAgencyInDb>>
-    try {
-      result = await createAgencyInDb({
-        agencyName: agency.agencyName,
-        agencyType: agency.agencyType,
-        agencyAddress: address,
-        agencyAddressRegionCode: agency.addressRegionCode,
-        agencyAddressProvinceCode: agency.addressProvinceCode,
-        agencyAddressCityCode: agency.addressCityCode,
-        agencyAddressBarangayCode: agency.addressBarangayCode,
-        agencyPhone: formatPhPhone(agency.agencyPhone),
-        agencyEmail: agency.agencyEmail,
-        agencyWebsite: agency.agencyWebsite,
-        adminFirstName: admin.firstName,
-        adminMiddleName: admin.middleName,
-        adminLastName: admin.lastName,
-        adminPosition: position,
-        adminEmail: admin.email,
-        adminPhone: formatPhPhone(admin.phone, ['mobile']),
-        adminPassword: admin.password,
-      })
-    } catch (err) {
-      // createAgency reports its own failures; this catches anything it didn't
-      // (a crash in password hashing, say) so the form never fails silently.
-      console.error('Registration failed unexpectedly:', err)
-      setSignupError('Registration could not be submitted. Please try again.')
-      return
+    let created = registered
+    if (!created) {
+      let result: Awaited<ReturnType<typeof createAgencyInDb>>
+      try {
+        result = await createAgencyInDb({
+          agencyName: agency.agencyName,
+          agencyType: agency.agencyType,
+          agencyAddress: address,
+          agencyAddressRegionCode: agency.addressRegionCode,
+          agencyAddressProvinceCode: agency.addressProvinceCode,
+          agencyAddressCityCode: agency.addressCityCode,
+          agencyAddressBarangayCode: agency.addressBarangayCode,
+          agencyPhone: formatPhPhone(agency.agencyPhone),
+          agencyEmail: agency.agencyEmail,
+          agencyWebsite: agency.agencyWebsite,
+          adminFirstName: admin.firstName,
+          adminMiddleName: admin.middleName,
+          adminLastName: admin.lastName,
+          adminPosition: position,
+          adminEmail: admin.email,
+          adminPhone: formatPhPhone(admin.phone, ['mobile']),
+          adminPassword: admin.password,
+        })
+      } catch (err) {
+        // createAgency reports its own failures; this catches anything it didn't
+        // (a crash in password hashing, say) so the form never fails silently.
+        console.error('Registration failed unexpectedly:', err)
+        setSignupError('Registration could not be submitted. Please try again.')
+        return
+      }
+
+      if (!result.success) {
+        setSignupError(result.error || 'Failed to register your organization. Please try again.')
+        // The email lives on the Admin step; land the user where they can fix it
+        // instead of leaving them on Documents with nothing to change.
+        if (result.field === 'adminEmail') setCurrentStep(2)
+        return
+      }
+      created = { agencyId: result.agencyId, uploadToken: result.documentUploadToken }
+      setRegistered(created)
     }
 
-    if (!result.success) {
-      setSignupError(result.error || 'Failed to register your organization. Please try again.')
-      // The email lives on the Admin step; land the user where they can fix it
-      // instead of leaving them on Documents with nothing to change.
-      if (result.field === 'adminEmail') setCurrentStep(2)
+    // Send each chosen document to the API, which checks and stores it for the
+    // System Admin's review. Before, they never left the browser.
+    const chosen = documentsFor(category).filter(({ id }) => documents[id])
+    setIsUploadingDocuments(true)
+    const failures: string[] = []
+    for (const { id } of chosen) {
+      const sent = await uploadRegistrationDocument(created.agencyId, created.uploadToken, id, documents[id] as File)
+      if (!sent.ok) failures.push(`${DOCUMENT_CATALOGUE[id].label}: ${sent.error}`)
+    }
+    setIsUploadingDocuments(false)
+    if (failures.length > 0) {
+      setSignupError(
+        `Your organization was registered, but ${failures.length === 1 ? 'a document' : 'some documents'} could not be sent — ${failures.join('; ')}. Fix ${failures.length === 1 ? 'it' : 'them'} and press Submit again.`,
+      )
       return
     }
 
     // Also add to local mock store for consistency
     addAgency({
-      id: `agency-${result.agencyId}`,
+      id: `agency-${created.agencyId}`,
       name: agency.agencyName,
       agencyType: agency.agencyType,
       address,
@@ -322,7 +353,7 @@ export function AuthPage() {
       contactEmail: agency.agencyEmail,
       website: agency.agencyWebsite || undefined,
       agencyAdmin: {
-        fullName: [admin.firstName, admin.middleName, admin.lastName].map((n) => n.trim()).join(' '),
+        fullName: [admin.firstName, admin.middleName, admin.lastName].map((n) => n.trim()).filter(Boolean).join(' '),
         position,
         email: admin.email,
         phone: formatPhPhone(admin.phone, ['mobile']),
@@ -522,7 +553,7 @@ export function AuthPage() {
                             variant="outline"
                             className="w-28"
                             onClick={goToPreviousStep}
-                            disabled={isCreatingAgency}
+                            disabled={isCreatingAgency || isUploadingDocuments}
                           >
                             Back
                           </Button>
@@ -535,8 +566,8 @@ export function AuthPage() {
                             Continue
                           </Button>
                         ) : (
-                          <Button key="submit" type="submit" className="w-36" disabled={isCreatingAgency}>
-                            {isCreatingAgency ? 'Submitting...' : 'Submit Registration'}
+                          <Button key="submit" type="submit" className="w-36" disabled={isCreatingAgency || isUploadingDocuments}>
+                            {isUploadingDocuments ? 'Sending documents...' : isCreatingAgency ? 'Submitting...' : 'Submit Registration'}
                           </Button>
                         )}
                       </div>

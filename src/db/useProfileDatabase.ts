@@ -30,22 +30,24 @@ export function useProfileDatabase() {
     return data
   }
 
+  /**
+   * Saves the signed-in user's own profile through the API, which checks it
+   * (valid email not used by another account, PH mobile number). The user is
+   * taken from the session token, not the id passed in.
+   */
   const updateProfile = async (
-    userId: number,
+    _userId: number,
     patch: { firstName: string; lastName: string; email: string; phone?: string },
-  ): Promise<boolean> => {
+  ): Promise<ChangePasswordResult> => {
     setIsLoading(true)
-    const { error } = await supabase
-      .from('user')
-      .update({
-        firstName: patch.firstName,
-        lastName: patch.lastName,
-        email: patch.email,
-        phone: patch.phone || null,
-      })
-      .eq('id', userId)
-    setIsLoading(false)
-    return !error
+    try {
+      await api.patch('/auth/me', { ...patch, phone: patch.phone || null })
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: apiErrorText(err) }
+    } finally {
+      setIsLoading(false)
+    }
   }
 
   const changePassword = async (

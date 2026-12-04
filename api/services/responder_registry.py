@@ -87,6 +87,13 @@ def report(responder_id: str, lat: float, lng: float, name: str = "",
         return position
 
 
+def owner_agency(responder_id: str) -> str | None:
+    """The agency of the position currently held for this responder, if any."""
+    with _lock:
+        current = _positions.get(str(responder_id))
+        return current.agency_id if current else None
+
+
 def active(agency_id: str | None = None) -> list[ResponderPosition]:
     """Positions still within the TTL (of one agency, if given), expiring stale ones as it goes."""
     now = time.monotonic()

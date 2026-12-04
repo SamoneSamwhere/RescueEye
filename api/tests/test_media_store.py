@@ -154,12 +154,23 @@ def test_corrupt_index_does_not_raise(store):
 
 def test_stats_totals(store, monkeypatch):
     monkeypatch.setattr(store, "_probe", _fake_probe)
-    _upload(store, name="a.mp4", data=b"x" * 100)
-    _upload(store, name="b.mp4", data=b"x" * 200)
-    s = store.stats()
+    _upload(store, name="a.mp4", data=b"x" * 100, agency_id="agency-1")
+    _upload(store, name="b.mp4", data=b"x" * 200, agency_id="agency-1")
+    _upload(store, name="c.mp4", data=b"x" * 400, agency_id="agency-2")
+    s = store.stats("agency-1")
     assert s["count"] == 2
     assert s["bytes"] == 300
     assert s["frame_count"] == 0
+    assert "dir" not in s                       # the server's folder layout stays private
+    assert store.stats(None)["count"] == 0      # no agency, nothing to count
+
+
+def test_an_upload_past_the_size_limit_is_not_kept(store, monkeypatch):
+    monkeypatch.setattr(store, "_probe", _fake_probe)
+    monkeypatch.setattr(store, "MAX_UPLOAD_BYTES", 1000)
+    with pytest.raises(store.MediaTooLarge):
+        _upload(store, data=b"x" * 5000)
+    assert list(store.MEDIA_DIR.glob("*.mp4")) == []
 
 
 def test_delete_retries_a_briefly_locked_file(store, monkeypatch):

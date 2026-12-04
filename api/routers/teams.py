@@ -20,7 +20,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from routers.deps import current_user, require_roles
-from services import auth, live_hub, mission_store, responder_registry, team_store
+from services import agency_people, auth, live_hub, mission_store, responder_registry, supabase_db, team_store, validation
 
 router = APIRouter()
 COMMANDER = require_roles("COMMAND_STAFF")
@@ -65,12 +65,48 @@ async def my_team(user: auth.Principal = Depends(current_user)):
     return {"team": team}
 
 
+def _member_ids(members) -> list[str]:
+    if members is None:
+        return []
+    if not isinstance(members, list) or len(members) > 50:
+        raise HTTPException(422, "'members' must be a list of at most 50 responders.")
+    return [str(m.get("id") if isinstance(m, dict) else m).strip() for m in members]
+
+
+async def _check_people(user: auth.Principal, ids: list[str]) -> None:
+    """Every member must be one of the caller's agency's Field Responders."""
+    try:
+        own = await agency_people.responder_ids(user.agency_id)
+    except (supabase_db.DatabaseError, supabase_db.DatabaseNotConfigured) as exc:
+        raise HTTPException(503, f"Could not check the agency's responders: {exc}") from exc
+    if own is None:
+        return
+    foreign = [i for i in ids if i and i not in own]
+    if foreign:
+        raise HTTPException(422, "Only your own agency's Field Responders can join a team.")
+
+
+def _check_centre(centre):
+    if centre is None:
+        return None
+    if not isinstance(centre, dict):
+        raise HTTPException(422, "'centre' must be {lat, lng, label}.")
+    try:
+        lat, lng = validation.lat_lng(centre.get("lat"), centre.get("lng"))
+    except ValueError as exc:
+        raise HTTPException(422, f"centre: {exc}") from exc
+    return {"lat": lat, "lng": lng, "label": str(centre.get("label") or "")[:120]}
+
+
 @router.post("", status_code=201)
 async def form_team(payload: dict = Body(...), user: auth.Principal = Depends(COMMANDER)):
     """Body: {"members": [{id, name}], "size": 3, "centre": {lat, lng, label}, "commanderName"}."""
+    members = payload.get("members")
+    await _check_people(user, _member_ids(members))
+    centre = _check_centre(payload.get("centre"))
     try:
-        team = team_store.form(_agency(user), user.user_id, str(payload.get("commanderName") or ""),
-                               payload.get("members"), size=payload.get("size"), centre=payload.get("centre"))
+        team = team_store.form(_agency(user), user.user_id, str(payload.get("commanderName") or "")[:120],
+                               members, size=payload.get("size"), centre=centre)
     except team_store.TeamConflict as exc:
         raise HTTPException(409, {"message": str(exc), "taken": exc.taken})
     except (ValueError, TypeError) as exc:
@@ -92,6 +128,9 @@ def _guarded(fn, *args):
 @router.post("/{team_id}/replace")
 async def replace_member(team_id: str, payload: dict = Body(...), user: auth.Principal = Depends(COMMANDER)):
     """Body: {"oldId": "...", "new": {id, name}} - "new" may be null to just remove."""
+    new = payload.get("new")
+    if new is not None:
+        await _check_people(user, _member_ids([new]))
     team = _guarded(team_store.replace_member, _agency(user), team_id, user.user_id,
                     str(payload.get("oldId") or ""), payload.get("new"))
     return await _changed(team)
@@ -99,6 +138,7 @@ async def replace_member(team_id: str, payload: dict = Body(...), user: auth.Pri
 
 @router.post("/{team_id}/members")
 async def add_members(team_id: str, payload: dict = Body(...), user: auth.Principal = Depends(COMMANDER)):
+    await _check_people(user, _member_ids(payload.get("members")))
     team = _guarded(team_store.add_members, _agency(user), team_id, user.user_id, payload.get("members"))
     return await _changed(team)
 

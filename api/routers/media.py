@@ -23,17 +23,34 @@ import mimetypes
 import os
 from pathlib import Path
 
-from fastapi import APIRouter, Body, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 
+from routers.deps import current_user, require_roles
+from services import auth
 from services import feed_registry as registry
 from services import media_store, video_location
 from services.responder_registry import haversine_m
 from services.feed_registry import FeedLimitReached
-from services.media_store import MediaInUse, MediaNotFound, UnsupportedMedia
+from services.media_store import MediaInUse, MediaNotFound, MediaTooLarge, UnsupportedMedia
 
 logger = logging.getLogger("rescueeye.media")
 router = APIRouter()
+
+# Uploading, capturing, monitoring and deleting footage is for the people
+# running the operation; anyone signed in to the agency may watch it.
+MEDIA_MANAGER = Depends(require_roles("COMMAND_STAFF", "AGENCY_ADMIN"))
+
+
+def _record_for(media_id: str, user: auth.Principal):
+    """The clip, if the caller's agency owns it (or it predates agencies). Anything else is a 404."""
+    try:
+        record = media_store.get_media(media_id)
+    except MediaNotFound as exc:
+        raise HTTPException(404, str(exc))
+    if record.agency_id is not None and record.agency_id != user.agency_id:
+        raise HTTPException(404, f"No such media '{media_id}'")
+    return record
 
 # 1 MiB per chunk — large enough to keep syscall overhead low, small enough
 # that a seek to the end of a long clip doesn't buffer the whole file.
@@ -120,10 +137,11 @@ async def upload_media(
     droneId: str = Form(...),
     captions: UploadFile | None = File(None),
     simulateLocation: bool = Form(False),
-    agencyId: str | None = Form(None),
-    uploadedBy: str | None = Form(None),
+    agencyId: str | None = Form(None),      # ignored: always the uploader's own agency
+    uploadedBy: str | None = Form(None),    # ignored: always the signed-in user
     uploadedByName: str | None = Form(None),
     note: str = Form(""),
+    user: auth.Principal = MEDIA_MANAGER,
 ):
     """
     Stores a recorded clip, filed under the incident it was filmed at.
@@ -136,6 +154,10 @@ async def upload_media(
     """
     if not droneId.strip():
         raise HTTPException(422, "Choose the drone that recorded this video.")
+    if not (-90 <= incidentLat <= 90 and -180 <= incidentLng <= 180):
+        raise HTTPException(422, "The incident's location is out of range.")
+    if user.agency_id is None:
+        raise HTTPException(403, "Only agency staff can add footage.")
     captions_text = None
     if captions is not None and captions.filename:
         raw = await captions.read(_MAX_CAPTIONS_BYTES + 1)
@@ -166,14 +188,16 @@ async def upload_media(
             file.file,
             file.filename or "upload.mp4",
             content_type=file.content_type or "video/mp4",
-            agency_id=agencyId,
-            drone_id=droneId,
-            uploaded_by=uploadedBy,
-            uploaded_by_name=uploadedByName,
-            note=note,
-            incident_id=incidentId,
+            agency_id=user.agency_id,
+            drone_id=droneId.strip()[:64],
+            uploaded_by=user.user_id,
+            uploaded_by_name=(uploadedByName or "").strip()[:120] or None,
+            note=note[:1000],
+            incident_id=incidentId.strip()[:64],
             locate=locate,
         )
+    except MediaTooLarge as exc:
+        raise HTTPException(413, str(exc))
     except UnsupportedMedia as exc:
         raise HTTPException(422, str(exc))
     return record.to_dict()
@@ -182,31 +206,30 @@ async def upload_media(
 # ── Listing ───────────────────────────────────────────────────────────────────
 
 @router.get("")
-async def list_media(agencyId: str | None = None, sourceType: str | None = None):
-    items = media_store.list_media(agency_id=agencyId, source_type=sourceType)
+async def list_media(agencyId: str | None = None, sourceType: str | None = None,
+                     user: auth.Principal = Depends(current_user)):
+    # Always the caller's own agency, whatever `agencyId` the browser sends.
+    items = media_store.list_media(agency_id=user.agency_id, source_type=sourceType) if user.agency_id else []
     return {"items": [m.to_dict() for m in items], "count": len(items)}
 
 
 @router.get("/stats")
-async def media_stats():
-    return media_store.stats()
+async def media_stats(user: auth.Principal = Depends(current_user)):
+    return media_store.stats(user.agency_id)
 
 
 @router.get("/{media_id}")
-async def get_media(media_id: str):
-    try:
-        return media_store.get_media(media_id).to_dict()
-    except MediaNotFound as exc:
-        raise HTTPException(404, str(exc))
+async def get_media(media_id: str, user: auth.Principal = Depends(current_user)):
+    return _record_for(media_id, user).to_dict()
 
 
 # ── Playback ──────────────────────────────────────────────────────────────────
 
 @router.get("/{media_id}/file")
-async def get_media_file(media_id: str, request: Request):
+async def get_media_file(media_id: str, request: Request, user: auth.Principal = Depends(current_user)):
+    record = _record_for(media_id, user)
     try:
         path = media_store.media_path(media_id)
-        record = media_store.get_media(media_id)
     except MediaNotFound as exc:
         raise HTTPException(404, str(exc))
     guessed = record.content_type or mimetypes.guess_type(path.name)[0] or "video/mp4"
@@ -214,7 +237,8 @@ async def get_media_file(media_id: str, request: Request):
 
 
 @router.get("/{media_id}/thumbnail")
-async def get_media_thumbnail(media_id: str):
+async def get_media_thumbnail(media_id: str, user: auth.Principal = Depends(current_user)):
+    _record_for(media_id, user)
     try:
         path = media_store.thumbnail_path(media_id)
     except MediaNotFound as exc:
@@ -228,14 +252,18 @@ async def get_media_thumbnail(media_id: str):
 # ── Captured frames ───────────────────────────────────────────────────────────
 
 @router.post("/{media_id}/frames", status_code=201)
-async def capture_media_frame(media_id: str, payload: dict = Body(default={})):
+async def capture_media_frame(media_id: str, payload: dict = Body(default={}),
+                              user: auth.Principal = MEDIA_MANAGER):
     """Extracts a still at `tSec` and keeps it with the clip for later review."""
+    _record_for(media_id, user)
     try:
         t = float(payload.get("tSec", 0) or 0)
     except (TypeError, ValueError):
         raise HTTPException(400, "'tSec' must be a number.")
+    if not (0 <= t < 24 * 3600):
+        raise HTTPException(400, "'tSec' must be a time within the clip.")
     try:
-        frame = media_store.capture_frame(media_id, t, note=str(payload.get("note", "")))
+        frame = media_store.capture_frame(media_id, t, note=str(payload.get("note", ""))[:1000])
     except MediaNotFound as exc:
         raise HTTPException(404, str(exc))
     except UnsupportedMedia as exc:
@@ -244,16 +272,14 @@ async def capture_media_frame(media_id: str, payload: dict = Body(default={})):
 
 
 @router.get("/{media_id}/frames")
-async def list_media_frames(media_id: str):
-    try:
-        record = media_store.get_media(media_id)
-    except MediaNotFound as exc:
-        raise HTTPException(404, str(exc))
+async def list_media_frames(media_id: str, user: auth.Principal = Depends(current_user)):
+    record = _record_for(media_id, user)
     return {"items": [f.__dict__ for f in record.frames], "count": len(record.frames)}
 
 
 @router.get("/{media_id}/frames/{frame_id}")
-async def get_media_frame(media_id: str, frame_id: str):
+async def get_media_frame(media_id: str, frame_id: str, user: auth.Principal = Depends(current_user)):
+    _record_for(media_id, user)
     try:
         path = media_store.frame_path(media_id, frame_id)
     except MediaNotFound as exc:
@@ -265,7 +291,7 @@ async def get_media_frame(media_id: str, frame_id: str):
 # ── Hand-off to Live Monitoring ───────────────────────────────────────────────
 
 @router.post("/{media_id}/monitor", status_code=201)
-async def monitor_media(media_id: str):
+async def monitor_media(media_id: str, user: auth.Principal = MEDIA_MANAGER):
     """
     Opens a stored clip as a feed so it plays on Live Monitoring and the AI can
     run against it, exactly as a live drone feed would.
@@ -277,18 +303,19 @@ async def monitor_media(media_id: str):
     Re-monitoring a clip that is already open returns the existing feed instead
     of opening a duplicate panel for the same footage.
     """
+    record = _record_for(media_id, user)
     try:
         path = media_store.media_path(media_id)
-        record = media_store.get_media(media_id)
     except MediaNotFound as exc:
         raise HTTPException(404, str(exc))
 
     for feed in registry.list_feeds():
-        if feed.source == str(path):
+        if feed.source == str(path) and registry.visible_to(feed, user.agency_id):
             return {"feed": feed.to_dict(), "mediaId": media_id, "reused": True}
 
     try:
-        feed = registry.add_feed(source=str(path), label=record.original_name, kind="upload")
+        feed = registry.add_feed(source=str(path), label=record.original_name, kind="upload",
+                                 agency_id=user.agency_id)
     except FeedLimitReached as exc:
         raise HTTPException(409, str(exc))
     # Detections from this clip are placed where the video says it was filmed.
@@ -302,7 +329,8 @@ async def monitor_media(media_id: str):
 # ── Removal ───────────────────────────────────────────────────────────────────
 
 @router.delete("/{media_id}")
-async def delete_media(media_id: str):
+async def delete_media(media_id: str, user: auth.Principal = MEDIA_MANAGER):
+    _record_for(media_id, user)
     # Close any feed still playing this clip first: on Windows the running
     # FFmpeg process holds the file open, and the unlink would fail.
     try:

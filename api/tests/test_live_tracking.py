@@ -13,7 +13,11 @@ from fastapi.testclient import TestClient
 from auth_helpers import AUTH_HEADERS
 
 from routers import live, missions, responders
-from services import mission_store, responder_registry
+from services import auth, mission_store, responder_registry
+
+# Missions are dispatched by Command Staff and moved along by their responder.
+STAFF = {"Authorization": f"Bearer {auth.issue_token('usr-staff', 'COMMAND_STAFF', 'agency-1')}"}
+PHONE = {"Authorization": f"Bearer {auth.issue_token('usr-1', 'FIELD_RESPONDER', 'agency-1')}"}
 
 
 def _build_app() -> FastAPI:
@@ -69,29 +73,33 @@ class TestDeviceLocation:
 
 class TestMissions:
     def test_put_stores_and_lists(self, client):
-        assert client.put("/missions/mission-1", json=MISSION).status_code == 200
+        assert client.put("/missions/mission-1", json=MISSION, headers=STAFF).status_code == 200
         assert client.get("/missions").json() == {"missions": [MISSION]}
 
     def test_later_state_replaces_earlier(self, client):
-        client.put("/missions/mission-1", json=MISSION)
-        client.put("/missions/mission-1", json={**MISSION, "status": "EN_ROUTE"})
+        client.put("/missions/mission-1", json=MISSION, headers=STAFF)
+        client.put("/missions/mission-1", json={**MISSION, "status": "ACCEPTED"}, headers=PHONE)
+        client.put("/missions/mission-1", json={**MISSION, "status": "EN_ROUTE"}, headers=PHONE)
         (stored,) = client.get("/missions").json()["missions"]
         assert stored["status"] == "EN_ROUTE"
+        assert stored["acceptedAt"] and stored["enRouteAt"]
 
     def test_unknown_status_is_rejected(self, client):
-        assert client.put("/missions/mission-1", json={**MISSION, "status": "TELEPORTED"}).status_code == 422
+        res = client.put("/missions/mission-1", json={**MISSION, "status": "TELEPORTED"}, headers=STAFF)
+        assert res.status_code == 422
 
     def test_missing_fields_are_rejected(self, client):
-        assert client.put("/missions/mission-1", json={"id": "mission-1", "status": "PENDING"}).status_code == 422
+        res = client.put("/missions/mission-1", json={"id": "mission-1", "status": "PENDING"}, headers=STAFF)
+        assert res.status_code == 422
 
     def test_id_mismatch_is_rejected(self, client):
-        assert client.put("/missions/other", json=MISSION).status_code == 422
+        assert client.put("/missions/other", json=MISSION, headers=STAFF).status_code == 422
 
 
 class TestWebSocket:
     def test_snapshot_includes_current_state(self, client):
         client.post("/responders/usr-1/location", json={"lat": 10.31, "lng": 123.89})
-        client.put("/missions/mission-1", json=MISSION)
+        client.put("/missions/mission-1", json=MISSION, headers=STAFF)
         with client.websocket_connect("/live/ws") as ws:
             snapshot = ws.receive_json()
         assert snapshot["type"] == "snapshot"
@@ -113,9 +121,12 @@ class TestWebSocket:
             assert location["type"] == "responder_location"
             assert location["responder"]["id"] == "usr-1"
 
-            client.put("/missions/mission-1", json={**MISSION, "status": "ON_SITE"})
+            client.put("/missions/mission-1", json=MISSION, headers=STAFF)
+            assert ws.receive_json()["mission"] == MISSION
+            client.put("/missions/mission-1", json={**MISSION, "status": "ACCEPTED"}, headers=PHONE)
             mission = ws.receive_json()
-            assert mission == {"type": "mission", "mission": {**MISSION, "status": "ON_SITE"}}
+            assert mission["type"] == "mission"
+            assert mission["mission"]["status"] == "ACCEPTED"
 
 
 class TestLocationOverWebSocket:

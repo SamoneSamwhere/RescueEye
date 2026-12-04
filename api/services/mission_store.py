@@ -26,6 +26,64 @@ class InvalidMission(ValueError):
     pass
 
 
+# The only moves a mission can make, in order (mirrors the Field Responder
+# app, src/features/field-responder/FieldResponderDataProvider.tsx).
+TRANSITIONS = {
+    "PENDING":   {"ACCEPTED", "DECLINED"},
+    "ACCEPTED":  {"EN_ROUTE"},
+    "EN_ROUTE":  {"ON_SITE"},
+    "ON_SITE":   {"COMPLETED"},
+    "DECLINED":  set(),
+    "COMPLETED": set(),
+}
+# The time each status is stamped with.
+STATUS_TIME_FIELD = {"ACCEPTED": "acceptedAt", "DECLINED": "declinedAt", "EN_ROUTE": "enRouteAt",
+                     "ON_SITE": "onSiteAt", "COMPLETED": "completedAt"}
+# Set by Command Staff at dispatch; the responder can never change them.
+DISPATCH_FIELDS = ("id", "incidentId", "responderUserId", "dispatchedByUserId", "dispatchedAt", "teamId")
+_KNOWN_FIELDS = set(DISPATCH_FIELDS) | {"status"} | set(STATUS_TIME_FIELD.values())
+
+
+def new_dispatch(mission: dict, dispatcher_id: str) -> dict:
+    """A mission as Command Staff creates it: PENDING, known fields only, dispatched by the caller."""
+    if mission.get("status") != "PENDING":
+        raise InvalidMission("a new mission starts as PENDING")
+    sent_by = mission.get("dispatchedByUserId")
+    if sent_by not in (None, "") and str(sent_by) != str(dispatcher_id):
+        raise InvalidMission("a mission can only be dispatched in your own name")
+    clean = {k: mission[k] for k in DISPATCH_FIELDS if mission.get(k) not in (None, "")}
+    clean.update(status="PENDING", dispatchedByUserId=str(dispatcher_id))
+    for f in ("id", "incidentId", "responderUserId", "dispatchedAt", "teamId"):
+        if f in clean:
+            clean[f] = str(clean[f])[:100]
+    return clean
+
+
+def next_state(existing: dict, update: dict) -> dict:
+    """
+    The responder's update applied to the stored mission: only the next step
+    in TRANSITIONS, with only that step's time. Re-sending the current status
+    (a retry) changes nothing. Anything else raises InvalidMission.
+    """
+    for f in DISPATCH_FIELDS:
+        sent, kept = update.get(f), existing.get(f)
+        if f in update and sent not in (None, "") and str(sent) != str(kept):
+            raise InvalidMission(f"'{f}' is set at dispatch and cannot be changed")
+    unknown = set(update) - _KNOWN_FIELDS
+    if unknown:
+        raise InvalidMission(f"unknown mission field(s): {', '.join(sorted(unknown))}")
+    old, new = existing.get("status"), update.get("status")
+    if new == old:
+        return dict(existing)
+    if new not in TRANSITIONS.get(old, set()):
+        raise InvalidMission(f"a {old} mission cannot become {new}")
+    stamp = update.get(STATUS_TIME_FIELD[new])
+    if not isinstance(stamp, str) or not stamp or len(stamp) > 40:
+        from datetime import datetime, timezone
+        stamp = datetime.now(timezone.utc).isoformat()
+    return {**existing, "status": new, STATUS_TIME_FIELD[new]: stamp}
+
+
 def get(mission_id: str) -> dict | None:
     with _lock:
         return _missions.get(str(mission_id))

@@ -4,12 +4,18 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from routers import teams
-from services import auth, team_store
+from services import agency_people, auth, team_store
 
 
 @pytest.fixture()
 def client(tmp_path, monkeypatch):
     monkeypatch.setattr(team_store, "TEAMS_FILE", tmp_path / "teams.json")
+
+    # Teams take only the agency's own Field Responders (routers/teams.py); these
+    # tests' responders "1".."29" all belong to whichever agency asks.
+    async def own_responders(agency_id):
+        return {str(i) for i in range(1, 30)}
+    monkeypatch.setattr(agency_people, "responder_ids", own_responders)
     app = FastAPI()
     app.include_router(teams.router, prefix="/teams")
     return TestClient(app)

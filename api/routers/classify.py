@@ -153,9 +153,13 @@ def classify_scene(frame: np.ndarray, previous: "np.ndarray | None") -> tuple[di
 
 @router.post("")
 async def classify_damage(payload: dict = Body(...)):
+    from routers.detect import MAX_FRAME_B64_CHARS, MAX_FRAME_MB
+
     b64 = payload.get("frame", "")
-    if not b64:
+    if not isinstance(b64, str) or not b64:
         raise HTTPException(422, "'frame' field required")
+    if len(b64) > MAX_FRAME_B64_CHARS:
+        raise HTTPException(413, f"Frame too large. The limit is {MAX_FRAME_MB:g} MB.")
 
     try:
         frame = _decode_frame(b64)

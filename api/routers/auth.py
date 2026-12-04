@@ -14,11 +14,11 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from routers.deps import current_user, require_roles
-from services import auth, supabase_db
+from services import auth, login_limiter, supabase_db, validation
 
 logger = logging.getLogger("rescueeye.auth")
 router = APIRouter()
@@ -75,11 +75,18 @@ class LoginRequest(BaseModel):
 
 
 @router.post("/login")
-async def login(body: LoginRequest) -> dict:
+async def login(body: LoginRequest, request: Request) -> dict:
+    ip = request.client.host if request.client else None
+    wait = login_limiter.retry_after(body.email, ip)
+    if wait:
+        raise HTTPException(429, f"Too many failed sign-in attempts. Try again in {max(1, wait // 60)} minute(s).",
+                            headers={"Retry-After": str(wait)})
     user = await _run(_user_by_email(body.email))
     ok, needs_rehash = auth.verify_password(body.password, user.get("passwordHash") if user else None)
     if not user or not ok:
+        login_limiter.record_failure(body.email, ip)
         raise HTTPException(401, INVALID_LOGIN)
+    login_limiter.record_success(body.email)
     if not user.get("active"):
         raise HTTPException(403, "This account has been deactivated.")
     if user.get("role") not in auth.ROLES:
@@ -134,7 +141,7 @@ class RegisterRequest(BaseModel):
     agencyEmail: str = Field(min_length=3, max_length=254)
     agencyWebsite: str | None = Field(default=None, max_length=300)
     adminFirstName: str = Field(min_length=1, max_length=100)
-    adminMiddleName: str = Field(min_length=1, max_length=100)
+    adminMiddleName: str | None = Field(default=None, max_length=100)   # not everyone has one
     adminLastName: str = Field(min_length=1, max_length=100)
     adminPosition: str = Field(min_length=1, max_length=100)
     adminEmail: str = Field(min_length=3, max_length=254)
@@ -162,7 +169,14 @@ async def _insert_tolerating_missing_columns(table: str, row: dict, optional: li
 
 @router.post("/register", status_code=201)
 async def register(body: RegisterRequest) -> dict:
-    problem = auth.password_problem(body.adminPassword)
+    try:
+        admin_email = validation.email(body.adminEmail)
+        agency_email = validation.email(body.agencyEmail)
+        admin_phone = validation.ph_phone(body.adminPhone, mobile_only=True)
+        agency_phone = validation.ph_phone(body.agencyPhone, mobile_only=False)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    problem = auth.password_problem(body.adminPassword, admin_email)
     if problem:
         raise HTTPException(422, problem)
     if await _run(_user_by_email(body.adminEmail)):
@@ -172,13 +186,13 @@ async def register(body: RegisterRequest) -> dict:
     agency_id: int | None = None
     try:
         user = await _insert_tolerating_missing_columns("user", {
-            "email": body.adminEmail.strip(),
+            "email": admin_email,
             "passwordHash": auth.hash_password(body.adminPassword),
             "firstName": body.adminFirstName.strip(),
-            "middleName": body.adminMiddleName.strip(),
+            "middleName": (body.adminMiddleName or "").strip() or None,
             "lastName": body.adminLastName.strip(),
             "position": body.adminPosition.strip(),
-            "phone": body.adminPhone.strip(),
+            "phone": admin_phone,
             "role": "AGENCY_ADMIN",
             "agencyId": None,
             "active": False,  # until a System Admin approves the agency
@@ -194,8 +208,8 @@ async def register(body: RegisterRequest) -> dict:
             "addressCityCode": body.agencyAddressCityCode or None,
             "addressBarangayCode": body.agencyAddressBarangayCode or None,
             "website": (body.agencyWebsite or "").strip() or None,
-            "contactEmail": body.agencyEmail.strip(),
-            "contactPhone": body.agencyPhone.strip(),
+            "contactEmail": agency_email,
+            "contactPhone": agency_phone,
             "registrationStatus": "PENDING",
             "accountStatus": "INACTIVE",
             "subscriptionStatus": "ACTIVE",
@@ -218,7 +232,10 @@ async def register(body: RegisterRequest) -> dict:
             raise HTTPException(503, str(exc)) from exc
         logger.error(f"[auth] registration failed: {exc}")
         raise HTTPException(502, "The registration could not be saved. Try again.") from exc
-    return {"agencyId": agency_id, "userId": user_id}
+    # A one-hour pass for sending the registration documents (POST
+    # /agencies/{id}/documents): the new admin cannot sign in until approved.
+    return {"agencyId": agency_id, "userId": user_id,
+            "documentUploadToken": auth.issue_document_upload_token(agency_id)}
 
 
 # ── Staff accounts ───────────────────────────────────────────────────────────
@@ -236,17 +253,28 @@ class CreateStaffRequest(BaseModel):
 async def create_staff(body: CreateStaffRequest, user: auth.Principal = Depends(require_roles("AGENCY_ADMIN"))) -> dict:
     if user.db_id is None or not (user.agency_id or "").isdigit():
         raise HTTPException(403, "Demo accounts cannot create real users.")
-    problem = auth.password_problem(body.password)
+    try:
+        staff_email = validation.email(body.email)
+        # Responders are paged by SMS, so theirs is required; any personal number must be mobile.
+        if body.role == "FIELD_RESPONDER" or (body.phone or "").strip():
+            phone = validation.ph_phone(body.phone or "", mobile_only=True)
+        else:
+            phone = None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    if not body.firstName.strip() or not body.lastName.strip():
+        raise HTTPException(422, "First and last name are required.")
+    problem = auth.password_problem(body.password, staff_email)
     if problem:
         raise HTTPException(422, problem)
-    if await _run(_user_by_email(body.email)):
+    if await _run(_user_by_email(staff_email)):
         raise HTTPException(409, "A user with this email address already exists.")
     rows = await _run(supabase_db.insert("user", {
-        "email": body.email.strip(),
+        "email": staff_email,
         "passwordHash": auth.hash_password(body.password),
         "firstName": body.firstName.strip(),
         "lastName": body.lastName.strip(),
-        "phone": (body.phone or "").strip() or None,
+        "phone": phone,
         "role": body.role,
         # Always the admin's own agency, whatever the browser sends.
         "agencyId": int(user.agency_id),
@@ -254,6 +282,44 @@ async def create_staff(body: CreateStaffRequest, user: auth.Principal = Depends(
         "createdAt": _now(),
     }))
     return {"userId": rows[0]["id"]}
+
+
+# ── Own profile ──────────────────────────────────────────────────────────────
+
+class UpdateProfileRequest(BaseModel):
+    firstName: str = Field(min_length=1, max_length=100)
+    lastName: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=3, max_length=254)
+    phone: str | None = Field(default=None, max_length=40)
+
+
+@router.patch("/me")
+async def update_profile(body: UpdateProfileRequest, user: auth.Principal = Depends(current_user)) -> dict:
+    """
+    The signed-in user's own name, email and phone, checked as at sign-up: a
+    real email not used by anyone else, and a PH mobile number (required for
+    Field Responders, who are paged by SMS).
+    """
+    if user.db_id is None:
+        raise HTTPException(403, "Demo account profiles cannot be changed.")
+    try:
+        email = validation.email(body.email)
+        if user.role == "FIELD_RESPONDER" or (body.phone or "").strip():
+            phone = validation.ph_phone(body.phone or "", mobile_only=True)
+        else:
+            phone = None
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    first, last = body.firstName.strip(), body.lastName.strip()
+    if not first or not last:
+        raise HTTPException(422, "First and last name are required.")
+    other = await _run(_user_by_email(email))
+    if other and str(other.get("id")) != str(user.db_id):
+        raise HTTPException(409, "Another account already uses this email address.")
+    await _run(supabase_db.update("user", user.db_id, {
+        "firstName": first, "lastName": last, "email": email, "phone": phone,
+    }))
+    return {"firstName": first, "lastName": last, "email": email, "phone": phone}
 
 
 # ── Own password ─────────────────────────────────────────────────────────────
@@ -270,7 +336,7 @@ async def change_password(body: ChangePasswordRequest, user: auth.Principal = De
     rows = await _run(supabase_db.select("user", id=user.db_id))
     if not rows or not auth.verify_password(body.currentPassword, rows[0].get("passwordHash"))[0]:
         raise HTTPException(400, "Current password is incorrect.")
-    problem = auth.password_problem(body.newPassword)
+    problem = auth.password_problem(body.newPassword, rows[0].get("email"))
     if problem:
         raise HTTPException(422, problem)
     await _run(supabase_db.update("user", user.db_id, {"passwordHash": auth.hash_password(body.newPassword)}))

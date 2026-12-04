@@ -16,7 +16,7 @@ def _det(cls="casualty", confidence=0.9, det_id="d1"):
 
 def test_add_and_get_recent_round_trip():
     ds.add_detections([_det()], inference_time_ms=42.0)
-    recent = ds.get_recent(limit=10)
+    recent = ds.get_recent(all_agencies=True, limit=10)
     assert len(recent) == 1
     assert recent[0]["class"] == "casualty"
     assert recent[0]["inference_time_ms"] == 42.0
@@ -25,14 +25,14 @@ def test_add_and_get_recent_round_trip():
 def test_get_recent_returns_most_recent_first():
     ds.add_detections([_det(det_id="first")], inference_time_ms=1.0)
     ds.add_detections([_det(det_id="second")], inference_time_ms=1.0)
-    recent = ds.get_recent(limit=10)
+    recent = ds.get_recent(all_agencies=True, limit=10)
     assert [d["id"] for d in recent] == ["second", "first"]
 
 
 def test_get_recent_respects_limit():
     for i in range(5):
         ds.add_detections([_det(det_id=f"d{i}")], inference_time_ms=1.0)
-    recent = ds.get_recent(limit=2)
+    recent = ds.get_recent(all_agencies=True, limit=2)
     assert len(recent) == 2
     # most recent two, most-recent-first
     assert [d["id"] for d in recent] == ["d4", "d3"]
@@ -41,7 +41,7 @@ def test_get_recent_respects_limit():
 def test_ring_buffer_evicts_oldest_beyond_max_stored():
     for i in range(ds.MAX_STORED + 10):
         ds.add_detections([_det(det_id=f"d{i}")], inference_time_ms=1.0)
-    all_items = ds.get_recent(limit=ds.MAX_STORED)
+    all_items = ds.get_recent(all_agencies=True, limit=ds.MAX_STORED)
     assert len(all_items) == ds.MAX_STORED
     ids = {d["id"] for d in all_items}
     # the earliest 10 should have been evicted
@@ -54,14 +54,14 @@ def test_detection_keeps_the_position_it_was_stamped_with():
     ds.add_detections([{**_det(), "lat": 10.3797, "lng": 123.9339,
                         "location_source": "drone_gps", "location_accuracy_m": 4.0, "drone_id": "alpha"}],
                       inference_time_ms=1.0)
-    d = ds.get_recent(limit=1)[0]
+    d = ds.get_recent(all_agencies=True, limit=1)[0]
     assert (d["lat"], d["lng"]) == (10.3797, 123.9339)
     assert (d["location_source"], d["location_accuracy_m"], d["drone_id"]) == ("drone_gps", 4.0, "alpha")
 
 
 def test_detection_with_no_position_is_not_given_a_made_up_one():
     ds.add_detections([_det()], inference_time_ms=1.0)
-    d = ds.get_recent(limit=1)[0]
+    d = ds.get_recent(all_agencies=True, limit=1)[0]
     assert d["lat"] is None and d["lng"] is None
     assert d["location_source"] is None
 
@@ -80,7 +80,7 @@ def test_snapshot_is_cropped_and_retrievable():
     det["bbox"] = {"x": 100, "y": 80, "w": 60, "h": 90}
     ds.add_detections([det], 10.0, 640, 480, frame=_frame())
 
-    jpeg = ds.get_snapshot(det["id"])
+    jpeg = ds.get_snapshot(det["id"], all_agencies=True)
     assert jpeg is not None
     img = Image.open(io.BytesIO(jpeg))
     # padding widens the crop beyond the raw box, and it is capped on the long edge
@@ -91,18 +91,18 @@ def test_snapshot_is_cropped_and_retrievable():
 def test_snapshot_is_optional_when_no_frame_is_passed():
     det = _det()
     ds.add_detections([det], 10.0, 640, 480)
-    assert ds.get_snapshot(det["id"]) is None
-    assert ds.get_recent(1)[0]["has_snapshot"] is False
+    assert ds.get_snapshot(det["id"], all_agencies=True) is None
+    assert ds.get_recent(1, all_agencies=True)[0]["has_snapshot"] is False
 
 
 def test_recent_reports_whether_a_snapshot_exists():
     det = _det()
     ds.add_detections([det], 10.0, 640, 480, frame=_frame())
-    assert ds.get_recent(1)[0]["has_snapshot"] is True
+    assert ds.get_recent(1, all_agencies=True)[0]["has_snapshot"] is True
 
 
 def test_snapshot_of_unknown_detection_is_none():
-    assert ds.get_snapshot("nope") is None
+    assert ds.get_snapshot("nope", all_agencies=True) is None
 
 
 def test_crop_survives_a_box_outside_the_frame():
@@ -110,7 +110,7 @@ def test_crop_survives_a_box_outside_the_frame():
     det = _det()
     det["bbox"] = {"x": 600, "y": 460, "w": 200, "h": 200}
     ds.add_detections([det], 10.0, 640, 480, frame=_frame())
-    assert ds.get_snapshot(det["id"]) is not None
+    assert ds.get_snapshot(det["id"], all_agencies=True) is not None
 
 
 def test_snapshot_is_evicted_with_its_detection():
@@ -119,19 +119,19 @@ def test_snapshot_is_evicted_with_its_detection():
     ds.add_detections([first], 10.0, 640, 480, frame=_frame())
     for i in range(ds.MAX_STORED):
         ds.add_detections([_det(det_id=f"d{i}")], 10.0, 640, 480)
-    assert ds.get_snapshot("oldest") is None
+    assert ds.get_snapshot("oldest", all_agencies=True) is None
 
 
 def test_track_id_is_kept_so_one_casualty_collapses_to_one_record():
     det = _det(det_id="t1")
     det["track_id"] = 7
     ds.add_detections([det], 10.0, 640, 480)
-    assert ds.get_recent(1)[0]["track_id"] == 7
+    assert ds.get_recent(1, all_agencies=True)[0]["track_id"] == 7
 
 
 def test_track_id_is_none_when_the_tracker_did_not_supply_one():
     ds.add_detections([_det()], 10.0, 640, 480)
-    assert ds.get_recent(1)[0]["track_id"] is None
+    assert ds.get_recent(1, all_agencies=True)[0]["track_id"] is None
 
 
 def test_recent_carries_the_casualty_verdict():
@@ -152,7 +152,7 @@ def test_recent_carries_the_casualty_verdict():
         }],
         inference_time_ms=120.0,
     )
-    row = ds.get_recent()[0]
+    row = ds.get_recent(all_agencies=True)[0]
     assert row["casualty_score"] == 0.93
     assert row["casualty_reasons"] == ["posture_from_pose_nadir", "stillness_measured"]
     ds._store.clear()
@@ -162,11 +162,11 @@ def test_scene_label_is_stamped_on_every_detection_in_the_frame():
     scene = {"label": "fire_damage", "confidence": 0.97, "severity": "CRITICAL",
              "suggested_action": "Deploy fire suppression", "timestamp": "t", "model_version": "custom_v1"}
     ds.add_detections([_det(det_id="a"), _det(det_id="b")], inference_time_ms=1.0, scene=scene)
-    recent = ds.get_recent(limit=10)
+    recent = ds.get_recent(all_agencies=True, limit=10)
     # Only what an incident needs travels with the detection.
     assert [d["scene"] for d in recent] == [{"label": "fire_damage", "confidence": 0.97, "severity": "CRITICAL"}] * 2
 
 
 def test_scene_is_none_when_the_frame_was_not_classified():
     ds.add_detections([_det()], inference_time_ms=1.0)
-    assert ds.get_recent(limit=1)[0]["scene"] is None
+    assert ds.get_recent(all_agencies=True, limit=1)[0]["scene"] is None

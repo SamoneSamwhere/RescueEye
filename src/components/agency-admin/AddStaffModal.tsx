@@ -9,6 +9,7 @@ import type { CreatableUserRole } from '../../features/agency-admin'
 import { useToast } from '../../features/toast'
 import { cn } from '../../lib/cn'
 import { formatPhPhone, parsePhPhone } from '../../lib/phone'
+import { passwordProblem } from '../../lib/password'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const EMPTY_PERSONNEL: PersonnelInfoValues = { firstName: '', lastName: '', email: '', phone: '' }
@@ -23,7 +24,8 @@ function validate(personnel: PersonnelInfoValues, role: CreatableUserRole | null
   if (!phone.ok) return phone.error
   if (!role) return 'Choose a role.'
   if (!account.password || !account.confirmPassword) return 'Please set and confirm a password.'
-  if (account.password.length < 8) return 'Password must be at least 8 characters.'
+  const weak = passwordProblem(account.password, personnel.email)
+  if (weak) return weak
   if (account.password !== account.confirmPassword) return 'Passwords do not match.'
   return null
 }

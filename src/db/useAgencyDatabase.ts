@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { api, ApiError, apiErrorText } from '../lib/apiClient'
+import { api, ApiError, apiErrorText, apiUrl } from '../lib/apiClient'
 
 interface CreateAgencyInput {
   agencyName: string
@@ -52,7 +52,7 @@ export function useAgencyDatabase() {
   const createAgency = async (
     input: CreateAgencyInput,
   ): Promise<
-    | { success: true; agencyId: number; userId: number }
+    | { success: true; agencyId: number; userId: number; documentUploadToken: string }
     | { success: false; error: string; field?: 'adminEmail' }
   > => {
     setIsLoading(true)
@@ -60,9 +60,13 @@ export function useAgencyDatabase() {
 
     // The API creates the inactive Agency Admin and the pending agency together,
     // hashing the password server side (api/routers/auth.py, POST /auth/register).
+    // It also returns a one-hour pass for uploading the registration documents.
     try {
-      const res = await api.post<{ agencyId: number; userId: number }>('/auth/register', input)
-      return { agencyId: res.agencyId, userId: res.userId, success: true }
+      const res = await api.post<{ agencyId: number; userId: number; documentUploadToken: string }>(
+        '/auth/register',
+        input,
+      )
+      return { agencyId: res.agencyId, userId: res.userId, documentUploadToken: res.documentUploadToken, success: true }
     } catch (err) {
       console.error('Agency creation error:', err)
       const errorMessage = apiErrorText(err)
@@ -74,6 +78,40 @@ export function useAgencyDatabase() {
       }
     } finally {
       setIsLoading(false)
+    }
+  }
+
+  /**
+   * Sends one registration document to the API with the upload pass from
+   * createAgency (the new admin cannot sign in yet). The API checks the file
+   * by its contents and stores it for the System Admin's review.
+   */
+  const uploadRegistrationDocument = async (
+    agencyId: number,
+    uploadToken: string,
+    docId: string,
+    file: File,
+  ): Promise<{ ok: true } | { ok: false; error: string }> => {
+    const form = new FormData()
+    form.append('docId', docId)
+    form.append('file', file)
+    try {
+      const res = await fetch(apiUrl(`/agencies/${agencyId}/documents`), {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${uploadToken}` },
+        body: form,
+      })
+      if (res.ok) return { ok: true }
+      let detail = `Upload failed (${res.status})`
+      try {
+        const body = await res.json()
+        if (typeof body?.detail === 'string') detail = body.detail
+      } catch {
+        // keep the status-based message
+      }
+      return { ok: false, error: detail }
+    } catch {
+      return { ok: false, error: "Can't reach the RescueEye server." }
     }
   }
 
@@ -197,6 +235,7 @@ export function useAgencyDatabase() {
 
   return {
     createAgency,
+    uploadRegistrationDocument,
     getAgencies,
     approveAgency,
     rejectAgency,

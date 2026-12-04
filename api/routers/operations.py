@@ -15,7 +15,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from routers.deps import require_roles
-from services import auth, operations_registry as ops
+from services import auth, operations_registry as ops, supabase_db, validation
 
 router = APIRouter()
 COMMAND = require_roles("COMMAND_STAFF", "AGENCY_ADMIN", "SYSTEM_ADMIN")
@@ -27,11 +27,28 @@ def _agency(user: auth.Principal) -> str:
     return str(user.agency_id)
 
 
+async def _registered_name(agency_id: str | None) -> str | None:
+    """
+    A real agency is always shown under its registered name, never one the
+    browser sends - otherwise an agency could appear to others as someone else.
+    Demo agencies have no database row and keep the name they send.
+    """
+    if not agency_id or not str(agency_id).isdigit():
+        return None
+    try:
+        rows = await supabase_db.select("agency", id=int(agency_id))
+    except (supabase_db.DatabaseError, supabase_db.DatabaseNotConfigured):
+        rows = []
+    if not rows or not rows[0].get("name"):
+        raise HTTPException(503, "Could not confirm your agency's name. Try again.")
+    return str(rows[0]["name"])
+
+
 @router.put("/mine")
 async def share_operation(payload: dict = Body(...), user: auth.Principal = Depends(COMMAND)):
     """Body: {"agencyName", "incidents": [{id, lat, lng, verifiedAt}], "responders": [{lat, lng, busy}]}."""
-    snap = ops.report(_agency(user), str(payload.get("agencyName") or ""),
-                      payload.get("incidents"), payload.get("responders"))
+    name = await _registered_name(user.agency_id) or str(payload.get("agencyName") or "")
+    snap = ops.report(_agency(user), name, payload.get("incidents"), payload.get("responders"))
     return {"ok": True, "incidents": len(snap.incidents), "responders": len(snap.responders)}
 
 
@@ -62,10 +79,12 @@ async def place_demo_agency(payload: dict = Body(...), user: auth.Principal = De
     agency that placed it, so no other organization ever sees it.
     """
     me = _agency(user)
-    try:
-        lat, lng = float(payload["lat"]), float(payload["lng"])
-    except (KeyError, TypeError, ValueError):
+    if payload.get("lat") is None or payload.get("lng") is None:
         raise HTTPException(422, "'lat' and 'lng' are required.")
+    try:
+        lat, lng = validation.lat_lng(payload["lat"], payload["lng"])
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
     lead = bool(payload.get("lead", True))
     # Leading means its incident predates every one of yours here; supporting, that it came after.
     mine = [a for a in ops.nearby(me)["agencies"] if a["isSelf"]]

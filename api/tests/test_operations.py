@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from routers import operations
-from services import auth, operations_registry as ops
+from services import auth, operations_registry as ops, supabase_db
 
 UC_BANILAD = {"lat": 10.3385, "lng": 123.9118}
 
@@ -13,6 +13,13 @@ UC_BANILAD = {"lat": 10.3385, "lng": 123.9118}
 def client(monkeypatch):
     ops.reset()
     monkeypatch.setenv("DEMO_MODE", "true")
+
+    # Real agencies are shown under their registered name (routers/operations.py).
+    names = {7: "Mandaue SAR", 8: "Cebu Rescue", 9: "Davao Rescue"}
+
+    async def agency_table(table, **filters):
+        return [{"id": filters["id"], "name": names.get(filters["id"], f"Agency {filters['id']}")}]
+    monkeypatch.setattr(supabase_db, "select", agency_table)
     app = FastAPI()
     app.include_router(operations.router, prefix="/operations")
     yield TestClient(app)

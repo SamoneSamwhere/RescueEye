@@ -61,13 +61,13 @@ export function ProfileEditForm({ user, isRealAccount, onSuccess }: ProfileEditF
       }
 
       if (isRealAccount) {
-        const ok = await updateProfile(Number(user.id), {
+        const result = await updateProfile(Number(user.id), {
           firstName: formData.firstName.trim(),
           lastName: formData.lastName.trim(),
           email: formData.email.trim(),
           phone,
         })
-        if (!ok) throw new Error('Failed to update profile')
+        if (!result.ok) throw new Error(result.error)
       } else {
         updateUser(user.id, {
           name: `${formData.firstName.trim()} ${formData.lastName.trim()}`,

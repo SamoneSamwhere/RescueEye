@@ -20,6 +20,7 @@ from routers import auth as auth_router
 from routers import review as review_router
 from routers import operations as operations_router
 from routers import teams as teams_router
+from routers import agency_documents as agency_documents_router
 from routers.deps import SIGNED_IN
 from services import feed_registry
 from services import drone_ingest
@@ -92,6 +93,24 @@ _DEV_ORIGINS = [
 _configured = os.getenv("ALLOWED_ORIGINS", "").strip()
 allowed_origins = [o.strip() for o in _configured.split(",") if o.strip()] if _configured else _DEV_ORIGINS
 
+# Request size guard. Every JSON body the app sends is small except /detect's
+# base64 frame (MAX_FRAME_MB, checked there too); without a cap one request
+# could hold gigabytes in memory. File uploads are multipart and capped by
+# their own endpoints (MAX_UPLOAD_MB), so they are left to those checks.
+MAX_JSON_BODY_BYTES = int(float(os.getenv("MAX_JSON_BODY_MB", "25")) * 1024 * 1024)
+
+
+@app.middleware("http")
+async def limit_body_size(request, call_next):
+    from fastapi.responses import JSONResponse
+
+    if not request.headers.get("content-type", "").startswith("multipart/"):
+        length = request.headers.get("content-length")
+        if length is not None and (not length.isdigit() or int(length) > MAX_JSON_BODY_BYTES):
+            return JSONResponse({"detail": "Request too large."}, status_code=413)
+    return await call_next(request)
+
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
@@ -100,6 +119,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 logger.info(f"[startup] CORS allowed origins: {', '.join(allowed_origins)}")
+
 
 app.include_router(detect.router,         prefix="/detect",     tags=["detection"], dependencies=[SIGNED_IN])
 app.include_router(classify.router,       prefix="/classify",   tags=["classification"], dependencies=[SIGNED_IN])
@@ -118,6 +138,7 @@ app.include_router(review_router.router,    prefix="/review",     tags=["review"
 app.include_router(alerts_router.router,    prefix="/alerts",     tags=["alerts"], dependencies=[SIGNED_IN])
 app.include_router(operations_router.router, prefix="/operations", tags=["operations"], dependencies=[SIGNED_IN])
 app.include_router(teams_router.router,       prefix="/teams",      tags=["teams"], dependencies=[SIGNED_IN])
+app.include_router(agency_documents_router.router, prefix="/agencies", tags=["agencies"])  # upload pass or sign-in, checked per endpoint
 
 
 @app.get("/health", tags=["system"])

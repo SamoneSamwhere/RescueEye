@@ -33,7 +33,7 @@ def test_demo_casualty_lands_near_the_responder_but_outside_the_veto(client):
     assert responder_registry.RESPONDER_EXCLUSION_M < distance < 100
     assert body["nearResponder"]["name"] == "Danniezon"
 
-    stored = client.get("/detections/recent").json()["detections"][0]
+    stored = client.get("/detections/recent", headers=_headers()).json()["detections"][0]
     assert stored["id"] == body["id"] and stored["class"] == "casualty"
     assert stored["confidence"] >= 0.75             # enough to pop up
     assert stored["location_source"] == "simulated"
@@ -59,6 +59,6 @@ def test_a_busy_feed_cannot_push_the_demo_out_of_view(client):
     demo = client.post("/detections/demo", headers=_headers(), json={"lat": 10.3, "lng": 123.9}).json()
     detection_store.add_detections(
         [{"id": f"real-{i}", "class": "casualty", "confidence": 0.8, "bbox": {"x": 0, "y": 0, "w": 9, "h": 9}}
-         for i in range(detection_store.MAX_STORED + 10)], 1.0)
-    recent = client.get("/detections/recent?limit=50").json()["detections"]
+         for i in range(detection_store.MAX_STORED + 10)], 1.0, agency_id="7")
+    recent = client.get("/detections/recent?limit=50", headers=_headers()).json()["detections"]
     assert recent[0]["id"] == demo["id"]

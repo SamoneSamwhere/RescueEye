@@ -20,7 +20,7 @@ import logging
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from routers.deps import current_user, require_roles
-from services import auth, drone_locations, live_hub, responder_registry
+from services import agency_people, auth, drone_locations, live_hub, responder_registry, supabase_db, validation
 
 logger = logging.getLogger("rescueeye.responders")
 router = APIRouter()
@@ -51,24 +51,38 @@ async def report_positions(
     responders = payload.get("responders")
     if not isinstance(responders, list):
         raise HTTPException(422, "'responders' must be a list")
+    if len(responders) > 500:
+        raise HTTPException(413, "Too many responders in one report.")
+
+    # A real agency may only place its own Field Responders.
+    try:
+        own_ids = await agency_people.responder_ids(user.agency_id)
+    except (supabase_db.DatabaseError, supabase_db.DatabaseNotConfigured) as exc:
+        raise HTTPException(503, f"Could not check the agency's responders: {exc}") from exc
 
     accepted = 0
     for entry in responders:
         if not isinstance(entry, dict):
             continue
-        rid = str(entry.get("id") or "").strip()
-        lat, lng = entry.get("lat"), entry.get("lng")
-        if not rid or lat is None or lng is None:
+        rid = str(entry.get("id") or "").strip()[:100]
+        if not rid or entry.get("lat") is None or entry.get("lng") is None:
             continue
+        if own_ids is not None and rid not in own_ids:
+            continue                                  # not this agency's responder
+        owner = responder_registry.owner_agency(rid)
+        if owner is not None and owner != str(user.agency_id):
+            continue                                  # held by another agency
         try:
-            # None means the responder's own device reported more recently; that fix stands.
-            if responder_registry.report(rid, float(lat), float(lng), str(entry.get("name") or ""),
-                                         agency_id=user.agency_id):
-                accepted += 1
-        except (TypeError, ValueError):
+            lat, lng = validation.lat_lng(entry.get("lat"), entry.get("lng"))
+        except ValueError:
             # One malformed entry should not reject the rest of the batch: the
             # positions that did parse are still useful this frame.
             logger.debug(f"[responders] skipped malformed entry: {entry!r}")
+            continue
+        # None means the responder's own device reported more recently; that fix stands.
+        if responder_registry.report(rid, lat, lng, str(entry.get("name") or "")[:120],
+                                     agency_id=user.agency_id):
+            accepted += 1
 
     from routers.teams import refresh_auto
     await refresh_auto(user.agency_id)
@@ -89,12 +103,7 @@ async def record_device_fix(responder_id: str, payload: dict, user: auth.Princip
     if responder_id != user.user_id:
         # A device reports its own position, never someone else's.
         raise PermissionError("a device can only report its own location")
-    try:
-        lat, lng = float(payload["lat"]), float(payload["lng"])
-    except (KeyError, TypeError, ValueError):
-        raise ValueError("'lat' and 'lng' must be numbers")
-    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
-        raise ValueError("'lat'/'lng' out of range")
+    lat, lng = validation.lat_lng(payload.get("lat"), payload.get("lng"))
 
     position = responder_registry.report(
         responder_id, lat, lng, str(payload.get("name") or ""), source="device", agency_id=user.agency_id,

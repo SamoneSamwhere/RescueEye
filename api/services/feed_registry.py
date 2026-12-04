@@ -240,6 +240,10 @@ class Feed:
     # detection can be placed where the drone was at that moment of the clip.
     media_id: str | None = None
     media_drone_id: str | None = None
+    # The agency the feed belongs to: the drone's for a drone feed, the
+    # uploader's for a clip. Only that agency lists, watches or changes it.
+    # None = shared (the startup feed), visible to everyone.
+    agency_id: str | None = None
     geo: object | None = None
     duration_sec: float | None = None
     play_fps: float | None = None       # pace a file is played at
@@ -521,7 +525,7 @@ def _start_producer(feed: Feed) -> None:
 
 
 def add_feed(source: str, label: str | None = None, kind: str = "live",
-             ingest_path: str | None = None) -> Feed:
+             ingest_path: str | None = None, agency_id: str | None = None) -> Feed:
     """
     Registers and starts a new feed.
 
@@ -550,6 +554,7 @@ def add_feed(source: str, label: str | None = None, kind: str = "live",
             source=source,
             kind=kind,
             ingest_path=ingest_path,
+            agency_id=str(agency_id) if agency_id is not None else None,
         )
         if feed.drone_id in _camera_view_by_drone:
             feed.camera_view = _camera_view_by_drone[feed.drone_id]
@@ -599,6 +604,11 @@ def get_feed(feed_id: str) -> Feed:
 
 def list_feeds() -> list[Feed]:
     return sorted(_registry.values(), key=lambda f: f.created_at)
+
+
+def visible_to(feed: Feed, agency_id: str | None) -> bool:
+    """Whether a user of `agency_id` may see this feed: their own agency's, or a shared one."""
+    return feed.agency_id is None or (agency_id is not None and feed.agency_id == str(agency_id))
 
 
 def primary_feed() -> Feed | None:

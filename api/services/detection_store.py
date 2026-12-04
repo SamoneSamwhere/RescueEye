@@ -54,6 +54,8 @@ class StoredDetection:
     location_source: str | None = None
     location_accuracy_m: float | None = None
     drone_id: str | None = None
+    # The agency whose feed or browser produced it. Only that agency reads it back.
+    agency_id: str | None = None
 
 
 # Context kept around the box so a reviewer can see where the subject is,
@@ -96,7 +98,7 @@ _demos: Deque[StoredDetection] = deque(maxlen=20)
 
 def add_detections(detections: list[dict], inference_time_ms: float,
                    frame_width: int = 0, frame_height: int = 0,
-                   frame=None, scene: dict | None = None) -> None:
+                   frame=None, scene: dict | None = None, agency_id: str | None = None) -> None:
     """`scene` is the frame's damage classification, stamped on every detection in it."""
     scene_fields = (
         {k: scene[k] for k in ("label", "confidence", "severity") if k in scene} if scene else None
@@ -126,13 +128,23 @@ def add_detections(detections: list[dict], inference_time_ms: float,
                 location_source=det.get("location_source"),
                 location_accuracy_m=det.get("location_accuracy_m"),
                 drone_id=det.get("drone_id"),
+                agency_id=str(agency_id) if agency_id is not None else None,
             )
         )
 
 
-def get_recent(limit: int = 20) -> list[dict]:
-    # Newest first after the reversal below, demos ahead of everything else.
-    items = list(_store)[-limit:] + list(_demos)
+def _visible(d: StoredDetection, agency_id: str | None) -> bool:
+    return d.agency_id is not None and d.agency_id == str(agency_id)
+
+
+def get_recent(limit: int = 20, agency_id: str | None = None, *, all_agencies: bool = False) -> list[dict]:
+    """
+    Newest detections of one agency (demos first). `all_agencies` is for
+    internal callers and tests only; the HTTP endpoint always passes the
+    caller's agency, and a detection never crosses to another agency.
+    """
+    keep = (lambda d: True) if all_agencies else (lambda d: _visible(d, agency_id))
+    items = [d for d in _store if keep(d)][-limit:] + [d for d in _demos if keep(d)]
     return [
         {
             "id": d.id,
@@ -158,9 +170,9 @@ def get_recent(limit: int = 20) -> list[dict]:
     ]
 
 
-def get_snapshot(detection_id: str) -> bytes | None:
-    """JPEG crop for one detection, or None once it has aged out of the buffer."""
+def get_snapshot(detection_id: str, agency_id: str | None = None, *, all_agencies: bool = False) -> bytes | None:
+    """JPEG crop for one of the agency's detections, or None once it has aged out (or is not theirs)."""
     for d in (*_demos, *_store):
         if d.id == detection_id:
-            return d.snapshot
+            return d.snapshot if (all_agencies or _visible(d, agency_id)) else None
     return None

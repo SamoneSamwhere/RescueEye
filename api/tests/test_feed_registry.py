@@ -5,6 +5,8 @@ The behaviour that matters: feeds are independent (adding one must not disturb
 another — the single-feed build *replaced* the running source), the cap is
 enforced rather than silently evicting, and removal frees a slot.
 """
+import sys
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -18,11 +20,19 @@ SOURCE = "d:/RescueEye/api/data/demo_feed8_trim.mp4"
 
 
 @pytest.fixture
-def client():
+def client(tmp_path, monkeypatch):
+    # A recording may only be played from the API's own uploads/media folders
+    # (routers/stream.py _local_video), so the tests' clip lives in a stand-in one.
+    from routers import stream
+    clip = tmp_path / "demo_feed8_trim.mp4"
+    clip.write_bytes(bytes(64))
+    monkeypatch.setattr(stream, "UPLOAD_DIR", tmp_path)
+    monkeypatch.setattr(sys.modules[__name__], "SOURCE", str(clip))
     # Start from an empty registry so tests don't inherit the feed opened at
     # application startup.
     registry.shutdown_all()
     with TestClient(app, headers=AUTH_HEADERS) as c:
+        registry.shutdown_all()
         yield c
     registry.shutdown_all()
 

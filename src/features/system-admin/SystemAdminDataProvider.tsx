@@ -5,6 +5,15 @@ import { useAuth } from '../auth'
 import { useAgencyDatabase } from '../../db/useAgencyDatabase'
 import type { DbAgency } from '../../db/useAgencyDatabase'
 import { supabase } from '../../lib/supabase'
+import { api, apiUrl } from '../../lib/apiClient'
+import { withToken } from '../../lib/sessionToken'
+import type { AgencyDocument } from '../../types/agency'
+import {
+  categoryForType,
+  DOCUMENT_CATALOGUE,
+  documentsFor,
+} from '../../components/landing/registration/types'
+import type { DocumentId } from '../../components/landing/registration/types'
 
 interface SystemAdminDataContextValue {
   agencies: Agency[]
@@ -26,6 +35,43 @@ interface CreatorInfo {
   position: string | null
   email: string
   phone: string | null
+}
+
+interface ApiAgencyDocument {
+  id: DocumentId
+  fileName: string
+  fileType: 'pdf' | 'image'
+  uploadedAt: string
+}
+
+/**
+ * The registration documents the organization uploaded (api/routers/agency_documents.py),
+ * as the review page shows them. An agency with none - or a failed request -
+ * shows an empty list rather than blocking the page.
+ */
+async function loadDocuments(agency: Agency): Promise<AgencyDocument[]> {
+  try {
+    const res = await api.get<{ items: ApiAgencyDocument[] }>(`/agencies/${agency.id}/documents`)
+    const required = new Set(
+      documentsFor(categoryForType(agency.agencyType))
+        .filter((d) => d.requirement === 'required')
+        .map((d) => d.id),
+    )
+    return res.items
+      .filter((d) => d.id in DOCUMENT_CATALOGUE)
+      .map((d) => ({
+        id: d.id,
+        label: DOCUMENT_CATALOGUE[d.id].label,
+        required: required.has(d.id),
+        fileName: d.fileName,
+        fileType: d.fileType,
+        url: withToken(apiUrl(`/agencies/${agency.id}/documents/${d.id}/file`)),
+        uploadedAt: d.uploadedAt,
+      }))
+  } catch (err) {
+    console.warn(`[system-admin] could not load documents for agency ${agency.id}`, err)
+    return []
+  }
 }
 
 function mapDbAgencyToAgency(dbAgency: DbAgency, creator: CreatorInfo | undefined): Agency {
@@ -90,7 +136,11 @@ export function SystemAdminDataProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    setAgencies(dbAgencies.map((a) => mapDbAgencyToAgency(a, creatorsById.get(a.createdBy))))
+    const mapped = dbAgencies.map((a) => mapDbAgencyToAgency(a, creatorsById.get(a.createdBy)))
+    const withDocuments = await Promise.all(
+      mapped.map(async (agency) => ({ ...agency, documents: await loadDocuments(agency) })),
+    )
+    setAgencies(withDocuments)
     setIsLoading(false)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])

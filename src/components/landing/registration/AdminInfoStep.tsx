@@ -35,13 +35,12 @@ export function AdminInfoStep({ values, onChange }: AdminInfoStepProps) {
           />
         </Field>
 
-        <Field label="Middle Name" htmlFor="admin-middle-name">
+        <Field label="Middle Name (optional)" htmlFor="admin-middle-name">
           <Input
             id="admin-middle-name"
             autoComplete="additional-name"
             value={values.middleName}
             onChange={(event) => onChange({ middleName: event.target.value })}
-            required
           />
         </Field>
 
@@ -131,7 +130,7 @@ export function AdminInfoStep({ values, onChange }: AdminInfoStepProps) {
             autoComplete="new-password"
             value={values.password}
             onChange={(event) => onChange({ password: event.target.value })}
-            placeholder="At least 8 characters"
+            placeholder="8+ characters, a letter and a number"
             minLength={8}
             required
           />

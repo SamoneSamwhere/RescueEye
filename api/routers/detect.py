@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 
 import cv2
 import numpy as np
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from PIL import Image
 
 from services.yolo_model import (
@@ -44,6 +44,12 @@ from services import casualty as casualty_gate
 from services.detection_store import add_detections
 from services.egomotion import EgoMotionEstimator
 from services import drone_locations, feed_registry, georef
+from routers.deps import current_user
+from services import auth
+
+# Largest frame /detect accepts (decoded JPEG). A 4K drone frame is ~2-4 MB.
+MAX_FRAME_MB = float(os.getenv("MAX_FRAME_MB", "15"))
+MAX_FRAME_B64_CHARS = int(MAX_FRAME_MB * 1024 * 1024 * 4 / 3) + 4
 from services.tracker import Sort
 from routers.classify import classify_scene
 from routers.logs import append_log
@@ -1268,7 +1274,8 @@ def _analyse(jpeg: bytes, stream: StreamState, want_annotation: bool,
 
 
 async def run_detection(jpeg: bytes, stream_key: str | None = None,
-                        annotate: bool = True, force_mode: str | None = None) -> dict:
+                        annotate: bool = True, force_mode: str | None = None,
+                        agency_id: str | None = None) -> dict:
     """
     One detection pass over a JPEG frame. The heavy work runs on the detect
     pool; the store, log and alerts are written back here on the event loop,
@@ -1287,7 +1294,7 @@ async def run_detection(jpeg: bytes, stream_key: str | None = None,
 
     add_detections(emitted, inference_ms,
                    frame_width=frame.shape[1], frame_height=frame.shape[0],
-                   frame=frame, scene=r["scene"])
+                   frame=frame, scene=r["scene"], agency_id=agency_id)
 
     append_log({
         "frame_id":        r["frame_id"],
@@ -1349,18 +1356,27 @@ async def run_detection(jpeg: bytes, stream_key: str | None = None,
 
 
 @router.post("")
-async def detect_objects(payload: dict = Body(...)):
+async def detect_objects(payload: dict = Body(...), user: auth.Principal = Depends(current_user)):
     b64 = payload.get("frame", "")
-    if not b64:
+    if not isinstance(b64, str) or not b64:
         raise HTTPException(422, "'frame' field with base64 JPEG is required")
     if "," in b64:
         b64 = b64.split(",", 1)[1]
+    if len(b64) > MAX_FRAME_B64_CHARS:
+        raise HTTPException(413, f"Frame too large. The limit is {MAX_FRAME_MB:g} MB.")
+    stream_key = payload.get("stream")
+    if stream_key is not None and (not isinstance(stream_key, str) or len(stream_key) > 100):
+        raise HTTPException(422, "'stream' must be a short feed id.")
+    force_mode = payload.get("force_mode")
+    if force_mode is not None and force_mode not in ("visual", "thermal"):
+        raise HTTPException(422, "'force_mode' must be 'visual' or 'thermal'.")
     try:
         jpeg = base64.b64decode(b64)
         return await run_detection(jpeg,
-                                   stream_key=payload.get("stream"),
+                                   stream_key=stream_key,
                                    annotate=bool(payload.get("annotate", True)),
-                                   force_mode=payload.get("force_mode"))
+                                   force_mode=force_mode,
+                                   agency_id=user.agency_id)
     except (ValueError, OSError) as exc:
         # binascii.Error is a ValueError; PIL's UnidentifiedImageError is an OSError.
         raise HTTPException(422, f"Could not decode frame: {exc}")

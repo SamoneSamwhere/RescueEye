@@ -94,7 +94,8 @@ class TestPasswords:
 
     def test_short_password_is_refused(self):
         assert auth.password_problem("short") is not None
-        assert auth.password_problem("long enough") is None
+        assert auth.password_problem("long enough") is not None     # no number (V12)
+        assert auth.password_problem("long enough 1") is None
 
 
 class TestLogin:

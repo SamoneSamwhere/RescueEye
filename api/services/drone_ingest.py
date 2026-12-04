@@ -74,6 +74,7 @@ _feed_for_path: dict[str, str] = {}     # "live/drone1" -> feed id
 _last_seen: dict[str, float] = {}       # path -> monotonic time it was last ready
 _dismissed: set[str] = set()            # closed by an operator while still live
 _registered: dict[str, str] = {}        # path -> label, for registered drones only
+_agency_for_path: dict[str, str] = {}   # path -> the drone's agency id; its feed belongs to that agency
 _ignored: set[str] = set()              # unregistered paths already logged
 _running = False
 
@@ -117,16 +118,22 @@ def drone_stream_path(drone_id: int | str, callsign: str) -> str:
 def set_registered(drones: list[dict]) -> None:
     """Replaces the registry with these `drone` rows (id, callsign)."""
     paths = {drone_stream_path(d["id"], d.get("callsign") or "drone"): d.get("callsign") or "Drone" for d in drones}
+    agencies = {drone_stream_path(d["id"], d.get("callsign") or "drone"): str(d["agencyId"])
+                for d in drones if d.get("agencyId") is not None}
     with _state_lock:
         _registered.clear()
         _registered.update(paths)
+        _agency_for_path.clear()
+        _agency_for_path.update(agencies)
 
 
-def remember(drone_id: int | str, callsign: str) -> str:
+def remember(drone_id: int | str, callsign: str, agency_id: int | str | None = None) -> str:
     """Adds one registered drone now, so a just-registered drone needn't wait for a refresh."""
     path = drone_stream_path(drone_id, callsign)
     with _state_lock:
         _registered[path] = callsign or "Drone"
+        if agency_id is not None:
+            _agency_for_path[path] = str(agency_id)
     return path
 
 
@@ -135,7 +142,7 @@ def _refresh_registered() -> None:
     try:
         url, key = supabase_db._config()
         res = httpx.get(
-            f"{url}/rest/v1/drone", params={"select": "id,callsign"},
+            f"{url}/rest/v1/drone", params={"select": "id,callsign,agencyId"},
             headers={"apikey": key, "Authorization": f"Bearer {key}"}, timeout=5,
         )
         res.raise_for_status()
@@ -318,7 +325,8 @@ def sync(ready: dict[str, dict], now: float | None = None) -> None:
                 continue
             source = f"rtsp://127.0.0.1:{RTSP_PORT}/{path}"
             try:
-                feed = registry.add_feed(source=source, label=_registered[path], kind="live", ingest_path=path)
+                feed = registry.add_feed(source=source, label=_registered[path], kind="live", ingest_path=path,
+                                         agency_id=_agency_for_path.get(path))
             except registry.FeedLimitReached:
                 logger.warning(f"[ingest] {path} is live but all {registry.MAX_FEEDS} feed slots are full")
                 continue

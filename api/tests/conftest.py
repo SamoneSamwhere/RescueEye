@@ -44,6 +44,15 @@ def _jpeg_b64(rgb: tuple[int, int, int], size=(640, 480)) -> str:
 
 
 @pytest.fixture(autouse=True)
+def _fresh_login_limits():
+    """Each test starts with no failed sign-ins on record (services/login_limiter.py)."""
+    from services import login_limiter
+    login_limiter.reset()
+    yield
+    login_limiter.reset()
+
+
+@pytest.fixture(autouse=True)
 def _no_casualty_hold(monkeypatch):
     """
     Most gate tests judge a body on two sightings a second or two apart and
@@ -105,6 +114,8 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(logs_router, "LOG_FILE", tmp_path / "inference_log.jsonl")
     detection_store._store.clear()
     detect._tracker.reset()
-    yield TestClient(_build_test_app())
+    # Signed in as agency-1's Command Staff: /detect and /detections are per agency.
+    from auth_helpers import AUTH_HEADERS
+    yield TestClient(_build_test_app(), headers=AUTH_HEADERS)
     detection_store._store.clear()
     detect._tracker.reset()

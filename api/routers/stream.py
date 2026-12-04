@@ -19,7 +19,6 @@ import io
 import logging
 import math
 import os
-import shutil
 import time
 from pathlib import Path
 
@@ -28,7 +27,7 @@ from PIL import Image, ImageDraw
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response, StreamingResponse
 
-from routers.deps import current_user, websocket_user
+from routers.deps import current_user, require_roles, websocket_user
 from services import auth, drone_ingest, supabase_db
 from services import feed_registry as registry
 from services.feed_registry import (
@@ -45,7 +44,52 @@ router = APIRouter()
 ws_router = APIRouter()
 
 UPLOAD_DIR = Path(__file__).parent.parent / "data" / "uploads"
+MEDIA_DIR = Path(__file__).parent.parent / "data" / "media"
 ALLOWED_VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".ts", ".webm", ".m4v"}
+# Largest video accepted by upload. A 4K drone clip runs ~25 MB per 10 s.
+MAX_UPLOAD_BYTES = int(float(os.getenv("MAX_UPLOAD_MB", "2048")) * 1024 * 1024)
+# Video protocols a drone or ground station sends. Everything else FFmpeg can
+# open (file:, http:, concat:, hls+...) could read files or reach internal
+# services on the server's behalf, so it is refused.
+ALLOWED_STREAM_SCHEMES = {"rtmp", "rtmps", "rtsp", "rtsps", "srt"}
+
+# Adding, changing and stopping feeds is for the people running the operation.
+FEED_MANAGER = Depends(require_roles("COMMAND_STAFF", "AGENCY_ADMIN"))
+
+
+def _feed_for(feed_id: str, user: auth.Principal):
+    """The feed, if this user's agency may see it. Another agency's feed is a 404, as if absent."""
+    try:
+        feed = registry.get_feed(feed_id)
+    except FeedNotFound:
+        raise HTTPException(404, f"No such feed '{feed_id}'")
+    if not registry.visible_to(feed, user.agency_id):
+        raise HTTPException(404, f"No such feed '{feed_id}'")
+    return feed
+
+
+def _local_video(source: str) -> Path:
+    """
+    A file the API may play: an existing video inside its own uploads or media
+    library folders. Any other path - another drive, ../ tricks, a system
+    file - is refused, so a client can never point FFmpeg at arbitrary files.
+    """
+    try:
+        path = Path(source).resolve(strict=True)
+    except (OSError, RuntimeError):
+        raise HTTPException(400, "Recordings are added through the Media Library or by uploading the file.")
+    roots = [UPLOAD_DIR.resolve(), MEDIA_DIR.resolve()]
+    if not path.is_file() or path.suffix.lower() not in ALLOWED_VIDEO_EXTS \
+            or not any(path.is_relative_to(r) for r in roots):
+        raise HTTPException(400, "Recordings are added through the Media Library or by uploading the file.")
+    return path
+
+
+def _check_stream_url(source: str) -> None:
+    scheme = source.split("://", 1)[0].strip().lower()
+    if scheme not in ALLOWED_STREAM_SCHEMES:
+        raise HTTPException(400, f"Unsupported stream address. Use one of: "
+                                 f"{', '.join(sorted(ALLOWED_STREAM_SCHEMES))}.")
 
 
 def _encode_pil(img: Image.Image, quality: int = 75) -> bytes:
@@ -150,14 +194,30 @@ def _mjpeg_response(feed_id: str) -> StreamingResponse:
 
 
 def _save_upload(file: UploadFile) -> Path:
+    """
+    Saves an uploaded video under a name of its own (never over an existing
+    file), refusing it once it passes MAX_UPLOAD_BYTES.
+    """
+    import uuid
+
     ext = Path(file.filename or "").suffix.lower()
     if ext not in ALLOWED_VIDEO_EXTS:
         raise HTTPException(422, f"Unsupported file type '{ext}'. Allowed: {', '.join(sorted(ALLOWED_VIDEO_EXTS))}")
     UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
-    dest = UPLOAD_DIR / Path(file.filename).name
-    with dest.open("wb") as f:
-        shutil.copyfileobj(file.file, f)
-    logger.info(f"[stream] Uploaded {dest} ({dest.stat().st_size // 1024} KB)")
+    stem = "".join(c if c.isalnum() or c in "-_." else "_" for c in Path(file.filename).stem)[:80] or "upload"
+    dest = UPLOAD_DIR / f"{uuid.uuid4().hex[:12]}_{stem}{ext}"
+    written = 0
+    try:
+        with dest.open("wb") as f:
+            while chunk := file.file.read(1024 * 1024):
+                written += len(chunk)
+                if written > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, f"File too large. The limit is {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")
+                f.write(chunk)
+    except BaseException:
+        dest.unlink(missing_ok=True)
+        raise
+    logger.info(f"[stream] Uploaded {dest} ({written // 1024} KB)")
     return dest
 
 
@@ -260,7 +320,7 @@ async def _registered_drone(drone_id, user: auth.Principal) -> dict:
     if not rows:
         raise HTTPException(404, "That drone is not registered. Register it first.")
     drone = rows[0]
-    if user.agency_id is not None and str(drone.get("agencyId")) != str(user.agency_id):
+    if user.agency_id is None or str(drone.get("agencyId")) != str(user.agency_id):
         raise HTTPException(403, "That drone is registered to another agency.")
     return drone
 
@@ -283,7 +343,7 @@ async def publish_target(port: int = DEFAULT_RTMP_PORT, key: str = "dji", drone_
     addrs = _lan_addresses()
     if drone_ingest.is_running():
         drone = await _registered_drone(drone_id, user)
-        path = drone_ingest.remember(drone["id"], drone.get("callsign") or "drone")
+        path = drone_ingest.remember(drone["id"], drone.get("callsign") or "drone", drone.get("agencyId"))
         return {
             "mode":         "server",
             "listenSource": None,
@@ -305,10 +365,10 @@ async def publish_target(port: int = DEFAULT_RTMP_PORT, key: str = "dji", drone_
 
 
 @router.get("/feeds")
-async def list_feeds():
-    """All active feeds, plus the detection cadence the browser should use."""
+async def list_feeds(user: auth.Principal = Depends(current_user)):
+    """The caller's agency's feeds (and shared ones), plus the detection cadence the browser should use."""
     return {
-        "feeds":                     [f.to_dict() for f in registry.list_feeds()],
+        "feeds":                     [f.to_dict() for f in registry.list_feeds() if registry.visible_to(f, user.agency_id)],
         "max":                       MAX_FEEDS,
         "count":                     registry.count(),
         "suggestedDetectIntervalMs": registry.detect_interval_ms(),
@@ -316,19 +376,24 @@ async def list_feeds():
 
 
 @router.post("/feeds", status_code=201)
-async def add_live_feed(payload: dict = Body(...), user: auth.Principal = Depends(current_user)):
+async def add_live_feed(payload: dict = Body(...), user: auth.Principal = FEED_MANAGER):
     """
-    Adds a feed from a live URL (rtsp/rtmp/http) or a local file path.
+    Adds a feed from a drone's live stream (rtmp/rtsp/srt) or a recording
+    already on the server (uploads or media library).
 
-    A live URL is a drone, so it needs `droneId`: only registered drones connect.
+    A live URL is a drone, so it needs `droneId`: only the caller's agency's
+    registered drones connect. The feed belongs to the caller's agency.
     """
-    source = (payload.get("source") or "").strip()
-    label = (payload.get("label") or "").strip() or None
+    source = str(payload.get("source") or "").strip()
+    label = str(payload.get("label") or "").strip()[:120] or None
     if not source:
         raise HTTPException(400, "A 'source' URL or path is required.")
     if "://" in source:
+        _check_stream_url(source)
         drone = await _registered_drone(payload.get("droneId"), user)
         label = drone.get("callsign") or label
+    else:
+        source = str(_local_video(source))
     if registry._is_listen_source(source) and _port_in_use(_source_port(source)):
         # Windows lets a second socket bind the same port, so this would
         # otherwise "succeed" and then lose the race for incoming streams to
@@ -341,14 +406,15 @@ async def add_live_feed(payload: dict = Body(...), user: auth.Principal = Depend
             "holding it — remove that feed, or end the leftover FFmpeg process, then retry.",
         )
     try:
-        feed = registry.add_feed(source=source, label=label, kind="live")
+        feed = registry.add_feed(source=source, label=label, kind="live", agency_id=user.agency_id)
     except FeedLimitReached as exc:
         raise HTTPException(409, str(exc))
     return feed.to_dict()
 
 
 @router.post("/feeds/upload", status_code=201)
-async def add_uploaded_feed(file: UploadFile = File(...), label: str | None = None):
+async def add_uploaded_feed(file: UploadFile = File(...), label: str | None = None,
+                            user: auth.Principal = FEED_MANAGER):
     """Adds a feed from an uploaded video file."""
     # Check capacity before writing the file to disk, so a rejected upload
     # doesn't leave an orphan behind.
@@ -356,14 +422,16 @@ async def add_uploaded_feed(file: UploadFile = File(...), label: str | None = No
         raise HTTPException(409, f"Maximum of {MAX_FEEDS} feeds reached — remove one before adding another.")
     dest = _save_upload(file)
     try:
-        feed = registry.add_feed(source=str(dest), label=label or dest.stem, kind="upload")
+        feed = registry.add_feed(source=str(dest), label=(label or Path(file.filename or dest.name).stem)[:120],
+                                 kind="upload", agency_id=user.agency_id)
     except FeedLimitReached as exc:
         raise HTTPException(409, str(exc))
     return feed.to_dict()
 
 
 @router.delete("/feeds/{feed_id}")
-async def delete_feed(feed_id: str):
+async def delete_feed(feed_id: str, user: auth.Principal = FEED_MANAGER):
+    _feed_for(feed_id, user)
     try:
         registry.remove_feed(feed_id)
     except FeedNotFound:
@@ -374,8 +442,9 @@ async def delete_feed(feed_id: str):
 
 
 @router.patch("/feeds/{feed_id}")
-async def update_feed(feed_id: str, payload: dict = Body(...)):
+async def update_feed(feed_id: str, payload: dict = Body(...), user: auth.Principal = FEED_MANAGER):
     """Operator settings for a feed. Today only `cameraView`: "down" | "angled"."""
+    _feed_for(feed_id, user)
     try:
         feed = registry.set_camera_view(feed_id, str(payload.get("cameraView", "")))
     except FeedNotFound:
@@ -386,11 +455,8 @@ async def update_feed(feed_id: str, payload: dict = Body(...)):
 
 
 @router.get("/feeds/{feed_id}/mjpeg")
-async def stream_feed(feed_id: str):
-    try:
-        registry.get_feed(feed_id)
-    except FeedNotFound:
-        raise HTTPException(404, f"No such feed '{feed_id}'")
+async def stream_feed(feed_id: str, user: auth.Principal = Depends(current_user)):
+    _feed_for(feed_id, user)
     return _mjpeg_response(feed_id)
 
 
@@ -403,12 +469,15 @@ async def feed_video(ws: WebSocket, feed_id: str):
     """
     from services import video_stream
 
-    if websocket_user(ws) is None:
+    user = websocket_user(ws)
+    if user is None:
         await ws.close(code=4401, reason="sign in required")
         return
     try:
         feed = registry.get_feed(feed_id)
     except FeedNotFound:
+        feed = None
+    if feed is None or not registry.visible_to(feed, user.agency_id):
         await ws.close(code=4404, reason="no such feed")
         return
     await ws.accept()
@@ -453,7 +522,7 @@ async def feed_video(ws: WebSocket, feed_id: str):
 
 
 @router.post("/feeds/{feed_id}/detect")
-async def detect_on_feed(feed_id: str):
+async def detect_on_feed(feed_id: str, user: auth.Principal = Depends(current_user)):
     """
     Run detection on this feed's current frame, server-side.
 
@@ -466,10 +535,7 @@ async def detect_on_feed(feed_id: str):
     The client-side path via /detect is unchanged, so anything already using it
     keeps working.
     """
-    try:
-        feed = registry.get_feed(feed_id)
-    except FeedNotFound:
-        raise HTTPException(404, f"No such feed '{feed_id}'")
+    feed = _feed_for(feed_id, user)
     jpeg = feed.snapshot()
     if jpeg is None:
         raise HTTPException(503, "No frame available yet.")
@@ -481,17 +547,15 @@ async def detect_on_feed(feed_id: str):
     # result carries frameWidth/frameHeight: boxes are in the analysed frame's
     # pixel space, and the caller renders the MJPEG stream at whatever size.
     try:
-        return await run_detection(jpeg, stream_key=feed_id, annotate=False)
+        return await run_detection(jpeg, stream_key=feed_id, annotate=False,
+                                   agency_id=feed.agency_id or user.agency_id)
     except (ValueError, OSError) as exc:
         raise HTTPException(502, f"Feed frame could not be decoded: {exc}")
 
 
 @router.get("/feeds/{feed_id}/snapshot")
-async def feed_snapshot(feed_id: str):
-    try:
-        feed = registry.get_feed(feed_id)
-    except FeedNotFound:
-        raise HTTPException(404, f"No such feed '{feed_id}'")
+async def feed_snapshot(feed_id: str, user: auth.Principal = Depends(current_user)):
+    feed = _feed_for(feed_id, user)
     frame = feed.snapshot()
     if frame is None:
         return Response(status_code=503, content="No frame available yet")
@@ -503,63 +567,74 @@ async def feed_snapshot(feed_id: str):
 
 
 # ── Legacy single-feed endpoints (primary feed) ───────────────────────────────
-# The mobile app's STREAM_URL and existing docs point at these.
+# The mobile app's STREAM_URL and existing docs point at these. "Primary" is the
+# oldest feed the caller's agency can see; they follow the same rules as /feeds.
 
-def _require_primary():
-    feed = registry.primary_feed()
+def _require_primary(user: auth.Principal):
+    feed = next((f for f in registry.list_feeds() if registry.visible_to(f, user.agency_id)), None)
     if feed is None:
         raise HTTPException(503, "No feeds are running.")
     return feed
 
 
 @router.get("/feed3")
-async def stream_feed3():
-    return _mjpeg_response(_require_primary().id)
+async def stream_feed3(user: auth.Principal = Depends(current_user)):
+    return _mjpeg_response(_require_primary(user).id)
 
 
 @router.post("/source")
-async def set_stream_source(payload: dict = Body(...)):
+async def set_stream_source(payload: dict = Body(...), user: auth.Principal = FEED_MANAGER):
     """
-    Replaces the primary feed's source. Retained for the old single-feed
-    contract; POST /feeds is what adds a panel.
+    Replaces the caller's primary feed with a new source, checked exactly as
+    POST /feeds checks it (a registered drone's stream, or a recording already
+    on the server). Retained for the old single-feed contract.
     """
-    source = (payload.get("source") or "").strip()
-    primary = registry.primary_feed()
+    source = str(payload.get("source") or "").strip()
+    if not source:
+        raise HTTPException(400, "A 'source' URL or path is required.")
+    if "://" in source:
+        _check_stream_url(source)
+        await _registered_drone(payload.get("droneId"), user)
+    else:
+        source = str(_local_video(source))
+    primary = next((f for f in registry.list_feeds() if registry.visible_to(f, user.agency_id)), None)
     if primary is not None:
         registry.remove_feed(primary.id)
-    feed = registry.add_feed(source=source, label="Feed 1",
-                             kind="live" if source else "synthetic")
-    return {"ok": True, "source": source or "synthetic", "feedId": feed.id}
+    try:
+        feed = registry.add_feed(source=source, label="Feed 1", kind="live", agency_id=user.agency_id)
+    except FeedLimitReached as exc:
+        raise HTTPException(409, str(exc))
+    return {"ok": True, "source": source, "feedId": feed.id}
 
 
 @router.post("/upload")
-async def upload_drone_feed(file: UploadFile = File(...)):
+async def upload_drone_feed(file: UploadFile = File(...), user: auth.Principal = FEED_MANAGER):
     """
-    Uploads a video and plays it on the primary feed, replacing its source.
-    POST /feeds/upload is what adds it as an additional panel instead.
+    Uploads a video and plays it on the caller's primary feed, replacing its
+    source. POST /feeds/upload is what adds it as an additional panel instead.
     """
     dest = _save_upload(file)
-    primary = registry.primary_feed()
+    primary = next((f for f in registry.list_feeds() if registry.visible_to(f, user.agency_id)), None)
     if primary is not None:
         registry.remove_feed(primary.id)
-    feed = registry.add_feed(source=str(dest), label=dest.stem, kind="upload")
-    return {"ok": True, "filename": dest.name, "path": str(dest), "feedId": feed.id}
+    feed = registry.add_feed(source=str(dest), label=Path(file.filename or dest.name).stem[:120],
+                             kind="upload", agency_id=user.agency_id)
+    return {"ok": True, "filename": dest.name, "feedId": feed.id}
 
 
 @router.get("/status")
-async def stream_status():
-    feed = registry.primary_feed()
+async def stream_status(user: auth.Principal = Depends(current_user)):
+    feed = next((f for f in registry.list_feeds() if registry.visible_to(f, user.agency_id)), None)
     return {
         "active":        feed.active if feed else False,
         "fps":           float(os.getenv("FRAME_RATE", "8")),
         "source":        feed.producer if feed else "none",
-        "active_source": feed.source if feed else "",
         "has_frame":     bool(feed and feed.current_frame is not None),
-        "feedCount":     registry.count(),
+        "feedCount":     sum(1 for f in registry.list_feeds() if registry.visible_to(f, user.agency_id)),
         "maxFeeds":      MAX_FEEDS,
     }
 
 
 @router.get("/snapshot")
-async def stream_snapshot():
-    return await feed_snapshot(_require_primary().id)
+async def stream_snapshot(user: auth.Principal = Depends(current_user)):
+    return await feed_snapshot(_require_primary(user).id, user)

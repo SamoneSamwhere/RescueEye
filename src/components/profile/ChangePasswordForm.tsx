@@ -6,6 +6,7 @@ import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
 import { useUserStore } from '../../state/UserStore'
 import { useProfileDatabase } from '../../db/useProfileDatabase'
+import { PASSWORD_HINT, passwordProblem } from '../../lib/password'
 
 interface ChangePasswordFormProps {
   user: MockUser
@@ -44,9 +45,8 @@ export function ChangePasswordForm({ user, isRealAccount, onSuccess }: ChangePas
       if (!formData.newPassword) {
         throw new Error('New password is required')
       }
-      if (formData.newPassword.length < 8) {
-        throw new Error('Password must be at least 8 characters')
-      }
+      const weak = passwordProblem(formData.newPassword)
+      if (weak) throw new Error(weak)
       if (formData.newPassword !== formData.confirmPassword) {
         throw new Error('Passwords do not match')
       }
@@ -102,7 +102,7 @@ export function ChangePasswordForm({ user, isRealAccount, onSuccess }: ChangePas
           />
         </Field>
 
-        <Field label="New Password" htmlFor="newPassword" hint="At least 8 characters">
+        <Field label="New Password" htmlFor="newPassword" hint={PASSWORD_HINT}>
           <Input
             id="newPassword"
             name="newPassword"

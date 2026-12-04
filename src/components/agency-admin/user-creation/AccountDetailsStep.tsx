@@ -1,6 +1,7 @@
 import { KeyRound, Zap } from 'lucide-react'
 import { Field, Input } from '../../ui'
 import type { AccountValues } from './types'
+import { PASSWORD_HINT } from '../../../lib/password'
 
 interface AccountDetailsStepProps {
   values: AccountValues
@@ -22,7 +23,7 @@ export function AccountDetailsStep({ values, onChange }: AccountDetailsStepProps
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Password" htmlFor="account-password" hint="At least 8 characters.">
+        <Field label="Password" htmlFor="account-password" hint={PASSWORD_HINT}>
           <Input
             id="account-password"
             type="password"

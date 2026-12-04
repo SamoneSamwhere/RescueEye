@@ -84,9 +84,18 @@ def verify_password(password: str, stored: str | None) -> tuple[bool, bool]:
         return False, False
 
 
-def password_problem(password: str) -> str | None:
+def password_problem(password: str, email: str | None = None) -> str | None:
+    """
+    Why a new password is not acceptable, or None. Mirrors src/lib/password.ts:
+    at least MIN_PASSWORD_LENGTH characters, with a letter and a number, and
+    not the account's own email address.
+    """
     if len(password) < MIN_PASSWORD_LENGTH:
         return f"Password must be at least {MIN_PASSWORD_LENGTH} characters."
+    if not any(c.isalpha() for c in password) or not any(c.isdigit() for c in password):
+        return "Password must contain at least one letter and one number."
+    if email and password.strip().lower() == email.strip().lower():
+        return "Password cannot be the same as the email address."
     return None
 
 
@@ -125,6 +134,34 @@ def issue_token(user_id: str, role: str, agency_id: str | None, *, demo: bool = 
 
 class InvalidToken(Exception):
     pass
+
+
+# A new organization uploads its verification documents right after sign-up,
+# before anyone can sign in (the admin account stays inactive until approval).
+# This pass allows that and nothing else: its own audience, so read_token and
+# the database both refuse it as a session, and a short life.
+DOCUMENT_UPLOAD_AUDIENCE = "agency-documents"
+DOCUMENT_UPLOAD_TTL_S = int(os.getenv("DOCUMENT_UPLOAD_TTL_S", "3600"))
+
+
+def issue_document_upload_token(agency_id: int | str) -> str:
+    now = int(time.time())
+    return jwt.encode({"aud": DOCUMENT_UPLOAD_AUDIENCE, "agency": str(agency_id), "iat": now,
+                       "exp": now + DOCUMENT_UPLOAD_TTL_S}, _secret, algorithm="HS256")
+
+
+def read_document_upload_token(token: str) -> str:
+    """The agency id a document-upload pass is for; InvalidToken otherwise."""
+    try:
+        claims = jwt.decode(token, _secret, algorithms=["HS256"], audience=DOCUMENT_UPLOAD_AUDIENCE)
+    except jwt.ExpiredSignatureError as exc:
+        raise InvalidToken("The document upload window has closed. Contact support to send your documents.") from exc
+    except jwt.PyJWTError as exc:
+        raise InvalidToken("Invalid upload pass.") from exc
+    agency = str(claims.get("agency") or "")
+    if not agency.isdigit():
+        raise InvalidToken("Invalid upload pass.")
+    return agency
 
 
 def read_token(token: str) -> Principal:

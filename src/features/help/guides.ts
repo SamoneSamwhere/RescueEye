@@ -278,7 +278,7 @@ const AGENCY_ADMIN: RoleHelp = {
         'Open Manage Personnel and press Add.',
         'Fill in their name, email and mobile number.',
         'Choose a role: Command Staff run the console; Field Responders go to the field with the phone app.',
-        'Set a temporary password (at least 8 characters) and press Create User.',
+        'Set a temporary password (at least 8 characters, with a letter and a number) and press Create User.',
         'The new person appears highlighted at the top of the list. Share the email and password with them securely.',
       ],
     },

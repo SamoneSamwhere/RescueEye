@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from routers.deps import require_roles
+from routers.deps import current_user, require_roles
 from services import auth, casualty_assessment, detection_store, responder_registry
 from services.detection_store import get_recent, get_snapshot
 
@@ -39,18 +39,19 @@ async def assess_casualty(
 
 
 @router.get("/recent")
-async def recent_detections(limit: int = Query(default=20, ge=1, le=100)):
-    return {"detections": get_recent(limit)}
+async def recent_detections(limit: int = Query(default=20, ge=1, le=100),
+                            user: auth.Principal = Depends(current_user)):
+    return {"detections": get_recent(limit, user.agency_id)}
 
 
 @router.get("/{detection_id}/snapshot")
-async def detection_snapshot(detection_id: str):
+async def detection_snapshot(detection_id: str, user: auth.Principal = Depends(current_user)):
     """
     The crop lives in the same bounded buffer as the detection, so it is gone
     once the detection ages out — a 404 here means "too old", not "no such
     detection". Cached hard because a stored crop never changes.
     """
-    jpeg = get_snapshot(detection_id)
+    jpeg = get_snapshot(detection_id, user.agency_id)
     if jpeg is None:
         raise HTTPException(404, f"No snapshot for detection '{detection_id}'")
     return Response(content=jpeg, media_type="image/jpeg",
@@ -81,7 +82,12 @@ async def create_demo_casualty(
     """
     payload = payload or {}
     if payload.get("lat") is not None and payload.get("lng") is not None:
-        lat, lng, near = float(payload["lat"]), float(payload["lng"]), None
+        try:
+            lat, lng, near = float(payload["lat"]), float(payload["lng"]), None
+        except (TypeError, ValueError):
+            raise HTTPException(422, "'lat' and 'lng' must be numbers.")
+        if not (math.isfinite(lat) and math.isfinite(lng) and -90 <= lat <= 90 and -180 <= lng <= 180):
+            raise HTTPException(422, "'lat'/'lng' out of range.")
     else:
         responders = responder_registry.active(user.agency_id)
         wanted = payload.get("responderId")
@@ -99,7 +105,8 @@ async def create_demo_casualty(
     # A real casualty's crop, when the feeds have produced one, so the card
     # shows a body rather than an empty frame.
     source = next((x for x in reversed(detection_store._store)
-                   if x.cls == "casualty" and x.snapshot is not None), None)
+                   if x.cls == "casualty" and x.snapshot is not None
+                   and x.agency_id is not None and x.agency_id == str(user.agency_id)), None)
     det_id = f"demo-{uuid.uuid4().hex[:8]}"
     detection_store._demos.append(detection_store.StoredDetection(
         id=det_id,
@@ -120,6 +127,7 @@ async def create_demo_casualty(
         location_source="simulated",
         location_accuracy_m=5.0,
         drone_id="demo",
+        agency_id=str(user.agency_id) if user.agency_id is not None else None,
     ))
     return {
         "id": det_id, "lat": round(lat, 7), "lng": round(lng, 7),

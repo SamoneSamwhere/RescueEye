@@ -96,6 +96,9 @@ api/data/media/
 api/data/media_archive/
 # Runtime state written by the API
 api/data/teams.json
+# Organizations' registration documents (IDs, certificates): personal and
+# official papers, never committed
+api/data/agency_documents/
 
 # ── Keys and certificates ─────────────────────────────────────────────────────
 # MediaMTX writes api/auto.key + auto.crt on first start and regenerates them

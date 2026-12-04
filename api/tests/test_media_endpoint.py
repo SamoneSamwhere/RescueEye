@@ -113,15 +113,23 @@ def test_upload_rejects_non_video(client):
 
 
 def test_list_media_returns_uploaded_items(client):
-    _upload(client, name="a.mp4", agencyId="agency-1")
-    _upload(client, name="b.mp4", agencyId="agency-2")
+    _upload(client, name="a.mp4")
+    _upload(client, name="b.mp4")
+    assert client.get("/media").json()["count"] == 2
 
-    all_items = client.get("/media").json()
-    assert all_items["count"] == 2
 
-    scoped = client.get("/media", params={"agencyId": "agency-2"}).json()
-    assert scoped["count"] == 1
-    assert scoped["items"][0]["original_name"] == "b.mp4"
+def test_the_browser_cannot_choose_the_agency(client):
+    # The upload claims agency-2 and the list asks for it; the signed-in user is agency-1.
+    _upload(client, name="b.mp4", agencyId="agency-2", uploadedBy="someone-else")
+    mine = client.get("/media", params={"agencyId": "agency-2"}).json()
+    assert mine["count"] == 1
+    assert mine["items"][0]["agency_id"] == "agency-1"
+    assert mine["items"][0]["uploaded_by"] == "usr-1"
+
+    from services import auth
+    other = {"Authorization": f"Bearer {auth.issue_token('usr-2', 'COMMAND_STAFF', 'agency-2')}"}
+    assert client.get("/media", headers=other).json()["count"] == 0
+    assert client.get(f"/media/{mine['items'][0]['id']}", headers=other).status_code == 404
 
 
 def test_get_media_404_for_unknown(client):
@@ -227,8 +235,8 @@ def registry_stub(monkeypatch):
     from routers import media as media_router
 
     class _Feed:
-        def __init__(self, fid, source, label):
-            self.id, self.source, self.label = fid, source, label
+        def __init__(self, fid, source, label, agency_id=None):
+            self.id, self.source, self.label, self.agency_id = fid, source, label, agency_id
 
         def to_dict(self):
             return {"id": self.id, "source": self.source, "label": self.label}
@@ -241,11 +249,15 @@ def registry_stub(monkeypatch):
         def list_feeds(self):
             return list(self.feeds)
 
-        def add_feed(self, source, label=None, kind="upload"):
+        @staticmethod
+        def visible_to(feed, agency_id):
+            return feed.agency_id is None or feed.agency_id == str(agency_id)
+
+        def add_feed(self, source, label=None, kind="upload", agency_id=None):
             if len(self.feeds) >= self.limit:
                 from services.feed_registry import FeedLimitReached
                 raise FeedLimitReached("Maximum of 4 feeds reached")
-            feed = _Feed(f"feed{len(self.feeds) + 1}", source, label)
+            feed = _Feed(f"feed{len(self.feeds) + 1}", source, label, agency_id)
             self.feeds.append(feed)
             return feed
 

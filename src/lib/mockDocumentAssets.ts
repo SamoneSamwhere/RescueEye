@@ -1,9 +1,9 @@
 /**
- * This is a frontend-only demo: agency documents are never actually uploaded
- * anywhere (see AuthPage's registration wizard). To make the System Admin's
- * document review page previewable/testable, we generate simple placeholder
- * "scanned document" images and one tiny real PDF entirely client-side
- * instead of shipping binary fixture files.
+ * Placeholder documents for the built-in DEMO agencies only (src/data/mockAgencies.ts),
+ * so the System Admin's review page has something to show in demo mode. Real
+ * registrations upload their files to the API (api/routers/agency_documents.py)
+ * and the review page loads those. Generated client-side - simple "scanned
+ * document" images and one tiny real PDF - instead of shipping binary fixtures.
  */
 
 function svgDocumentDataUrl(title: string, subtitle: string, accent: string): string {
