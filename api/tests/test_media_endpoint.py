@@ -79,11 +79,39 @@ def test_upload_without_gps_needs_simulation(client, monkeypatch):
     assert (body["geo"]["lat"], body["geo"]["lng"]) == (10.3385, 123.9118)
 
 
-def test_upload_needs_an_incident_and_a_drone(client):
-    r = client.post("/media/upload", files={"file": ("a.mp4", io.BytesIO(b"x" * 10), "video/mp4")},
-                    data={"droneId": "alpha"})
-    assert r.status_code == 422
+def test_upload_needs_a_drone(client):
     assert _upload(client, droneId=" ").status_code == 422
+
+
+def _survey(client, **form):
+    return client.post("/media/upload", files={"file": ("survey.mp4", io.BytesIO(b"x" * 100), "video/mp4")},
+                       data={"droneId": "alpha", **form})
+
+
+def test_survey_footage_needs_no_incident_and_keeps_the_videos_location(client):
+    r = _survey(client)
+    assert r.status_code == 201
+    body = r.json()
+    assert body["incident_id"] is None and body["geo"]["lat"] == 10.3386
+
+
+def test_survey_footage_without_gps_is_kept_with_location_unknown(client, monkeypatch):
+    monkeypatch.setattr(video_location, "read_location", lambda path, captions=None: None)
+    r = _survey(client)
+    assert r.status_code == 201 and r.json()["geo"] is None
+
+
+def test_an_incident_still_needs_its_location(client):
+    assert _survey(client, incidentId="inc-1").status_code == 422
+
+
+def test_survey_footage_can_be_filed_under_a_nearby_incident_later(client):
+    mid = _survey(client).json()["id"]
+    far = client.patch(f"/media/{mid}/incident", json={"incidentId": "inc-9", "incidentLat": 10.36, "incidentLng": 123.91})
+    assert far.status_code == 422                                        # ~2.4 km away
+    ok = client.patch(f"/media/{mid}/incident", json={"incidentId": "inc-1", **{
+        "incidentLat": float(INCIDENT["incidentLat"]), "incidentLng": float(INCIDENT["incidentLng"])}})
+    assert ok.status_code == 200 and ok.json()["incident_id"] == "inc-1"
 
 
 def test_captions_file_is_passed_to_the_location_reader(client, monkeypatch):

@@ -40,10 +40,13 @@ export function useMediaStats() {
 
 export interface UploadMediaInput {
   file: File
-  /** The incident the footage was filmed at; the API refuses footage from elsewhere. */
-  incidentId: string
-  incidentLat: number
-  incidentLng: number
+  /**
+   * The incident the footage was filmed at; the API refuses footage from elsewhere.
+   * Left out, it is survey footage (no incident yet) and keeps whatever location the video has.
+   */
+  incidentId?: string
+  incidentLat?: number
+  incidentLng?: number
   droneId: string
   /** DJI's .SRT flight captions, for a video with no GPS of its own. */
   captions?: File
@@ -71,9 +74,11 @@ export function useUploadMedia() {
       form.append('file', input.file)
       if (input.agencyId) form.append('agencyId', input.agencyId)
       form.append('droneId', input.droneId)
-      form.append('incidentId', input.incidentId)
-      form.append('incidentLat', String(input.incidentLat))
-      form.append('incidentLng', String(input.incidentLng))
+      if (input.incidentId && input.incidentLat !== undefined && input.incidentLng !== undefined) {
+        form.append('incidentId', input.incidentId)
+        form.append('incidentLat', String(input.incidentLat))
+        form.append('incidentLng', String(input.incidentLng))
+      }
       if (input.captions) form.append('captions', input.captions)
       if (input.simulateLocation) form.append('simulateLocation', 'true')
       if (input.uploadedBy) form.append('uploadedBy', input.uploadedBy)
@@ -103,6 +108,22 @@ export function useCaptureFrame() {
   return useMutation({
     mutationFn: ({ mediaId, tSec, note }: { mediaId: string; tSec: number; note?: string }) =>
       api.post<StoredFrame>(`/media/${mediaId}/frames`, { tSec, note: note ?? '' }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: [MEDIA_KEY] })
+    },
+  })
+}
+
+/** Files survey footage under the incident it turned out to show (PATCH /media/{id}/incident). */
+export function useFileUnderIncident() {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { mediaId: string; incidentId: string; lat: number; lng: number }) =>
+      api.patch<StoredMedia>(`/media/${input.mediaId}/incident`, {
+        incidentId: input.incidentId,
+        incidentLat: input.lat,
+        incidentLng: input.lng,
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: [MEDIA_KEY] })
     },

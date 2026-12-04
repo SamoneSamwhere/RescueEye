@@ -14,7 +14,8 @@ export interface IncidentOption {
 export interface AddVideoUpload {
   file: File
   droneId: string
-  incident: IncidentOption
+  /** Left out for survey footage: a flight recorded before any incident existed. */
+  incident?: IncidentOption
   captions?: File
   simulateLocation: boolean
 }
@@ -24,7 +25,7 @@ export interface AddVideoModalProps {
   onClose: () => void
   /** Drones the clip can be attributed to. One must be chosen. */
   drones: Drone[]
-  /** Open incidents with a known location. Footage must be filmed at one of them. */
+  /** Open incidents with a known location. Footage filed under one must be filmed near it. */
   incidents: IncidentOption[]
   /** Clips already stored, used to warn when the chosen file looks like one of them. */
   existingClips?: Array<{ name: string; sizeBytes: number }>
@@ -70,7 +71,7 @@ export function AddVideoModal({
 
   const incident = incidents.find((i) => i.id === incidentId)
   const isDuplicate = file ? existingClips.some((c) => c.name === file.name && c.sizeBytes === file.size) : false
-  const ready = !!file && !!droneId && !!incident && !uploading
+  const ready = !!file && !!droneId && !uploading
 
   function handleClose() {
     if (uploading) return
@@ -104,23 +105,24 @@ export function AddVideoModal({
         </div>
 
         <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL}>Incident it was filmed at</span>
+          <span className={FIELD_LABEL}>Incident it was filmed at (optional)</span>
           <select
             value={incidentId}
             onChange={(e) => setIncidentId(e.target.value)}
-            disabled={uploading || incidents.length === 0}
+            disabled={uploading}
             className={SELECT}
           >
-            <option value="">{incidents.length === 0 ? 'No open incidents' : 'Choose an incident'}</option>
+            <option value="">No incident — survey footage</option>
             {incidents.map((i) => (
               <option key={i.id} value={i.id}>
                 {i.label}
               </option>
             ))}
           </select>
-          {incidents.length === 0 ? (
-            <span className="text-xs text-warning-fg">
-              Footage can only be added to an open incident. Verify a detection in Detection Review to open one.
+          {!incident ? (
+            <span className="text-xs text-foreground-muted">
+              For a flight recorded before anyone knew of a casualty: the AI looks for one, and it keeps the location
+              the video carries (if any). File it under an incident later if it shows one.
             </span>
           ) : incident ? (
             <span className="flex items-center gap-1 text-xs text-foreground-muted">
@@ -175,6 +177,7 @@ export function AddVideoModal({
           </span>
         </div>
 
+        {incident ? (
         <label className="flex items-start gap-2 text-sm text-foreground">
           <input
             type="checkbox"
@@ -190,6 +193,7 @@ export function AddVideoModal({
             </span>
           </span>
         </label>
+        ) : null}
 
         {isDuplicate && !uploading ? (
           <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
@@ -229,8 +233,13 @@ export function AddVideoModal({
             disabled={!ready}
             onClick={() =>
               file &&
-              incident &&
-              onUpload({ file, droneId, incident, captions: captions ?? undefined, simulateLocation: simulate })
+              onUpload({
+                file,
+                droneId,
+                incident,
+                captions: captions ?? undefined,
+                simulateLocation: !!incident && simulate,
+              })
             }
           >
             <Upload className="size-4" />

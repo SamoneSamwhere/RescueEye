@@ -16,7 +16,7 @@ import { useAuth } from '../features/auth'
 import { useCommandStaffData } from '../features/command-staff'
 import { useToast } from '../features/toast'
 import { mockUsers } from '../data/mockUsers'
-import { useMediaLibrary, useUploadMedia } from '../features/media'
+import { useFileUnderIncident, useMediaLibrary, useUploadMedia } from '../features/media'
 import { useMonitorMedia } from '../features/media/useFeeds'
 import { PageHelpButton } from '../components/help/PageHelpButton'
 import { VIDEO_GEO_METHOD_LABEL } from '../types/media'
@@ -41,6 +41,7 @@ export function CommandStaffMediaLibraryPage() {
 
   const library = useMediaLibrary(agencyId)
   const upload = useUploadMedia()
+  const fileUnder = useFileUnderIncident()
   const monitorMedia = useMonitorMedia()
   // Recorded clips play here, in their own section — Live Monitoring is live feeds only.
   const uploadedFeedsRef = useRef<HTMLDivElement>(null)
@@ -161,9 +162,9 @@ export function CommandStaffMediaLibraryPage() {
         file,
         agencyId,
         droneId,
-        incidentId: incident.id,
-        incidentLat: incident.location.lat,
-        incidentLng: incident.location.lng,
+        incidentId: incident?.id,
+        incidentLat: incident?.location.lat,
+        incidentLng: incident?.location.lng,
         captions,
         simulateLocation,
         uploadedBy: session?.id,
@@ -173,7 +174,9 @@ export function CommandStaffMediaLibraryPage() {
         onSuccess: (stored) => {
           const where = stored.geo
             ? `Filmed at ${stored.geo.lat.toFixed(5)}, ${stored.geo.lng.toFixed(5)} (${VIDEO_GEO_METHOD_LABEL[stored.geo.method].toLowerCase()}).`
-            : ''
+            : incident
+              ? ''
+              : 'Saved as survey footage with no location in the video.'
           toast.success(
             `${where} The AI is analysing it now; casualties it finds appear in Detection Review.`,
             `${stored.original_name} uploaded`,
@@ -225,6 +228,19 @@ export function CommandStaffMediaLibraryPage() {
             missionLabelFor={(media) => {
               const missionId = missionByStoredMediaId.get(media.id)
               return missionId ? missionLabel(missionId) : undefined
+            }}
+            incidentOptions={incidentOptions}
+            onFileUnderIncident={(media, incidentId) => {
+              const incident = incidentOptions.find((i) => i.id === incidentId)
+              if (!incident) return
+              fileUnder.mutate(
+                { mediaId: media.id, incidentId, lat: incident.location.lat, lng: incident.location.lng },
+                {
+                  onSuccess: () => toast.success(`Filed under ${incident.label}.`, media.original_name),
+                  onError: (err) =>
+                    toast.error(err instanceof Error ? err.message : 'Could not file it.', media.original_name),
+                },
+              )
             }}
             filteredToNothing={storedMedia.length > 0 && filteredMedia.length === 0 && hasActiveFilters(filters)}
             onClearFilters={() => setFilters(EMPTY_MEDIA_FILTERS)}

@@ -4,6 +4,7 @@ export {
   useUploadMedia,
   useCaptureFrame,
   useDeleteMedia,
+  useFileUnderIncident,
   mediaFileUrl,
   mediaThumbnailUrl,
   mediaFrameUrl,

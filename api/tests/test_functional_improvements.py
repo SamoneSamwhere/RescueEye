@@ -144,6 +144,17 @@ def test_1_every_feed_is_analysed_without_a_page_open(no_feeds, monkeypatch):
     assert detection_loop.latest(feed.id) is not None
 
 
+def test_1_a_feed_no_agency_owns_is_not_analysed_in_the_background(no_feeds, monkeypatch):
+    feed = registry.add_feed(source="rtsp://10.0.0.1/live", label="Startup demo")    # no agency
+    feed.current_frame = b"jpeg"
+
+    async def must_not_run(*a, **k):
+        raise AssertionError("the unowned feed should be skipped")
+    import routers.detect as detect
+    monkeypatch.setattr(detect, "run_detection", must_not_run)
+    assert run(detection_loop.run_once()) == 0
+
+
 def test_1_the_page_reads_the_cached_pass_instead_of_running_another(no_feeds, monkeypatch, client):
     feed = registry.add_feed(source="rtsp://10.0.0.1/live", label="Sentinel-1", agency_id="16")
     monkeypatch.setattr(detection_loop, "running", lambda: True)

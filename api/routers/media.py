@@ -25,6 +25,7 @@ from pathlib import Path
 
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
+from pydantic import BaseModel
 
 from routers.deps import current_user, require_roles
 from services import auth
@@ -131,9 +132,9 @@ def _distance_to(geo: video_location.VideoGeo, lat: float, lng: float) -> float:
 @router.post("/upload", status_code=201)
 async def upload_media(
     file: UploadFile = File(...),
-    incidentId: str = Form(...),
-    incidentLat: float = Form(...),
-    incidentLng: float = Form(...),
+    incidentId: str | None = Form(None),
+    incidentLat: float | None = Form(None),
+    incidentLng: float | None = Form(None),
     droneId: str = Form(...),
     captions: UploadFile | None = File(None),
     simulateLocation: bool = Form(False),
@@ -144,18 +145,30 @@ async def upload_media(
     user: auth.Principal = MEDIA_MANAGER,
 ):
     """
-    Stores a recorded clip, filed under the incident it was filmed at.
+    Stores a recorded clip, optionally filed under the incident it was filmed at.
 
     Where it was filmed is read from the video (services/video_location.py),
-    or from DJI's .SRT flight captions uploaded as `captions`. Footage filmed
-    more than MEDIA_MAX_DISTANCE_M from the incident is refused, and so is
-    footage with no position at all - unless `simulateLocation` is set, which
-    places it at the incident and marks it as simulated, for demos.
+    or from DJI's .SRT flight captions uploaded as `captions`.
+
+    With an incident: footage filmed more than MEDIA_MAX_DISTANCE_M from it is
+    refused, and so is footage with no position at all - unless
+    `simulateLocation` is set, which places it at the incident and marks it
+    as simulated, for demos.
+
+    Without one, it is survey footage: a flight recorded before anyone knew
+    there was a casualty, uploaded so the AI can look for one. It keeps the
+    position the video carries, or none ("location unknown") - a casualty
+    found in it can still be verified with a location entered by hand. It can
+    be filed under an incident later (PATCH /media/{id}/incident).
     """
     if not droneId.strip():
         raise HTTPException(422, "Choose the drone that recorded this video.")
-    if not (-90 <= incidentLat <= 90 and -180 <= incidentLng <= 180):
-        raise HTTPException(422, "The incident's location is out of range.")
+    has_incident = bool((incidentId or "").strip())
+    if has_incident:
+        if incidentLat is None or incidentLng is None:
+            raise HTTPException(422, "The incident's location is required.")
+        if not (-90 <= incidentLat <= 90 and -180 <= incidentLng <= 180):
+            raise HTTPException(422, "The incident's location is out of range.")
     if user.agency_id is None:
         raise HTTPException(403, "Only agency staff can add footage.")
     captions_text = None
@@ -165,8 +178,10 @@ async def upload_media(
             raise HTTPException(422, "The caption file is too large to be a DJI .SRT log.")
         captions_text = raw.decode("utf-8", errors="replace")
 
-    def locate(path: Path) -> dict:
+    def locate(path: Path) -> dict | None:
         geo = video_location.read_location(path, captions_text)
+        if not has_incident:
+            return geo.to_dict() if geo else None          # survey footage: whatever the video says
         if geo is None:
             if not simulateLocation:
                 raise UnsupportedMedia(
@@ -193,7 +208,7 @@ async def upload_media(
             uploaded_by=user.user_id,
             uploaded_by_name=(uploadedByName or "").strip()[:120] or None,
             note=note[:1000],
-            incident_id=incidentId.strip()[:64],
+            incident_id=(incidentId or "").strip()[:64] or None,
             locate=locate,
         )
     except MediaTooLarge as exc:
@@ -201,6 +216,36 @@ async def upload_media(
     except UnsupportedMedia as exc:
         raise HTTPException(422, str(exc))
     return record.to_dict()
+
+
+class AttachIncident(BaseModel):
+    incidentId: str | None = None
+    incidentLat: float | None = None
+    incidentLng: float | None = None
+
+
+@router.patch("/{media_id}/incident")
+async def file_under_incident(media_id: str, body: AttachIncident, user: auth.Principal = MEDIA_MANAGER):
+    """
+    Files survey footage under the incident it turned out to show (or takes it
+    off one with incidentId null). Footage whose own position is more than
+    MEDIA_MAX_DISTANCE_M from the incident is refused, as at upload.
+    """
+    record = _record_for(media_id, user)
+    incident_id = (body.incidentId or "").strip()[:64] or None
+    if incident_id is not None:
+        if body.incidentLat is None or body.incidentLng is None:
+            raise HTTPException(422, "The incident's location is required.")
+        geo = video_location.VideoGeo.from_dict(record.geo)
+        if geo is not None and geo.source != "simulated":
+            distance = _distance_to(geo, body.incidentLat, body.incidentLng)
+            if distance > MEDIA_MAX_DISTANCE_M:
+                raise HTTPException(422, f"This video was filmed {distance / 1000:.1f} km from that incident. "
+                                         f"Only footage from within {MEDIA_MAX_DISTANCE_M / 1000:g} km can be filed under it.")
+    try:
+        return media_store.set_incident(media_id, incident_id).to_dict()
+    except MediaNotFound as exc:
+        raise HTTPException(404, str(exc)) from exc
 
 
 # ── Listing ───────────────────────────────────────────────────────────────────

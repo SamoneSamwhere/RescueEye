@@ -39,6 +39,9 @@ export interface StoredMediaTableProps {
   /** True when filters are hiding everything — a different empty state to "nothing stored". */
   filteredToNothing?: boolean
   onClearFilters?: () => void
+  /** Open incidents survey footage (filed under none) can be filed under. */
+  incidentOptions?: Array<{ id: string; label: string; location: { lat: number; lng: number } }>
+  onFileUnderIncident?: (media: StoredMedia, incidentId: string) => void
 }
 
 function formatBytes(bytes: number): string {
@@ -69,6 +72,8 @@ export function StoredMediaTable({
   actions,
   filterBar,
   missionLabelFor,
+  incidentOptions,
+  onFileUnderIncident,
   filteredToNothing,
   onClearFilters,
 }: StoredMediaTableProps) {
@@ -180,7 +185,29 @@ export function StoredMediaTable({
                   <FilmedAt media={item} />
                 </TableCell>
                 <TableCell className="text-foreground-secondary">
-                  {missionLabelFor?.(item) ?? '—'}
+                  {missionLabelFor?.(item) ??
+                    (item.incident_id ? (
+                      '—'
+                    ) : (
+                      <span className="flex flex-col gap-1">
+                        <span className="text-xs">Survey footage</span>
+                        {onFileUnderIncident && incidentOptions && incidentOptions.length > 0 ? (
+                          <select
+                            aria-label="File under an incident"
+                            value=""
+                            onChange={(e) => e.target.value && onFileUnderIncident(item, e.target.value)}
+                            className="rounded border border-border bg-surface px-1.5 py-0.5 text-xs text-foreground"
+                          >
+                            <option value="">File under…</option>
+                            {incidentOptions.map((i) => (
+                              <option key={i.id} value={i.id}>
+                                {i.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : null}
+                      </span>
+                    ))}
                 </TableCell>
                 <TableCell className="text-foreground-secondary">{item.uploaded_by_name ?? '—'}</TableCell>
                 <TableCell className="text-foreground-secondary tabular-nums">

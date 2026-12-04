@@ -349,6 +349,20 @@ def capture_frame(media_id: str, t_sec: float = 0.0, note: str = "") -> Captured
     return frame
 
 
+def set_incident(media_id: str, incident_id: str | None, geo: dict | None = None) -> MediaRecord:
+    """Files a clip under an incident (or none). `geo` replaces its location when given."""
+    with _lock:
+        records = _read_index()
+        for r in records:
+            if r.id == media_id:
+                r.incident_id = incident_id
+                if geo is not None:
+                    r.geo = geo
+                _write_index(records)
+                return r
+    raise MediaNotFound(f"No media '{media_id}'")
+
+
 def thumbnail_path(media_id: str) -> Path:
     """Poster frame for a clip, generated on first request and cached."""
     video = media_path(media_id)
