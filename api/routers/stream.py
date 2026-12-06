@@ -364,6 +364,13 @@ async def publish_target(port: int = DEFAULT_RTMP_PORT, key: str = "dji", drone_
     }
 
 
+@router.get("/history")
+async def feed_history_list(user: auth.Principal = Depends(current_user)):
+    """The caller's agency's past (and running) feeds, newest first, with their recordings."""
+    from services import feed_history
+    return {"sessions": feed_history.list_for(user.agency_id)}
+
+
 @router.get("/feeds")
 async def list_feeds(user: auth.Principal = Depends(current_user)):
     """The caller's agency's feeds (and shared ones), plus the detection cadence the browser should use."""

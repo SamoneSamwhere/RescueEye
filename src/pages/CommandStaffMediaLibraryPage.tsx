@@ -11,6 +11,7 @@ import {
   hasActiveFilters,
 } from '../components/media'
 import { UploadedFeedsSection } from '../components/media/UploadedFeedsSection'
+import { FeedHistoryPanel } from '../components/media/FeedHistoryPanel'
 import type { AddVideoUpload, IncidentOption, MediaFilters } from '../components/media'
 import { useAuth } from '../features/auth'
 import { useCommandStaffData } from '../features/command-staff'
@@ -267,6 +268,10 @@ export function CommandStaffMediaLibraryPage() {
               </Button>
             }
           />
+        </Reveal>
+
+        <Reveal delayMs={150}>
+          <FeedHistoryPanel />
         </Reveal>
       </div>
 

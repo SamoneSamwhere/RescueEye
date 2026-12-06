@@ -170,8 +170,37 @@ def get_recent(limit: int = 20, agency_id: str | None = None, *, all_agencies: b
     ]
 
 
+# Whole-frame pictures behind damage findings (services/detection_persist.py),
+# keyed by record id: damage is a scene, not a box to crop around. Bounded like
+# the crops: the oldest go first.
+_frames: dict[str, tuple[str, bytes]] = {}
+MAX_FRAMES = 40
+FRAME_MAX_EDGE = 960
+
+
+def add_frame(record_id: str, jpeg: bytes, agency_id: str) -> None:
+    """Keeps a (downscaled) frame as the picture for a damage record."""
+    try:
+        from PIL import Image
+
+        img = Image.open(io.BytesIO(jpeg)).convert("RGB")
+        img.thumbnail((FRAME_MAX_EDGE, FRAME_MAX_EDGE), Image.BILINEAR)
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=80)
+        jpeg = buf.getvalue()
+    except Exception:  # noqa: BLE001 - keep the original rather than nothing
+        pass
+    _frames.pop(record_id, None)
+    _frames[record_id] = (str(agency_id), jpeg)
+    while len(_frames) > MAX_FRAMES:
+        _frames.pop(next(iter(_frames)))
+
+
 def get_snapshot(detection_id: str, agency_id: str | None = None, *, all_agencies: bool = False) -> bytes | None:
     """JPEG crop for one of the agency's detections, or None once it has aged out (or is not theirs)."""
+    framed = _frames.get(detection_id)
+    if framed is not None:
+        return framed[1] if (all_agencies or framed[0] == str(agency_id)) else None
     for d in (*_demos, *_store):
         if d.id == detection_id:
             return d.snapshot if (all_agencies or _visible(d, agency_id)) else None

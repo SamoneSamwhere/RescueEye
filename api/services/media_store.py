@@ -204,7 +204,8 @@ def save_upload(fileobj: BinaryIO, original_name: str, *,
                 source_type: str = SOURCE_UPLOADED,
                 note: str = "",
                 incident_id: str | None = None,
-                locate: Callable[[Path], dict | None] | None = None) -> MediaRecord:
+                locate: Callable[[Path], dict | None] | None = None,
+                max_bytes: int | None = None) -> MediaRecord:
     """
     Persist an uploaded clip and register it in the library.
 
@@ -227,7 +228,7 @@ def save_upload(fileobj: BinaryIO, original_name: str, *,
     with dest.open("wb") as out:
         while chunk := fileobj.read(1024 * 1024):
             written += len(chunk)
-            if written > MAX_UPLOAD_BYTES:
+            if written > (max_bytes or MAX_UPLOAD_BYTES):
                 out.close()
                 dest.unlink(missing_ok=True)
                 raise MediaTooLarge(f"File too large. The limit is {MAX_UPLOAD_BYTES // (1024 * 1024)} MB.")

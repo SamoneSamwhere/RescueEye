@@ -38,6 +38,7 @@ import { CommandStaffDataProvider } from '../features/command-staff'
 import { OperationsSync } from '../features/operations/OperationsSync'
 import { TeamAutoReplace } from '../features/teams/TeamAutoReplace'
 import { FieldResponderDataProvider } from '../features/field-responder'
+import { MissionPhoneNotifier } from '../features/field-responder/MissionPhoneNotifier'
 import { AgencyAdminDataProvider } from '../features/agency-admin'
 import { SystemAdminDataProvider } from '../features/system-admin'
 import { ROUTES } from '../routes/paths'
@@ -55,6 +56,8 @@ const fieldResponderRoutes: RouteObject = {
         element: (
           <ProtectedRoute allowedRoles={['FIELD_RESPONDER']}>
             <FieldResponderDataProvider>
+              {/* Banner on the phone for each new mission (Android app only). */}
+              <MissionPhoneNotifier />
               <Outlet />
             </FieldResponderDataProvider>
           </ProtectedRoute>

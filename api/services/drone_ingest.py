@@ -168,6 +168,7 @@ logLevel: warn
 api: true
 apiAddress: 127.0.0.1:{API_PORT}
 metrics: false
+moq: false
 pprof: false
 playback: false
 hls: false
@@ -195,9 +196,26 @@ authInternalUsers:
       - action: api
 pathDefaults:
   source: publisher
-paths:
+{_record_config()}paths:
   all_others:
 """
+
+
+def _record_config() -> str:
+    """Recording of every drone stream (services/feed_history.py joins and files it)."""
+    from services import feed_history
+    if not feed_history.RECORD_LIVE:
+        return ""
+    folder = feed_history.RECORDINGS_DIR.as_posix()
+    # fMP4 segments: a segment cut short by a crash or a dropped link still plays.
+    lines = [
+        "record: yes",
+        f"recordPath: {folder}/%path/%Y-%m-%d_%H-%M-%S-%f",
+        "recordFormat: fmp4",
+        "recordSegmentDuration: 1h",
+        "recordDeleteAfter: 48h",
+    ]
+    return "".join(f"  {line}\n" for line in lines)
 
 
 def start() -> bool:

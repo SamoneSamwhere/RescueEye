@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom'
 import { MapPinned, ArrowRight } from 'lucide-react'
 import { Panel, EmptyState, PriorityBadge, DetectionStatusBadge, Badge } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL } from '../../lib/labels'
+import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL, INCIDENT_PRIORITY_LABEL } from '../../lib/labels'
+import type { IncidentPriority } from '../../types/incident'
 import { RESPONDER_STATUS_LABEL } from '../../lib/missionStatus'
 import { commandStaffIncidentDetailPath } from '../../routes/paths'
 import type { MapMarker } from './types'
@@ -44,9 +45,13 @@ interface MarkerDetailPanelProps {
   marker: MapMarker | null
   /** Command Staff can jump to the full incident record; Field Responders have no route for it, so hide the link there. */
   showIncidentLink?: boolean
+  /** Command Staff only: re-prioritise an open incident from the map. */
+  onChangePriority?: (incidentId: string, priority: IncidentPriority) => void
 }
 
-export function MarkerDetailPanel({ marker, showIncidentLink = true }: MarkerDetailPanelProps) {
+const PRIORITIES: IncidentPriority[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
+
+export function MarkerDetailPanel({ marker, showIncidentLink = true, onChangePriority }: MarkerDetailPanelProps) {
   if (!marker) {
     return (
       <Panel title="Marker Details">
@@ -99,6 +104,28 @@ export function MarkerDetailPanel({ marker, showIncidentLink = true }: MarkerDet
             <Badge tone="info">{marker.status}</Badge>
           </div>
           <DetailRow label="Detection Type">{detectionTypeLabel}</DetailRow>
+          {onChangePriority && marker.status !== 'CLOSED' ? (
+            <div className="flex items-center justify-between gap-3">
+              <label
+                htmlFor={`priority-${marker.incidentId}`}
+                className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary"
+              >
+                Set Priority
+              </label>
+              <select
+                id={`priority-${marker.incidentId}`}
+                value={marker.priority}
+                onChange={(event) => onChangePriority(marker.incidentId, event.target.value as IncidentPriority)}
+                className="rounded-md border border-border-strong bg-surface-secondary px-2 py-1 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+              >
+                {PRIORITIES.map((p) => (
+                  <option key={p} value={p}>
+                    {INCIDENT_PRIORITY_LABEL[p]}
+                  </option>
+                ))}
+              </select>
+            </div>
+          ) : null}
           <DetailRow label="Location">
             {marker.location.lat.toFixed(4)}, {marker.location.lng.toFixed(4)}
           </DetailRow>

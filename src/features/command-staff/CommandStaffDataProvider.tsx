@@ -5,7 +5,7 @@ import { now } from '../../lib/now'
 import { generateId } from '../../lib/id'
 import { runMockDetection } from '../../lib/mockAiService'
 import { ACTIVE_MISSION_STATUSES } from '../../lib/missionStatus'
-import { hasLocation, type Detection } from '../../types/detection'
+import { hasLocation, type Detection, type SceneDamageLabel } from '../../types/detection'
 import type { Incident, IncidentPriority } from '../../types/incident'
 import type { Mission } from '../../types/mission'
 import type { MediaAsset, MediaSourceType } from '../../types/media'
@@ -24,7 +24,7 @@ import { useDroneDatabase } from '../../db/useDroneDatabase'
 import { detectionSnapshotUrl, useLiveDetections } from '../media/useLiveDetections'
 import { useResponderPositions } from '../media/useResponderPositions'
 import type { DroneRecord } from '../../db/useDroneDatabase'
-import { insertIncident } from '../../db/incidents'
+import { insertIncident, updateIncidentRecord } from '../../db/incidents'
 import { alertLabelFor, incidentTypeFor, isDbId } from '../../lib/incidentClassification'
 import { dispatchAlerts } from '../alerts'
 import { useToast } from '../toast'
@@ -67,9 +67,12 @@ interface CommandStaffDataContextValue {
     notes: string,
     /** Where the casualty is, for a detection that has no position (DJI Fly sends no GPS). */
     manualLocation?: { lat: number; lng: number },
+    /** Damage only: the type Command Staff confirmed, when they corrected the AI's label. */
+    damageLabel?: SceneDamageLabel,
   ) => Promise<string | null>
   rejectDetection: (detectionId: string, notes: string) => void
-  updateIncidentPriority: (incidentId: string, priority: IncidentPriority) => void
+  /** Saved to the database for a real incident; rejects if that fails. */
+  updateIncidentPriority: (incidentId: string, priority: IncidentPriority) => Promise<void>
   /** Alerts the selected responders; together they form (or join) the incident's response team. */
   /** `detectionId` names the incident's source detection when it was verified in this same action. */
   dispatchResponders: (
@@ -390,10 +393,26 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     priority: IncidentPriority,
     notes: string,
     manualLocation?: { lat: number; lng: number },
+    damageLabel?: SceneDamageLabel,
   ): Promise<string | null> {
     if (!session || !agencyId) return null
-    const found = detections.find((d) => d.id === detectionId)
+    let found = detections.find((d) => d.id === detectionId)
     if (!found || found.validationStatus !== 'PENDING') return null
+    // Command Staff corrected what the damage classifier called it: the
+    // incident takes their type, and the record keeps what the AI said.
+    if (found.category === 'DAMAGE' && damageLabel && damageLabel !== found.sceneDamage?.label) {
+      const corrected = {
+        sceneDamage: {
+          label: damageLabel,
+          confidence: found.sceneDamage?.confidence ?? found.confidence,
+          severity: found.sceneDamage?.severity ?? 'MODERATE',
+        },
+        damageClassification: damageLabel === 'structural_damage' ? ('STRUCTURAL' as const) : ('PROPERTY' as const),
+        aiDamageLabel: found.sceneDamage?.label,
+      }
+      found = { ...found, ...corrected }
+      updateDetection(detectionId, corrected)
+    }
     // No position from the drone: Command Staff may place the casualty themselves
     // (from radio, the pilot, or the map) rather than leave it unverifiable.
     let detection = found
@@ -489,7 +508,12 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     })
   }
 
-  function updateIncidentPriority(incidentId: string, priority: IncidentPriority) {
+  async function updateIncidentPriority(incidentId: string, priority: IncidentPriority) {
+    const incident = incidents.find((i) => i.id === incidentId)
+    if (!incident || incident.priority === priority) return
+    if (incident.status === 'CLOSED') throw new Error('This incident is closed.')
+    // A real incident is a database row responders read: save it there first.
+    if (isDbId(incidentId) && realAccount) await updateIncidentRecord(Number(incidentId), { severity: priority })
     updateIncident(incidentId, { priority })
   }
 

@@ -3,7 +3,7 @@ import { Sparkles, ShieldCheck, MapPin, Clock, Gauge, Tag, CheckCircle2, XCircle
 import { Panel, Button, DetectionStatusBadge, PriorityBadge, EmptyState, DetailField } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { commandStaffIncidentDetailPath } from '../../routes/paths'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL } from '../../lib/labels'
+import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL, SCENE_DAMAGE_LABEL, SCENE_SEVERITY_LABEL } from '../../lib/labels'
 import { suggestPriority } from '../../lib/priority'
 import { locationAccuracyText } from '../../lib/detectionLocation'
 import { DetectionMediaPreview } from './DetectionMediaPreview'
@@ -64,9 +64,11 @@ export function DetectionDetailPanel({
         <div className="flex items-center justify-between">
           <span className="text-sm font-semibold text-foreground">
             {DETECTION_CATEGORY_LABEL[detection.category]}
-            {detection.damageClassification
-              ? ` — ${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]} Damage`
-              : ''}
+            {detection.category === 'DAMAGE' && detection.sceneDamage
+              ? ` — ${SCENE_DAMAGE_LABEL[detection.sceneDamage.label]}`
+              : detection.damageClassification
+                ? ` — ${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]} Damage`
+                : ''}
           </span>
           <DetectionStatusBadge status={detection.validationStatus} />
         </div>
@@ -113,6 +115,19 @@ export function DetectionDetailPanel({
           </div>
           {detection.category === 'CASUALTY' ? (
             <AssessmentLine assessment={assessment.data} loading={assessment.isLoading} />
+          ) : detection.sceneDamage ? (
+            <p className="mt-2 border-t border-accent-border pt-2 text-sm text-foreground">
+              <span className="text-xs uppercase tracking-wide text-foreground-muted">AI Damage Classification: </span>
+              {SCENE_DAMAGE_LABEL[detection.aiDamageLabel ?? detection.sceneDamage.label]} ·{' '}
+              {SCENE_SEVERITY_LABEL[detection.sceneDamage.severity]} ·{' '}
+              {Math.round(detection.sceneDamage.confidence * 100)}%
+              {detection.aiDamageLabel && detection.aiDamageLabel !== detection.sceneDamage.label ? (
+                <span className="text-foreground-secondary">
+                  {' '}
+                  — corrected at review to {SCENE_DAMAGE_LABEL[detection.sceneDamage.label]}
+                </span>
+              ) : null}
+            </p>
           ) : null}
         </div>
 
@@ -138,8 +153,10 @@ export function DetectionDetailPanel({
           {isPending ? (
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
               <p className="min-w-0 flex-1 basis-56 text-sm leading-snug text-foreground">
-                <span className="font-semibold">Awaiting review.</span> Verifying confirms an incident and lets you
-                alert the nearest responders.
+                <span className="font-semibold">Awaiting review.</span>{' '}
+                {detection.category === 'DAMAGE'
+                  ? 'Verifying confirms the damage type and priority, creates an incident and lets you alert responders.'
+                  : 'Verifying confirms an incident and lets you alert the nearest responders.'}
               </p>
               <div className="flex shrink-0 items-center gap-2">
                 <Button

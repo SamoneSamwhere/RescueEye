@@ -48,6 +48,18 @@ def _jpeg_b64(rgb: tuple[int, int, int], size=(640, 480)) -> str:
 
 
 @pytest.fixture(autouse=True)
+def _feed_history_elsewhere(tmp_path_factory, monkeypatch):
+    """Feeds opened by tests never write to the real feed history or record anything."""
+    from services import feed_history
+    own = tmp_path_factory.mktemp("feed_history")   # not the test's tmp_path, which it may count
+    monkeypatch.setattr(feed_history, "HISTORY_FILE", own / "feed_history.json")
+    monkeypatch.setattr(feed_history, "RECORDINGS_DIR", own / "recordings")
+    feed_history.reset()
+    yield
+    feed_history.reset()
+
+
+@pytest.fixture(autouse=True)
 def _fresh_login_limits():
     """Each test starts with no failed sign-ins on record (services/login_limiter.py)."""
     from services import login_limiter

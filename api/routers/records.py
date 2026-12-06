@@ -10,6 +10,7 @@ and what they contain.
   PATCH /records/drones/{id}               edit it                (same)
   DELETE /records/drones/{id}              remove it              (same)
   POST  /records/incidents                 record a verified incident (Command Staff, own agency)
+  PATCH /records/incidents/{id}            change its priority or damage type (same)
 """
 from __future__ import annotations
 
@@ -270,3 +271,36 @@ async def create_incident(body: IncidentCreate, user: auth.Principal = COMMAND) 
         "description": (body.description or "").strip() or None, "createdAt": now, "updatedAt": now,
     }))
     return rows[0]
+
+
+class IncidentUpdate(BaseModel):
+    severity: str | None = Field(default=None, pattern=r"^(LOW|MEDIUM|HIGH|CRITICAL)$")
+    # Command Staff correcting what the damage classifier called it.
+    incidentType: str | None = Field(default=None, pattern=r"^(FLOOD|FIRE|STRUCTURAL|UNKNOWN)$")
+
+
+@router.patch("/incidents/{incident_id}")
+async def update_incident(incident_id: int, body: IncidentUpdate, user: auth.Principal = COMMAND) -> dict:
+    """Re-prioritise an incident (from the map or its detail page), or correct its damage type."""
+    agency = _own_agency(user)
+    rows = await _run(supabase_db.select("incident", id=incident_id))
+    if not rows or rows[0].get("agencyId") != agency:
+        raise HTTPException(404, "No such incident in your agency.")
+    row = rows[0]
+    patch: dict = {}
+    if body.severity is not None:
+        patch["severity"] = body.severity
+    if body.incidentType is not None:
+        if row.get("incidentType") == "VICTIM_DETECTED":
+            raise HTTPException(422, "A casualty incident has no damage type to correct.")
+        patch["incidentType"] = body.incidentType
+    if not patch:
+        raise HTTPException(422, "Nothing to change: send severity and/or incidentType.")
+    if row.get("status") == "CLOSED":
+        raise HTTPException(409, "This incident is closed.")
+    patch["updatedAt"] = _now()
+    updated = await _run(supabase_db.update("incident", incident_id, patch))
+    from services import live_hub
+    await live_hub.broadcast({"type": "incident_updated", "incidentId": str(incident_id),
+                              **{k: v for k, v in patch.items() if k != "updatedAt"}}, str(agency))
+    return updated or {**row, **patch}

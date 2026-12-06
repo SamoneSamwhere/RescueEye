@@ -4,7 +4,8 @@ import { CheckCircle2, ChevronDown, ShieldCheck, Send, UsersRound } from 'lucide
 import { ROUTES } from '../../routes/paths'
 import { Modal, Button } from '../ui'
 import { cn } from '../../lib/cn'
-import { INCIDENT_PRIORITY_LABEL } from '../../lib/labels'
+import { INCIDENT_PRIORITY_LABEL, SCENE_DAMAGE_LABEL } from '../../lib/labels'
+import type { SceneDamageLabel } from '../../types/detection'
 import { ResponderSelectionPanel } from '../responders'
 import type { ResponderCandidate } from '../responders'
 import type { IncidentPriority } from '../../types/incident'
@@ -34,7 +35,11 @@ export interface VerifyDispatchSubmit {
   backupIds: string[]
   /** Entered here when the detection has no position of its own. */
   location?: { lat: number; lng: number }
+  /** Damage only: the type the reviewer confirmed (may differ from the AI's). */
+  damageLabel?: SceneDamageLabel
 }
+
+const DAMAGE_TYPES: SceneDamageLabel[] = ['fire_damage', 'flood_damage', 'structural_damage']
 
 /** The team nearest the casualty, as the window needs it. */
 export interface VerifyTeam {
@@ -67,6 +72,8 @@ interface VerifyDispatchModalProps {
   hasTeam: boolean
   /** The detection has no position (the drone sent no GPS): ask where the casualty is. */
   needsLocation?: boolean
+  /** Damage only: what the classifier called it. Shows the damage-type choice, set to this. */
+  aiDamageLabel?: SceneDamageLabel
   onSubmit: (input: VerifyDispatchSubmit) => void
 }
 
@@ -91,8 +98,12 @@ export function VerifyDispatchModal({
   candidates,
   hasTeam,
   needsLocation = false,
+  aiDamageLabel,
   onSubmit,
 }: VerifyDispatchModalProps) {
+  const [damageLabel, setDamageLabel] = useState<SceneDamageLabel>(
+    aiDamageLabel && aiDamageLabel !== 'no_damage' ? aiDamageLabel : 'structural_damage',
+  )
   const [latText, setLatText] = useState('')
   const [lngText, setLngText] = useState('')
   const lat = Number(latText)
@@ -132,6 +143,7 @@ export function VerifyDispatchModal({
       responderIds,
       backupIds: myTeam ? responderIds.filter((id) => !myTeam.memberIds.includes(id)) : [],
       location: askLocation && locationValid ? { lat, lng } : undefined,
+      damageLabel: aiDamageLabel && mode === 'verify' ? damageLabel : undefined,
     })
   }
 
@@ -205,6 +217,36 @@ export function VerifyDispatchModal({
                       onChange={(event) => setLngText(event.target.value)}
                       className="rounded-md border border-border-strong bg-surface-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                     />
+                  </div>
+                </fieldset>
+              ) : null}
+
+              {aiDamageLabel ? (
+                <fieldset>
+                  <legend className="mb-1 text-sm font-medium text-foreground">Damage type</legend>
+                  <p className="mb-1.5 text-xs text-foreground-secondary">
+                    The AI classified this as {SCENE_DAMAGE_LABEL[aiDamageLabel].toLowerCase()}. Change it if the
+                    footage shows otherwise.
+                  </p>
+                  <div role="radiogroup" aria-label="Damage type" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                    {DAMAGE_TYPES.map((option) => (
+                      <button
+                        key={option}
+                        type="button"
+                        role="radio"
+                        aria-checked={damageLabel === option}
+                        onClick={() => setDamageLabel(option)}
+                        className={cn(
+                          'rounded-md border-2 px-2 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+                          damageLabel === option
+                            ? 'border-accent bg-accent-subtle text-foreground'
+                            : 'border-border bg-surface-secondary text-foreground-secondary hover:border-border-strong hover:text-foreground',
+                        )}
+                      >
+                        {SCENE_DAMAGE_LABEL[option]}
+                        {option === aiDamageLabel ? <span className="block text-xs font-normal">AI&apos;s call</span> : null}
+                      </button>
+                    ))}
                   </div>
                 </fieldset>
               ) : null}

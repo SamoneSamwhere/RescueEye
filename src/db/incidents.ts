@@ -44,6 +44,14 @@ export async function insertIncident(input: {
   })
 }
 
+/** Re-prioritise an incident, or correct its damage type (api/routers/records.py). */
+export async function updateIncidentRecord(
+  id: number,
+  patch: { severity?: IncidentPriority; incidentType?: Exclude<IncidentType, 'VICTIM_DETECTED'> },
+): Promise<IncidentRow> {
+  return api.patch<IncidentRow>(`/records/incidents/${id}`, patch)
+}
+
 export async function getIncidentsByIds(ids: number[]): Promise<IncidentRow[]> {
   if (ids.length === 0) return []
   const { data, error } = await supabase.from('incident').select('*').in('id', ids)

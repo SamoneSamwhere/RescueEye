@@ -66,6 +66,9 @@ def reset() -> None:
     """Test hook."""
     _pending.clear()
     _alias.clear()
+    _damage_pending.clear()
+    _damage_decided.clear()
+    _damage_seen.clear()
 
 
 def record_id(det: dict) -> str:
@@ -220,6 +223,11 @@ async def _one(det: dict, result: dict, feed, agency: str) -> None:
 def reviewed(agency_id: str, record_id_: str) -> None:
     """A commander decided on this record: it leaves the queue, making room for the next."""
     _pending.get(str(agency_id), {}).pop(record_id_, None)
+    done = _damage_pending.get(str(agency_id), {}).pop(record_id_, None)
+    if done is not None:
+        # The same damage seen again soon after is the one just decided on.
+        done.last_seen = time.monotonic()
+        _damage_decided.setdefault(str(agency_id), []).append(done)
     aliases = _alias.get(str(agency_id), {})
     for k in [k for k, v in aliases.items() if v == record_id_]:
         aliases.pop(k)
@@ -233,3 +241,177 @@ def screen_saved(agency_id: str, record_id_: str, detection: dict) -> None:
     loc = detection.get("location") or {}
     pending[record_id_] = _Pending(confidence=float(detection.get("confidence") or 0),
                                    lat=loc.get("lat"), lng=loc.get("lng"))
+
+
+# ── Damage ──────────────────────────────────────────────────────────────────
+#
+# The damage classifier labels each feed's whole frame (fire / flood /
+# structural / no damage) and the fire detector boxes flames. Damage that
+# holds on a feed for DAMAGE_HOLD_S is saved for review like a casualty, so
+# Command Staff can confirm it, correct the label, prioritise it and dispatch
+# to it. Damage is a place, not a person: the same label within
+# SAME_DAMAGE_RADIUS_M (or from the same feed, with no position) is one
+# finding, and once decided it is not raised again there for DAMAGE_COOLDOWN_S.
+
+DAMAGE_REVIEW = os.getenv("DAMAGE_REVIEW", "true").strip().lower() == "true"
+DAMAGE_REVIEW_CONFIDENCE = float(os.getenv("DAMAGE_REVIEW_CONFIDENCE", "0.6"))
+# Detection Review hides anything under 60% (src/pages/CommandStaffDetectionReviewPage.tsx).
+FIRE_REVIEW_CONFIDENCE = float(os.getenv("FIRE_REVIEW_CONFIDENCE", "0.6"))
+DAMAGE_HOLD_S = float(os.getenv("DAMAGE_HOLD_S", "6"))
+SAME_DAMAGE_RADIUS_M = float(os.getenv("SAME_DAMAGE_RADIUS_M", "150"))
+DAMAGE_COOLDOWN_S = float(os.getenv("DAMAGE_COOLDOWN_S", "600"))
+MAX_PENDING_DAMAGE = int(os.getenv("MAX_PENDING_DAMAGE", "3"))
+
+# The web app's coarse damage classes (src/types/detection.ts DamageClassification).
+DAMAGE_CLASS = {"structural_damage": "STRUCTURAL", "fire_damage": "PROPERTY", "flood_damage": "PROPERTY"}
+
+
+@dataclass
+class _Damage:
+    label: str
+    confidence: float
+    feed_id: str | None
+    lat: float | None
+    lng: float | None
+    last_seen: float = 0.0
+
+
+_damage_pending: dict[str, dict[str, _Damage]] = {}   # agency -> {record id: finding}
+_damage_decided: dict[str, list[_Damage]] = {}        # agency -> recently reviewed findings
+_damage_seen: dict[str, tuple[str, float]] = {}       # feed id -> (label, since when)
+
+
+def damage_finding(result: dict) -> dict | None:
+    """What damage this pass shows, or None: {"label", "confidence", "severity", "box"}."""
+    scene = result.get("scene") or {}
+    fires = [h for h in result.get("hazards") or []
+             if h.get("class") == "fire" and (h.get("confidence") or 0) >= FIRE_REVIEW_CONFIDENCE]
+    label = scene.get("label")
+    if (label and label != "no_damage" and scene.get("severity") in ("CRITICAL", "MODERATE")
+            and (scene.get("confidence") or 0) >= DAMAGE_REVIEW_CONFIDENCE):
+        best_fire = max(fires, key=lambda h: h["confidence"]) if fires and label == "fire_damage" else None
+        return {"label": label, "confidence": float(scene["confidence"]), "severity": scene["severity"],
+                "box": best_fire["bbox"] if best_fire else None}
+    if fires:
+        # Flames the scene classifier did not call: still fire damage to check.
+        best = max(fires, key=lambda h: h["confidence"])
+        return {"label": "fire_damage", "confidence": float(best["confidence"]),
+                "severity": "CRITICAL" if best["confidence"] >= 0.6 else "MODERATE", "box": best["bbox"]}
+    return None
+
+
+def _same_place(a: _Damage, lat, lng, feed_id: str) -> bool:
+    if lat is not None and lng is not None and a.lat is not None and a.lng is not None:
+        return _distance_m(lat, lng, a.lat, a.lng) <= SAME_DAMAGE_RADIUS_M
+    return a.feed_id == feed_id
+
+
+async def _load_damage(agency_id: str) -> dict[str, _Damage]:
+    if agency_id not in _damage_pending:
+        rows = await supabase_db.select("review_detection", agencyId=int(agency_id), validationStatus="PENDING")
+        _damage_pending[agency_id] = {}
+        for r in rows:
+            data = r.get("data") or {}
+            if data.get("category") != "DAMAGE":
+                continue
+            loc = data.get("location") or {}
+            _damage_pending[agency_id][r["id"]] = _Damage(
+                label=(data.get("sceneDamage") or {}).get("label", ""),
+                confidence=float(data.get("confidence") or 0), feed_id=data.get("feedId"),
+                lat=loc.get("lat"), lng=loc.get("lng"))
+    return _damage_pending[agency_id]
+
+
+def _where(feed) -> tuple[float | None, float | None, str | None, float | None]:
+    try:
+        from routers.detect import _drone_location
+        loc = _drone_location(feed.id)
+    except Exception:  # noqa: BLE001 - no position is a supported state
+        loc = None
+    if loc is None:
+        return None, None, None, None
+    return loc.lat, loc.lng, loc.source, loc.accuracy_m
+
+
+async def consider_damage(result: dict, feed, jpeg: bytes | None = None) -> str | None:
+    """Saves damage that held on `feed` for review. Returns the record id when one was saved or refreshed."""
+    agency = str(feed.agency_id) if feed.agency_id else None
+    if not DAMAGE_REVIEW or not agency:
+        return None
+    found = damage_finding(result)
+    now = time.monotonic()
+    if found is None:
+        _damage_seen.pop(feed.id, None)
+        return None
+    seen = _damage_seen.get(feed.id)
+    if seen is None or seen[0] != found["label"]:
+        _damage_seen[feed.id] = (found["label"], now)
+        if DAMAGE_HOLD_S > 0:
+            return None
+    elif now - seen[1] < DAMAGE_HOLD_S:
+        return None
+
+    lat, lng, source, accuracy = _where(feed)
+    decided = _damage_decided.setdefault(agency, [])
+    decided[:] = [d for d in decided if now - d.last_seen <= DAMAGE_COOLDOWN_S]
+    if any(d.label == found["label"] and _same_place(d, lat, lng, feed.id) for d in decided):
+        return None
+
+    real = agency.isdigit()
+    pending = await _load_damage(agency) if real else _damage_pending.setdefault(agency, {})
+    rid = next((k for k, d in pending.items()
+                if d.label == found["label"] and _same_place(d, lat, lng, feed.id)), None)
+    if rid is not None:
+        d = pending[rid]
+        d.last_seen, d.feed_id = now, feed.id
+        if found["confidence"] <= d.confidence:
+            return None                  # the record under review is at least as good
+    else:
+        if len(pending) >= MAX_PENDING_DAMAGE:
+            return None
+        rid = f"api-damage-{int(time.time() * 1000)}"
+
+    fw, fh = result.get("frameWidth") or 0, result.get("frameHeight") or 0
+    b = found["box"]
+    box = ({"x": b["x"] / fw * 100, "y": b["y"] / fh * 100, "width": b["w"] / fw * 100, "height": b["h"] / fh * 100}
+           if b and fw and fh else {"x": 0, "y": 0, "width": 100, "height": 100})
+    detected_at = datetime.now(timezone.utc).isoformat()
+    detection = {
+        "id": rid,
+        "mediaAssetId": f"media-live-{agency}",
+        "category": "DAMAGE",
+        "damageClassification": DAMAGE_CLASS.get(found["label"]),
+        "confidence": round(found["confidence"], 3),
+        "boundingBox": box,
+        "detectedAt": detected_at,
+        "validationStatus": "PENDING",
+        "apiDetectionId": rid if jpeg else None,
+        "sceneDamage": {"label": found["label"], "confidence": round(found["confidence"], 3),
+                        "severity": found["severity"]},
+        "locationSource": source,
+        "locationAccuracyM": accuracy,
+        "feedId": feed.id,
+        "foundBy": "server",
+    }
+    if lat is not None and lng is not None:
+        detection["location"] = {"lat": lat, "lng": lng}
+    if jpeg:
+        from services import detection_store
+        detection_store.add_frame(rid, jpeg, agency)
+
+    is_new = rid not in pending
+    pending[rid] = _Damage(label=found["label"], confidence=found["confidence"], feed_id=feed.id,
+                           lat=lat, lng=lng, last_seen=now)
+    if real:
+        media = {"id": f"media-live-{agency}", "agencyId": agency, "sourceType": "LIVE_FEED",
+                 "url": "live://drone-feed", "capturedAt": detected_at}
+        await supabase_db.upsert("review_detection", {
+            "id": rid, "agencyId": int(agency), "validationStatus": "PENDING",
+            "detectedAt": detected_at, "data": detection, "mediaAsset": media,
+            "updatedAt": detected_at,
+        })
+    if is_new:
+        logger.info(f"[detect-persist] agency {agency}: {found['label']} {rid} queued for review "
+                    f"({found['confidence']:.0%}) from {feed.id}")
+    await live_hub.broadcast({"type": "damage_detected", "detection": detection}, agency)
+    return rid

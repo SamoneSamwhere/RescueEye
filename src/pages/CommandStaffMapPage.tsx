@@ -13,7 +13,10 @@ import {
 } from '../components/map'
 import type { IncidentMapMarker, MapMarker, MarkerFilters } from '../components/map'
 import { PageHelpButton } from '../components/help/PageHelpButton'
-import { useDamageMapMarkers } from '../features/command-staff'
+import { useCommandStaffData, useDamageMapMarkers } from '../features/command-staff'
+import { useToast } from '../features/toast'
+import { INCIDENT_PRIORITY_LABEL } from '../lib/labels'
+import type { IncidentPriority } from '../types/incident'
 import { AgencyLayer } from '../components/map/AgencyLayer'
 import { AgencyLegendPanel } from '../components/map/AgencyLegendPanel'
 import { useNearbyAgencies } from '../features/operations/useOperations'
@@ -26,6 +29,16 @@ function countByKind(markers: MapMarker[]): Record<MapMarker['kind'], number> {
 
 export function CommandStaffMapPage() {
   const markers = useDamageMapMarkers()
+  const { updateIncidentPriority } = useCommandStaffData()
+  const toast = useToast()
+  async function changePriority(incidentId: string, priority: IncidentPriority) {
+    try {
+      await updateIncidentPriority(incidentId, priority)
+      toast.success(`Incident ${incidentId} is now ${INCIDENT_PRIORITY_LABEL[priority]} priority.`, 'Priority updated')
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'The priority could not be saved.', 'Priority not changed')
+    }
+  }
   const nearby = useNearbyAgencies()
   const agencies = useMemo(() => nearby.data?.agencies ?? [], [nearby.data])
   const agencyPoints = useMemo(() => agencies.flatMap((a) => [...a.incidents, ...a.responders]), [agencies])
@@ -92,7 +105,7 @@ export function CommandStaffMapPage() {
         <div className="flex min-h-0 flex-col gap-4">
           {selectedMarker ? (
             <div className="relative shrink-0">
-              <MarkerDetailPanel marker={selectedMarker} />
+              <MarkerDetailPanel marker={selectedMarker} onChangePriority={changePriority} />
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}

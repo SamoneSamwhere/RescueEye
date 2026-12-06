@@ -79,6 +79,8 @@ export interface Detection {
   reviewedByUserId?: string
   reviewedAt?: string
   reviewerNotes?: string
+  /** Damage only: what the classifier said, kept when Command Staff corrected it at review. */
+  aiDamageLabel?: SceneDamageLabel
   /**
    * Where `location` came from (api/services/drone_locations.py): the drone's
    * own GPS, its pilot's phone (somewhere near the pilot), or the demo-mode

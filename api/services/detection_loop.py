@@ -119,6 +119,10 @@ async def run_once() -> int:
             await detection_persist.consider(result, feed)
         except Exception:  # noqa: BLE001 - saving is best effort; the loop goes on
             logger.exception(f"[detect-loop] {feed.id}: could not save casualties")
+        try:
+            await detection_persist.consider_damage(result, feed, jpeg)
+        except Exception:  # noqa: BLE001
+            logger.exception(f"[detect-loop] {feed.id}: could not save damage")
     for gone in set(_latest) - live_ids:
         forget(gone)
     return done

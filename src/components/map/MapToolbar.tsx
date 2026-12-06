@@ -1,8 +1,9 @@
 import { FilterX } from 'lucide-react'
 import { cn } from '../../lib/cn'
-import { INCIDENT_PRIORITY_LABEL, INCIDENT_STATUS_LABEL } from '../../lib/labels'
+import { DETECTION_CATEGORY_LABEL, INCIDENT_PRIORITY_LABEL, INCIDENT_STATUS_LABEL } from '../../lib/labels'
 import { MARKER_COLOR } from './markerStyle'
 import {
+  FILTERABLE_CATEGORIES,
   FILTERABLE_PRIORITIES,
   FILTERABLE_STATUSES,
   hasActiveMarkerFilters,
@@ -87,6 +88,17 @@ export function MapToolbar({ kinds, onKindsChange, counts, filters, onFiltersCha
       </div>
 
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-foreground-secondary">Type</span>
+          {FILTERABLE_CATEGORIES.map((category) => (
+            <Chip
+              key={category}
+              label={DETECTION_CATEGORY_LABEL[category]}
+              active={filters.categories.includes(category)}
+              onClick={() => onFiltersChange({ ...filters, categories: toggleFilterValue(filters.categories, category) })}
+            />
+          ))}
+        </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="mr-1 text-xs font-semibold uppercase tracking-wide text-foreground-secondary">Priority</span>
           {FILTERABLE_PRIORITIES.map((priority) => (

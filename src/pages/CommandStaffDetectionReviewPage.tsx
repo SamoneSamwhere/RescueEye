@@ -140,12 +140,12 @@ export function CommandStaffDetectionReviewPage() {
     } — each mission starts as PENDING.`
   }
 
-  async function handleVerifySubmit({ priority, notes, responderIds, backupIds, location }: VerifyDispatchSubmit) {
+  async function handleVerifySubmit({ priority, notes, responderIds, backupIds, location, damageLabel }: VerifyDispatchSubmit) {
     if (!selectedDetection) return
     const detectionId = selectedDetection.id
     let incidentId: string | null
     try {
-      incidentId = await verifyDetection(detectionId, priority, notes, location)
+      incidentId = await verifyDetection(detectionId, priority, notes, location, damageLabel)
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'The incident could not be saved. The detection is still pending.',
@@ -224,6 +224,9 @@ export function CommandStaffDetectionReviewPage() {
           candidates={responderCandidates}
           hasTeam={teamMemberNames.length > 0}
           needsLocation={!hasLocation(selectedDetection)}
+          aiDamageLabel={
+            selectedDetection.category === 'DAMAGE' ? (selectedDetection.sceneDamage?.label ?? 'structural_damage') : undefined
+          }
           onSubmit={dialog === 'verify' ? handleVerifySubmit : handleDispatchSubmit}
         />
       ) : null}

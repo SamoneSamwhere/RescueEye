@@ -29,6 +29,7 @@ type LiveMessage =
   | { type: 'mission_unanswered'; reason: string; mission: Mission; redispatchedTo: string | null }
   | { type: 'system_health'; issues: ServerIssue[] }
   | { type: 'casualty_detected'; detection: Detection & { apiDetectionId?: string } }
+  | { type: 'damage_detected'; detection: Detection & { apiDetectionId?: string } }
 
 /** A problem the server reports on its own (api/services/health_monitor.py). */
 export interface ServerIssue {
@@ -149,7 +150,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
         ])
       } else if (message.type === 'system_health') {
         setIssues(message.issues)
-      } else if (message.type === 'casualty_detected') {
+      } else if (message.type === 'casualty_detected' || message.type === 'damage_detected') {
         casualtyListeners.current.forEach((listener) => listener(message.detection))
       }
     }

@@ -570,6 +570,11 @@ def add_feed(source: str, label: str | None = None, kind: str = "live",
 
     _start_producer(feed)
     logger.info(f"[feed:{feed.id}] added ({feed.kind}) — {feed.source or 'synthetic'}")
+    try:
+        from services import feed_history
+        feed_history.opened(feed)
+    except Exception:  # noqa: BLE001 - history is a record, never a reason to fail a feed
+        logger.exception(f"[feed:{feed.id}] could not log to feed history")
     return feed
 
 
@@ -585,6 +590,11 @@ def remove_feed(feed_id: str) -> None:
         except Exception:
             pass
     logger.info(f"[feed:{feed.id}] removed")
+    try:
+        from services import feed_history
+        feed_history.closed(feed)
+    except Exception:  # noqa: BLE001
+        logger.exception(f"[feed:{feed.id}] could not close its feed history")
 
 
 CAMERA_VIEWS = ("down", "angled")

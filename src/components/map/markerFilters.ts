@@ -1,4 +1,5 @@
 import type { IncidentPriority, IncidentStatus } from '../../types/incident'
+import type { DetectionCategory } from '../../types/detection'
 import type { MapMarker } from './types'
 
 /**
@@ -16,9 +17,13 @@ import type { MapMarker } from './types'
 export interface MarkerFilters {
   statuses: IncidentStatus[]
   priorities: IncidentPriority[]
+  /** Casualty and/or damage. Applies to incidents and verified detections alike. */
+  categories: DetectionCategory[]
 }
 
-export const EMPTY_MARKER_FILTERS: MarkerFilters = { statuses: [], priorities: [] }
+export const EMPTY_MARKER_FILTERS: MarkerFilters = { statuses: [], priorities: [], categories: [] }
+
+export const FILTERABLE_CATEGORIES: DetectionCategory[] = ['CASUALTY', 'DAMAGE']
 
 /** Listed in workflow order so the row reads the way an incident progresses. */
 export const FILTERABLE_STATUSES: IncidentStatus[] = ['OPEN', 'DISPATCHED', 'IN_PROGRESS', 'CLOSED']
@@ -27,7 +32,7 @@ export const FILTERABLE_STATUSES: IncidentStatus[] = ['OPEN', 'DISPATCHED', 'IN_
 export const FILTERABLE_PRIORITIES: IncidentPriority[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
 
 export function hasActiveMarkerFilters(f: MarkerFilters): boolean {
-  return f.statuses.length > 0 || f.priorities.length > 0
+  return f.statuses.length > 0 || f.priorities.length > 0 || f.categories.length > 0
 }
 
 /** Adds `value` if absent, removes it if present — the chip toggle. */
@@ -49,7 +54,9 @@ export function toggleFilterValue<T>(list: T[], value: T): T[] {
 export function applyMarkerFilters(markers: MapMarker[], f: MarkerFilters): MapMarker[] {
   if (!hasActiveMarkerFilters(f)) return markers
   return markers.filter((marker) => {
+    if (marker.kind === 'DETECTION') return f.categories.length === 0 || f.categories.includes(marker.category)
     if (marker.kind !== 'INCIDENT') return true
+    if (f.categories.length > 0 && !f.categories.includes(marker.detectionCategory)) return false
     if (f.statuses.length > 0 && !f.statuses.includes(marker.status)) return false
     if (f.priorities.length > 0 && !f.priorities.includes(marker.priority)) return false
     return true
