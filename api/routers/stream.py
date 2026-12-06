@@ -524,7 +524,7 @@ async def feed_video(ws: WebSocket, feed_id: str):
 
 
 @router.post("/feeds/{feed_id}/detect")
-async def detect_on_feed(feed_id: str, user: auth.Principal = Depends(current_user)):
+async def detect_on_feed(feed_id: str, after: int | None = None, user: auth.Principal = Depends(current_user)):
     """
     Run detection on this feed's current frame, server-side.
 
@@ -543,6 +543,12 @@ async def detect_on_feed(feed_id: str, user: auth.Principal = Depends(current_us
     # frame to the tracker twice would distort motion and stillness.
     from services import detection_loop
     if detection_loop.running():
+        # `after`: the pass the page already shows. Wait for the next one and
+        # answer the moment it lands, so the page never sits on a timer.
+        if after is not None and feed.agency_id is not None:   # feeds the loop analyses
+            newer = await detection_loop.next_after(feed_id, after)
+            if newer is not None:
+                return newer
         cached = detection_loop.latest(feed_id)
         if cached is not None:
             return cached

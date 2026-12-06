@@ -24,6 +24,9 @@ Basic-auth username) and UNISMS_SENDER_ID (required by UniSMS; new accounts
 get a random test sender ID on the dashboard).
 
 SMS_PROVIDER selects one: semaphore (default), unisms or textbee.
+SMS_PROVIDERS="unisms,textbee" uses several, in that order: each SMS goes
+through the first provider that accepts it, so their credits add up and one
+running out (or going down) does not stop alerts. See FailoverGateway.
 """
 from __future__ import annotations
 
@@ -197,22 +200,83 @@ class UnconfiguredGateway:
         return "FAILED"
 
 
-def get_sms_gateway() -> SmsGateway:
-    provider = os.getenv("SMS_PROVIDER", "semaphore").strip().lower()
+def _gateway_for(provider: str) -> SmsGateway | None:
+    """One provider's gateway, or None when its credentials are not in api/.env."""
     if provider == "textbee":
         api_key = os.getenv("TEXTBEE_API_KEY", "").strip()
         device_id = os.getenv("TEXTBEE_DEVICE_ID", "").strip()
         if api_key and device_id:
             base_url = os.getenv("TEXTBEE_BASE_URL", "").strip() or "https://api.textbee.dev/api/v1"
             return TextbeeGateway(api_key, device_id, base_url)
-        return UnconfiguredGateway("TEXTBEE_API_KEY and TEXTBEE_DEVICE_ID")
+        return None
     if provider == "unisms":
         api_key = os.getenv("UNISMS_API_KEY", "").strip()
         sender_id = os.getenv("UNISMS_SENDER_ID", "").strip()
-        if api_key and sender_id:
-            return UniSmsGateway(api_key, sender_id)
-        return UnconfiguredGateway("UNISMS_API_KEY and UNISMS_SENDER_ID")
-    api_key = os.getenv("SEMAPHORE_API_KEY", "").strip()
-    if api_key:
-        return SemaphoreGateway(api_key, os.getenv("SEMAPHORE_SENDER_NAME", "").strip() or None)
-    return UnconfiguredGateway()
+        return UniSmsGateway(api_key, sender_id) if api_key and sender_id else None
+    if provider == "semaphore":
+        api_key = os.getenv("SEMAPHORE_API_KEY", "").strip()
+        return SemaphoreGateway(api_key, os.getenv("SEMAPHORE_SENDER_NAME", "").strip() or None) if api_key else None
+    return None
+
+
+_MISSING = {
+    "textbee": "TEXTBEE_API_KEY and TEXTBEE_DEVICE_ID",
+    "unisms": "UNISMS_API_KEY and UNISMS_SENDER_ID",
+    "semaphore": "SEMAPHORE_API_KEY",
+}
+
+
+class FailoverGateway:
+    """
+    Several providers, tried in order: an SMS goes through the first one that
+    accepts it. A provider that is out of credit, down or refusing simply hands
+    the message to the next - so credits from several accounts add up, and one
+    provider failing does not silence the dispatch.
+
+    The provider that sent a message is remembered in its id ("unisms:abc123"),
+    so delivery checks ask that same provider.
+    """
+
+    def __init__(self, gateways: list[tuple[str, SmsGateway]]) -> None:
+        self._gateways = gateways
+        self._by_name = dict(gateways)
+
+    @property
+    def providers(self) -> list[str]:
+        return [name for name, _ in self._gateways]
+
+    async def send(self, number: str, message: str) -> SendResult:
+        errors = []
+        for name, gateway in self._gateways:
+            try:
+                result = await gateway.send(number, message)
+            except Exception as exc:  # noqa: BLE001 - a broken provider must not stop the next one
+                result = SendResult(ok=False, error=f"{type(exc).__name__}: {exc}")
+            if result.ok:
+                return SendResult(ok=True, provider_id=f"{name}:{result.provider_id}" if result.provider_id else None)
+            errors.append(f"{name}: {result.error}")
+        return SendResult(ok=False, error="; ".join(errors) or "no SMS provider configured")
+
+    async def delivery_state(self, provider_id: str) -> DeliveryState:
+        name, _, inner = provider_id.partition(":")
+        gateway = self._by_name.get(name)
+        if gateway is None or not inner:
+            return "SENT"           # cannot tell; never report a failure that did not happen
+        return await gateway.delivery_state(inner)
+
+
+def get_sms_gateway() -> SmsGateway:
+    """
+    SMS_PROVIDERS="unisms,textbee,semaphore" uses every configured provider in
+    that order, failing over from one to the next (FailoverGateway). Providers
+    without credentials in api/.env are skipped. SMS_PROVIDER (one name) still
+    works on its own, as before.
+    """
+    chain = os.getenv("SMS_PROVIDERS", "").strip().lower()
+    names = [n.strip() for n in chain.split(",") if n.strip()] if chain else         [os.getenv("SMS_PROVIDER", "semaphore").strip().lower()]
+    configured = [(n, g) for n in dict.fromkeys(names) if (g := _gateway_for(n)) is not None]
+    if not configured:
+        return UnconfiguredGateway(" or ".join(_MISSING.get(n, n) for n in names))
+    if len(configured) == 1 and not chain:
+        return configured[0][1]
+    return FailoverGateway(configured)

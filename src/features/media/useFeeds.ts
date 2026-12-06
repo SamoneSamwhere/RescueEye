@@ -224,14 +224,20 @@ export function useFeedDetection(feedId: string | null, enabled: boolean, interv
     cancelled.current = false
 
     let timer: number | undefined
+    // The server-side pass already shown; the next request waits for a newer one.
+    let lastPass: number | null = null
 
     async function cycle() {
       if (cancelled.current || !feedId) return
+      let failed = false
       try {
         // Detection runs server-side against the feed's own frame: no image
         // crosses the wire in either direction, and the model sees the feed's
         // native frame rather than the downscaled browser preview.
-        const result = await api.post<DetectResponse>(`/stream/feeds/${feedId}/detect`)
+        const result = await api.post<DetectResponse & { passSeq?: number }>(
+          `/stream/feeds/${feedId}/detect${lastPass !== null ? `?after=${lastPass}` : ''}`,
+        )
+        if (typeof result.passSeq === 'number') lastPass = result.passSeq
 
         if (cancelled.current) return
         setState({
@@ -247,6 +253,7 @@ export function useFeedDetection(feedId: string | null, enabled: boolean, interv
           running: true,
         })
       } catch (err) {
+        failed = true
         if (cancelled.current) return
         // 503 just means the producer has not emitted a frame yet — that is a
         // normal startup state, not something to surface as an error.
@@ -259,7 +266,9 @@ export function useFeedDetection(feedId: string | null, enabled: boolean, interv
           }))
         }
       }
-      if (!cancelled.current) timer = window.setTimeout(cycle, intervalMs)
+      // With server-side detection the server answers when the next pass lands,
+      // so ask again straight away: a timer here only added delay to every box.
+      if (!cancelled.current) timer = window.setTimeout(cycle, lastPass !== null && !failed ? 0 : intervalMs)
     }
 
     void cycle()

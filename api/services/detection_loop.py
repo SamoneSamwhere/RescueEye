@@ -32,6 +32,8 @@ ENABLED = os.getenv("SERVER_DETECTION", "true").strip().lower() == "true"
 FRESH_S = float(os.getenv("SERVER_DETECTION_FRESH_S", "5"))
 
 _latest: dict[str, tuple[float, dict]] = {}      # feed id -> (monotonic time, result)
+_seq: dict[str, int] = {}                         # feed id -> number of the newest pass
+_fresh: dict[str, asyncio.Event] = {}             # feed id -> set when a newer pass lands
 _task: asyncio.Task | None = None
 _stop: asyncio.Event | None = None
 
@@ -50,6 +52,38 @@ def latest(feed_id: str) -> dict | None:
 
 def forget(feed_id: str) -> None:
     _latest.pop(feed_id, None)
+    _seq.pop(feed_id, None)
+    _fresh.pop(feed_id, None)
+
+
+def _publish(feed_id: str, result: dict) -> None:
+    """Stores a pass and wakes every page waiting for one newer than it had."""
+    _seq[feed_id] = _seq.get(feed_id, 0) + 1
+    _latest[feed_id] = (time.monotonic(), {**result, "passSeq": _seq[feed_id]})
+    event = _fresh.pop(feed_id, None)
+    if event is not None:
+        event.set()
+
+
+async def next_after(feed_id: str, after: int, timeout: float = 2.0) -> dict | None:
+    """
+    The first pass of this feed newer than `after`, as soon as it exists, or
+    None after `timeout`. Answering the moment a pass lands - rather than the
+    page asking again on a timer - is what keeps the boxes close to the video.
+    """
+    deadline = time.monotonic() + timeout
+    while True:
+        hit = _latest.get(feed_id)
+        if hit is not None and _seq.get(feed_id, 0) > after and time.monotonic() - hit[0] <= FRESH_S:
+            return hit[1]
+        left = deadline - time.monotonic()
+        if left <= 0:
+            return None
+        event = _fresh.setdefault(feed_id, asyncio.Event())
+        try:
+            await asyncio.wait_for(event.wait(), timeout=left)
+        except asyncio.TimeoutError:
+            return None
 
 
 async def run_once() -> int:
@@ -79,14 +113,14 @@ async def run_once() -> int:
         except Exception:  # noqa: BLE001 - one bad pass must not stop the loop
             logger.exception(f"[detect-loop] {feed.id}: detection failed")
             continue
-        _latest[feed.id] = (time.monotonic(), result)
+        _publish(feed.id, result)
         done += 1
         try:
             await detection_persist.consider(result, feed)
         except Exception:  # noqa: BLE001 - saving is best effort; the loop goes on
             logger.exception(f"[detect-loop] {feed.id}: could not save casualties")
     for gone in set(_latest) - live_ids:
-        _latest.pop(gone, None)
+        forget(gone)
     return done
 
 

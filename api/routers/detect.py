@@ -72,6 +72,14 @@ NTFY_COOLDOWN_S      = 30.0
 SAHI_ENABLED         = os.getenv("SAHI_ENABLED", "true").lower() == "true"
 SAHI_TILES           = int(os.getenv("SAHI_TILES", "2"))      # NxN grid (2→4 tiles, 3→9 tiles)
 SAHI_SKIP_CONF       = float(os.getenv("SAHI_SKIP_CONF", "0.65"))  # skip tiles if full-frame already this confident
+# Tile on every Nth pass of a stream (1 = every pass). Tiling doubles a pass
+# (~140 -> ~280 ms on the laptop's GPU); on alternate passes the tracker keeps
+# a far-away person found by the previous tiled pass (it holds a track for up
+# to 3 missed passes), so most of the recall stays at about 3/4 of the cost.
+SAHI_EVERY           = max(1, int(os.getenv("SAHI_EVERY", "2")))
+# Set per pass by _analyse: whether this pass of its stream tiles (thread-local,
+# because passes of different streams run on different worker threads).
+_pass_flags = threading.local()
 # Close-range assist (see services/yolo_model.py). 960 is the accuracy/latency
 # knee on the 1280x720 frames the stream hands us: 640 misses bodies the custom
 # model also misses, and 1280 costs ~130ms more for no gain.
@@ -927,7 +935,7 @@ def _run_victim(frame: np.ndarray) -> tuple[list[dict], float, list[dict]]:
 def _run_victim_primary(frame: np.ndarray) -> tuple[list[dict], float]:
     # Prefer SAHI + DirectML when ORT session available and SAHI is enabled
     if get_victim_ort_session() is not None:
-        if SAHI_ENABLED:
+        if SAHI_ENABLED and getattr(_pass_flags, "tile", True):
             return _run_victim_ort_sahi(frame)
         return _run_victim_ort(frame)
 
@@ -998,6 +1006,8 @@ class StreamState:
     scene_avg: "np.ndarray | None" = None
     # The feed id this stream analyses, which says which drone it is.
     key:       str | None = None
+    # Passes analysed so far, for tiling every SAHI_EVERY-th one.
+    passes:    int = 0
 
 
 # Plain /detect callers with no stream key keep the module-level objects, so
@@ -1124,6 +1134,9 @@ def _analyse(jpeg: bytes, stream: StreamState, want_annotation: bool,
     display_frame = _apply_thermal(frame) if (mode == "thermal" and want_annotation) else frame
 
     with stream.lock:
+        # Tile on every SAHI_EVERY-th pass of this stream (see SAHI_EVERY).
+        _pass_flags.tile = stream.passes % SAHI_EVERY == 0
+        stream.passes += 1
         detections, inference_ms, poses = _run_victim(frame)
         buried = _partly_buried(_run_buried(frame), detections)
         detections = _bodies_without_buried(detections, buried) + buried
