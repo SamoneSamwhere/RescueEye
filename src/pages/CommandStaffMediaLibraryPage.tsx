@@ -17,10 +17,9 @@ import { useAuth } from '../features/auth'
 import { useCommandStaffData } from '../features/command-staff'
 import { useToast } from '../features/toast'
 import { mockUsers } from '../data/mockUsers'
-import { useDeleteMedia, useFileUnderIncident, useMediaLibrary, useUploadMedia } from '../features/media'
+import { useDeleteMedia, isUnfinished, useFileUnderIncident, useMediaLibrary, useMediaUploads } from '../features/media'
 import { useMonitorMedia } from '../features/media/useFeeds'
 import { PageHelpButton } from '../components/help/PageHelpButton'
-import { VIDEO_GEO_METHOD_LABEL } from '../types/media'
 import type { StoredMedia } from '../types/media'
 import { incidentDetection } from '../types/detection'
 import { formatDateTime } from '../lib/formatDateTime'
@@ -41,7 +40,7 @@ export function CommandStaffMediaLibraryPage() {
   const [filters, setFilters] = useState<MediaFilters>(EMPTY_MEDIA_FILTERS)
 
   const library = useMediaLibrary(agencyId)
-  const upload = useUploadMedia()
+  const uploads = useMediaUploads()
   const fileUnder = useFileUnderIncident()
   const monitorMedia = useMonitorMedia()
   const deleteMedia = useDeleteMedia()
@@ -53,10 +52,13 @@ export function CommandStaffMediaLibraryPage() {
   // Memoised: a bare `?? []` would allocate a new array on every render.
   const storedMedia = useMemo(() => library.data?.items ?? [], [library.data])
 
-  /** Name and size of every stored clip, so the upload dialog can flag a likely duplicate. */
+  /** Name and size of every clip stored or on its way, so the upload dialog can flag a likely duplicate. */
   const existingClips = useMemo(
-    () => storedMedia.map((m) => ({ name: m.original_name, sizeBytes: m.size_bytes })),
-    [storedMedia],
+    () => [
+      ...storedMedia.map((m) => ({ name: m.original_name, sizeBytes: m.size_bytes })),
+      ...uploads.jobs.filter(isUnfinished).map(({ request: { file } }) => ({ name: file.name, sizeBytes: file.size })),
+    ],
+    [storedMedia, uploads.jobs],
   )
 
   /**
@@ -152,44 +154,23 @@ export function CommandStaffMediaLibraryPage() {
     [drones],
   )
 
+  function closeAddVideo() {
+    setAddVideoOpen(false)
+    uploads.edit(null)
+  }
+
   /**
-   * Stores the clip, then starts the AI on it straight away, so what it finds
-   * shows up in Detection Review placed where the video was filmed.
+   * Hands the clip to the background uploads, which store it and start the AI
+   * on it, so what it finds shows up in Detection Review placed where the
+   * video was filmed.
    *
    * Deliberately does NOT call captureMedia: that fabricates a PENDING
    * detection per upload. Detections come from the AI actually watching it.
    */
-  function handleAddVideo({ file, droneId, incident, captions, simulateLocation, direct }: AddVideoUpload) {
-    upload.mutate(
-      {
-        file,
-        agencyId,
-        droneId,
-        incidentId: incident?.id,
-        incidentLat: incident?.location.lat,
-        incidentLng: incident?.location.lng,
-        captions,
-        simulateLocation,
-        direct,
-        uploadedBy: session?.id,
-        uploadedByName: session?.name,
-      },
-      {
-        onSuccess: (stored) => {
-          const where = stored.geo
-            ? `Filmed at ${stored.geo.lat.toFixed(5)}, ${stored.geo.lng.toFixed(5)} (${VIDEO_GEO_METHOD_LABEL[stored.geo.method].toLowerCase()}).`
-            : incident
-              ? ''
-              : 'Saved as survey footage with no location in the video.'
-          toast.success(
-            `${where} The AI is analysing it now; casualties it finds appear in Detection Review.`,
-            `${stored.original_name} uploaded`,
-          )
-          setAddVideoOpen(false)
-          handleMonitor(stored)
-        },
-      },
-    )
+  function handleAddVideo(request: AddVideoUpload) {
+    if (uploads.editing) uploads.remove(uploads.editing.id)
+    uploads.add(request)
+    closeAddVideo()
   }
 
   function handleMonitor(media: StoredMedia) {
@@ -217,7 +198,6 @@ export function CommandStaffMediaLibraryPage() {
 
   if (!session) return null
 
-  const uploadError = upload.error instanceof Error ? upload.error.message : null
   const libraryError = library.error instanceof Error ? library.error.message : null
 
   return (
@@ -281,10 +261,7 @@ export function CommandStaffMediaLibraryPage() {
             actions={
               <Button
                 size="sm"
-                onClick={() => {
-                  upload.reset()
-                  setAddVideoOpen(true)
-                }}
+                onClick={() => setAddVideoOpen(true)}
               >
                 <Plus className="size-3.5" />
                 Add Video
@@ -298,18 +275,19 @@ export function CommandStaffMediaLibraryPage() {
         </Reveal>
       </div>
 
-      <AddVideoModal
-        open={addVideoOpen}
-        onClose={() => setAddVideoOpen(false)}
-        drones={drones}
-        incidents={incidentOptions}
-        existingClips={existingClips}
-        onUpload={handleAddVideo}
-        uploading={upload.isPending}
-        progress={upload.progress}
-        error={uploadError}
-        onCancelUpload={upload.abort ?? undefined}
-      />
+      {/* Mounted only while open, so each opening starts from a fresh form. */}
+      {addVideoOpen || uploads.editing ? (
+        <AddVideoModal
+          key={uploads.editing?.id ?? 'new'}
+          onClose={closeAddVideo}
+          initial={uploads.editing?.request}
+          error={uploads.editing?.message}
+          drones={drones}
+          incidents={incidentOptions}
+          existingClips={existingClips}
+          onUpload={handleAddVideo}
+        />
+      ) : null}
 
       <Modal
         open={!!removingClip}
