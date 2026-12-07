@@ -3,8 +3,7 @@
  *
  * The online site reaches the API through a Cloudflare tunnel. On the laptop
  * that runs the API, a clip would travel out over the internet and back (about
- * 0.5 MB/s measured, against 46 MB/s direct), and Cloudflare refuses a request
- * over 100 MB. Browsers allow an https page to call http://127.0.0.1; Chrome
+ * 0.5 MB/s measured, against 46 MB/s direct). Browsers allow an https page to call http://127.0.0.1; Chrome
  * asks the user's permission first, which is why this is a choice in the Add
  * Video dialog and never tried on its own.
  */
@@ -15,7 +14,10 @@ const PREFERENCE_KEY = 'rescueeye.directUpload'
 /** Long enough to read and answer Chrome's permission prompt. */
 const LOCAL_TIMEOUT_MS = 30_000
 
-/** Cloudflare's 100 MB request limit, less a little for the rest of the form. */
+/**
+ * Cloudflare's 100 MB request limit, less a little for the rest of the form.
+ * Anything larger is sent in parts (lib/partedUpload.ts).
+ */
 export const TUNNEL_MAX_BYTES = 99_000_000
 
 /** True when the API is reached over the internet, so a direct upload could help. */

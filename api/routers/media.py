@@ -2,6 +2,9 @@
 /media — recorded drone footage uploaded by Command Staff, kept for later review.
 
   POST   /media/upload            store a recorded clip
+  POST   /media/uploads           start sending a large clip in parts
+  POST   /media/uploads/{id}      add one part (then /media/upload with uploadId)
+  DELETE /media/uploads/{id}      give up on it
   GET    /media                   list stored clips (newest first)
   GET    /media/stats             library totals
   GET    /media/{id}              one clip's metadata
@@ -26,11 +29,12 @@ from pathlib import Path
 from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, Response, StreamingResponse
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from routers.deps import current_user, require_roles
 from services import auth
 from services import feed_registry as registry
-from services import media_store, video_location
+from services import media_store, upload_parts, video_location
 from services.responder_registry import haversine_m
 from services.feed_registry import FeedLimitReached
 from services.media_store import MediaInUse, MediaNotFound, MediaTooLarge, UnsupportedMedia
@@ -129,9 +133,51 @@ def _distance_to(geo: video_location.VideoGeo, lat: float, lng: float) -> float:
     return min(haversine_m(a, b, lat, lng) for a, b in points)
 
 
+class StartUpload(BaseModel):
+    name: str
+    size: int
+    contentType: str = "video/mp4"
+
+
+@router.post("/uploads", status_code=201)
+async def start_upload(body: StartUpload, user: auth.Principal = MEDIA_MANAGER):
+    """Opens an upload sent in parts, for clips over the tunnel's 100 MB request limit."""
+    if user.agency_id is None:
+        raise HTTPException(403, "Only agency staff can add footage.")
+    try:
+        upload = upload_parts.start(user.user_id, body.name, body.contentType or "video/mp4", body.size)
+    except MediaTooLarge as exc:
+        raise HTTPException(413, str(exc))
+    except UnsupportedMedia as exc:
+        raise HTTPException(422, str(exc))
+    return {"uploadId": upload.id, "partBytes": upload_parts.PART_BYTES}
+
+
+@router.post("/uploads/{upload_id}")
+async def add_upload_part(upload_id: str, offset: int = Form(...), part: UploadFile = File(...),
+                          user: auth.Principal = MEDIA_MANAGER):
+    try:
+        received = await run_in_threadpool(upload_parts.add_part, upload_id, user.user_id, offset, part.file)
+    except MediaNotFound as exc:
+        raise HTTPException(404, str(exc))
+    except UnsupportedMedia as exc:
+        raise HTTPException(422, str(exc))
+    return {"received": received}
+
+
+@router.delete("/uploads/{upload_id}")
+async def cancel_upload(upload_id: str, user: auth.Principal = MEDIA_MANAGER):
+    try:
+        upload_parts.cancel(upload_id, user.user_id)
+    except MediaNotFound as exc:
+        raise HTTPException(404, str(exc))
+    return {"ok": True}
+
+
 @router.post("/upload", status_code=201)
 async def upload_media(
-    file: UploadFile = File(...),
+    file: UploadFile | None = File(None),
+    uploadId: str | None = Form(None),      # instead of `file`: a clip already sent in parts
     incidentId: str | None = Form(None),
     incidentLat: float | None = Form(None),
     incidentLng: float | None = Form(None),
@@ -161,6 +207,8 @@ async def upload_media(
     found in it can still be verified with a location entered by hand. It can
     be filed under an incident later (PATCH /media/{id}/incident).
     """
+    if (file is None) == (not uploadId):
+        raise HTTPException(422, "Choose a video file.")
     if not droneId.strip():
         raise HTTPException(422, "Choose the drone that recorded this video.")
     has_incident = bool((incidentId or "").strip())
@@ -198,11 +246,11 @@ async def upload_media(
                     f"{MEDIA_MAX_DISTANCE_M / 1000:g} km of the incident can be filed under it.")
         return geo.to_dict()
 
-    try:
-        record = media_store.save_upload(
-            file.file,
-            file.filename or "upload.mp4",
-            content_type=file.content_type or "video/mp4",
+    def store(source, name: str | None, content_type: str | None):
+        return media_store.save_upload(
+            source,
+            name or "upload.mp4",
+            content_type=content_type or "video/mp4",
             agency_id=user.agency_id,
             drone_id=droneId.strip()[:64],
             uploaded_by=user.user_id,
@@ -211,6 +259,23 @@ async def upload_media(
             incident_id=(incidentId or "").strip()[:64] or None,
             locate=locate,
         )
+
+    def store_parts():
+        sent = upload_parts.take(uploadId, user.user_id)
+        try:
+            with sent.path.open("rb") as source:
+                return store(source, sent.name, sent.content_type)
+        finally:
+            sent.path.unlink(missing_ok=True)
+
+    try:
+        if file is not None:
+            record = store(file.file, file.filename, file.content_type)
+        else:
+            # Large by definition: copied off the event loop so live feeds keep running.
+            record = await run_in_threadpool(store_parts)
+    except MediaNotFound as exc:
+        raise HTTPException(404, str(exc))
     except MediaTooLarge as exc:
         raise HTTPException(413, str(exc))
     except UnsupportedMedia as exc:

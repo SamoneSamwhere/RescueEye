@@ -96,6 +96,7 @@ api/data/media/
 api/data/media_archive/
 # Runtime state written by the API
 api/data/teams.json
+api/data/feed_history.json
 # Organizations' registration documents (IDs, certificates): personal and
 # official papers, never committed
 api/data/agency_documents/

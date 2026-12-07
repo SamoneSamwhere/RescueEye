@@ -8,7 +8,8 @@
 import { useCallback, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiUrl, uploadWithProgress } from '../../lib/apiClient'
-import { findServerOnThisComputer } from '../../lib/directUpload'
+import { API_IS_REMOTE, TUNNEL_MAX_BYTES, findServerOnThisComputer } from '../../lib/directUpload'
+import { sendInParts } from '../../lib/partedUpload'
 import { withToken } from '../../lib/sessionToken'
 import type { MediaLibraryStats, StoredFrame, StoredMedia } from '../../types/media'
 
@@ -74,7 +75,6 @@ export function useUploadMedia() {
   const mutation = useMutation({
     mutationFn: async (input: UploadMediaInput) => {
       const form = new FormData()
-      form.append('file', input.file)
       if (input.agencyId) form.append('agencyId', input.agencyId)
       form.append('droneId', input.droneId)
       if (input.incidentId && input.incidentLat !== undefined && input.incidentLng !== undefined) {
@@ -90,6 +90,18 @@ export function useUploadMedia() {
 
       setProgress(0)
       const baseUrl = input.direct ? await findServerOnThisComputer() : undefined
+      if (API_IS_REMOTE && !input.direct && input.file.size > TUNNEL_MAX_BYTES) {
+        const controller = new AbortController()
+        setAbort(() => () => controller.abort())
+        try {
+          form.append('uploadId', await sendInParts(input.file, setProgress, controller.signal))
+        } finally {
+          setAbort(null)
+        }
+        // Everything has arrived; this only files it, so there is no progress to show.
+        return uploadWithProgress<StoredMedia>('/media/upload', form).promise
+      }
+      form.append('file', input.file)
       const { promise, abort: cancel } = uploadWithProgress<StoredMedia>('/media/upload', form, setProgress, baseUrl)
       setAbort(() => cancel)
       return promise.finally(() => setAbort(null))

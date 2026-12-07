@@ -144,7 +144,7 @@ const COMMAND_STAFF: RoleHelp = {
         'You can only upload to an open incident. If there is none, verify a detection first.',
         'Footage filmed more than 1 km from the incident is refused, so a clip from somewhere else cannot be filed under it.',
         'A video with no GPS is refused unless you tick "simulate it at the incident". Simulated clips are clearly marked.',
-        'On the online site, videos over 100 MB can only be uploaded from the computer that runs the RescueEye server: tick "This computer runs the RescueEye server". It is also much faster.',
+        'Large videos can take several minutes to upload on the online site. Keep the page open until it finishes. On the computer that runs the RescueEye server, tick "This computer runs the RescueEye server" to upload much faster.',
         'The Filmed at column shows where each clip was recorded. Click it to see the spot on a map.',
       ],
     },
