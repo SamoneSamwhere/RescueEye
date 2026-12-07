@@ -181,6 +181,11 @@ class TestLegacyEndpoints:
         assert "feed_count" in body
         assert body["max_feeds"] == registry.MAX_FEEDS
 
+    def test_health_names_this_run_of_the_server(self, client):
+        """The online site compares it before uploading straight to 127.0.0.1."""
+        first, second = (client.get("/health").json()["instance"] for _ in range(2))
+        assert first and first == second
+
 
 def test_ffmpeg_cmd_caps_frame_width():
     """4K frames cost ~3x more to process per detection pass for no accuracy gain."""

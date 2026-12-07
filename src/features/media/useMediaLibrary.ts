@@ -8,6 +8,7 @@
 import { useCallback, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, apiUrl, uploadWithProgress } from '../../lib/apiClient'
+import { findServerOnThisComputer } from '../../lib/directUpload'
 import { withToken } from '../../lib/sessionToken'
 import type { MediaLibraryStats, StoredFrame, StoredMedia } from '../../types/media'
 
@@ -52,6 +53,8 @@ export interface UploadMediaInput {
   captions?: File
   /** No GPS anywhere: place the clip at the incident, marked simulated (demos). */
   simulateLocation?: boolean
+  /** Send it straight to the API on this computer instead of over the internet. */
+  direct?: boolean
   agencyId?: string
   uploadedBy?: string
   uploadedByName?: string
@@ -69,7 +72,7 @@ export function useUploadMedia() {
   const [abort, setAbort] = useState<(() => void) | null>(null)
 
   const mutation = useMutation({
-    mutationFn: (input: UploadMediaInput) => {
+    mutationFn: async (input: UploadMediaInput) => {
       const form = new FormData()
       form.append('file', input.file)
       if (input.agencyId) form.append('agencyId', input.agencyId)
@@ -86,7 +89,8 @@ export function useUploadMedia() {
       if (input.note) form.append('note', input.note)
 
       setProgress(0)
-      const { promise, abort: cancel } = uploadWithProgress<StoredMedia>('/media/upload', form, setProgress)
+      const baseUrl = input.direct ? await findServerOnThisComputer() : undefined
+      const { promise, abort: cancel } = uploadWithProgress<StoredMedia>('/media/upload', form, setProgress, baseUrl)
       setAbort(() => cancel)
       return promise.finally(() => setAbort(null))
     },
