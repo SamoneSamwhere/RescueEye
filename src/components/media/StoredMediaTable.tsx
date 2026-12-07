@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Archive, Camera, ChevronDown, Film, MonitorPlay, Play, RefreshCw, ServerCrash, SearchX, Trash2 } from 'lucide-react'
+import { Archive, ChevronDown, Film, MonitorPlay, Play, RefreshCw, ServerCrash, SearchX, Trash2 } from 'lucide-react'
 import {
   Panel,
   Table,
@@ -9,7 +9,6 @@ import {
   TableRow,
   TableHead,
   TableCell,
-  Badge,
   Button,
   EmptyState,
   LoadingState,
@@ -141,9 +140,10 @@ export function StoredMediaTable({
               <TableHead>Uploaded By</TableHead>
               <TableHead>Duration</TableHead>
               <TableHead>Size</TableHead>
-              <TableHead>Frames</TableHead>
               <TableHead>Stored</TableHead>
-              <TableHead />
+              <TableHead className="sticky right-0 z-20 min-w-[7rem] border-l border-border bg-surface-secondary sm:min-w-[10rem]">
+                Actions
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -151,7 +151,7 @@ export function StoredMediaTable({
               const isPlaying = playingId === item.id
               return (
               <Fragment key={item.id}>
-              <TableRow>
+              <TableRow className="group/row">
                 <TableCell>
                   <div className="flex items-center gap-2.5">
                     <button
@@ -198,37 +198,29 @@ export function StoredMediaTable({
                 <TableCell className="text-foreground-secondary tabular-nums">
                   {formatBytes(item.size_bytes)}
                 </TableCell>
-                <TableCell>
-                  {item.frame_count > 0 ? (
-                    <Badge tone="info">
-                      <span className="mr-1 inline-flex">
-                        <Camera className="size-3" />
-                      </span>
-                      {item.frame_count}
-                    </Badge>
-                  ) : (
-                    <span className="text-foreground-muted">—</span>
-                  )}
-                </TableCell>
                 <TableCell className="text-foreground-secondary">{formatDateTime(item.uploaded_at)}</TableCell>
-                <TableCell>
-                  <div className="flex items-center justify-end gap-2">
+                <TableCell className="sticky right-0 z-10 min-w-[7rem] border-l border-border bg-surface group-hover/row:bg-surface-secondary sm:min-w-[10rem]">
+                  <div className="flex items-center justify-end gap-1 sm:gap-2">
                     <Button
                       variant="secondary"
                       size="sm"
                       disabled={monitoringId === item.id}
                       onClick={() => onMonitor(item)}
+                      aria-label={monitoringId === item.id ? 'Opening monitor' : `Monitor ${item.original_name}`}
+                      title={monitoringId === item.id ? 'Opening monitor' : 'Monitor'}
                     >
                       <MonitorPlay className="size-3.5" />
-                      {monitoringId === item.id ? 'Opening…' : 'Monitor'}
+                      <span className="hidden sm:inline">{monitoringId === item.id ? 'Opening…' : 'Monitor'}</span>
                     </Button>
                     <Button
                       variant={isPlaying ? 'secondary' : 'outline'}
                       size="sm"
                       onClick={() => play(isPlaying ? null : item.id)}
+                      aria-label={`${isPlaying ? 'Close' : 'Play'} ${item.original_name}`}
+                      title={isPlaying ? 'Close player' : 'Play'}
                     >
                       {isPlaying ? <ChevronDown className="size-3.5" /> : <Play className="size-3.5" />}
-                      {isPlaying ? 'Close' : 'Play'}
+                      <span className="hidden sm:inline">{isPlaying ? 'Close' : 'Play'}</span>
                     </Button>
                     <Button
                       variant="ghost"
@@ -251,7 +243,7 @@ export function StoredMediaTable({
                 <TableRow>
                   {/* Spans the whole row so the player gets the table's full width
                       rather than being squeezed into the thumbnail column. */}
-                  <TableCell colSpan={9} className={cn('bg-surface-secondary')}>
+                  <TableCell colSpan={8} className={cn('bg-surface-secondary')}>
                     <video
                       ref={videoRef}
                       src={mediaFileUrl(item.id)}
