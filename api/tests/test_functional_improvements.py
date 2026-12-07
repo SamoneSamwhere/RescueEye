@@ -83,6 +83,11 @@ class FakeDB:
                 return dict(r)
         return None
 
+    async def update_if(self, table, row_id, patch, **conditions):
+        if not await self.select(table, id=row_id, **conditions):
+            return None
+        return await self.update(table, row_id, patch)
+
     async def upsert(self, table, rows):
         rows = rows if isinstance(rows, list) else [rows]
         for row in rows:
@@ -100,7 +105,7 @@ class FakeDB:
 @pytest.fixture
 def db(monkeypatch):
     fake = FakeDB()
-    for name in ("select", "insert", "update", "upsert", "delete"):
+    for name in ("select", "insert", "update", "update_if", "upsert", "delete"):
         monkeypatch.setattr(supabase_db, name, getattr(fake, name))
     return fake
 
@@ -186,6 +191,9 @@ def queue(db, quiet_hub):
     detection_persist.reset()
 
 
+_key = detection_persist.track_key
+
+
 def _pending(db):
     return [r for r in db.tables.get("review_detection", []) if r["validationStatus"] == "PENDING"]
 
@@ -194,34 +202,34 @@ def test_7_the_same_track_stays_one_casualty(queue):
     run(detection_persist.consider(_result(_cas(5, 0.8)), _Feed()))
     run(detection_persist.consider(_result(_cas(5, 0.9)), _Feed()))
     (row,) = _pending(queue)
-    assert row["id"] == "api-track-5" and row["data"]["confidence"] == 0.9
+    assert row["id"] == _key(5) and row["data"]["confidence"] == 0.9
 
 
 def test_7_nearby_sightings_merge_and_distant_ones_do_not(queue):
     run(detection_persist.consider(_result(_cas(1, 0.8, 10.3000, 123.9000)), _Feed()))
     run(detection_persist.consider(_result(_cas(2, 0.9, 10.3005, 123.9000)), _Feed("feed2")))   # ~55 m away
     run(detection_persist.consider(_result(_cas(3, 0.8, 10.3200, 123.9000)), _Feed("feed2")))   # ~2 km away
-    assert sorted(r["id"] for r in _pending(queue)) == ["api-track-1", "api-track-3"]
+    assert sorted(r["id"] for r in _pending(queue)) == [_key(1), _key(3)]
 
 
 def test_7_a_lost_and_reacquired_track_on_the_same_feed_is_the_same_casualty(queue):
     run(detection_persist.consider(_result(_cas(1)), _Feed()))
     run(detection_persist.consider(_result(_cas(2)), _Feed()))      # no tracker holds track 1 any more
-    assert [r["id"] for r in _pending(queue)] == ["api-track-1"]
+    assert [r["id"] for r in _pending(queue)] == [_key(1)]
 
 
 def test_7_up_to_three_wait_and_a_decision_frees_a_slot(queue):
     for i, lat in enumerate((10.30, 10.32, 10.34, 10.36)):
         run(detection_persist.consider(_result(_cas(10 + i, 0.8, lat, 123.9)), _Feed(f"f{i}")))
     assert len(_pending(queue)) == 3
-    detection_persist.reviewed("16", "api-track-10")
+    detection_persist.reviewed("16", _key(10))
     queue.tables["review_detection"][0]["validationStatus"] = "VERIFIED"
     run(detection_persist.consider(_result(_cas(20, 0.8, 10.38, 123.9)), _Feed("f9")))
-    assert "api-track-20" in {r["id"] for r in _pending(queue)}
+    assert _key(20) in {r["id"] for r in _pending(queue)}
 
 
 def test_7_a_decided_casualty_is_never_reopened(queue):
-    queue.tables["review_detection"] = [{"id": "api-track-7", "agencyId": 16, "validationStatus": "REJECTED",
+    queue.tables["review_detection"] = [{"id": _key(7), "agencyId": 16, "validationStatus": "REJECTED",
                                          "data": {"category": "CASUALTY"}}]
     run(detection_persist.consider(_result(_cas(7)), _Feed()))
     assert _pending(queue) == []
