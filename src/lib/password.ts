@@ -4,6 +4,13 @@
  */
 export const PASSWORD_HINT = 'At least 8 characters, with a letter and a number.'
 
+/** The same rule as a checklist, for ticking off while typing. */
+export const PASSWORD_RULES: { label: string; test: (password: string) => boolean }[] = [
+  { label: '8 or more characters', test: (p) => p.length >= 8 },
+  { label: 'A letter', test: (p) => /[A-Za-z]/.test(p) },
+  { label: 'A number', test: (p) => /\d/.test(p) },
+]
+
 /** Why `password` is not acceptable, or null when it is. */
 export function passwordProblem(password: string, email?: string): string | null {
   if (password.length < 8) return 'Password must be at least 8 characters.'

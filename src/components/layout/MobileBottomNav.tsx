@@ -19,13 +19,14 @@ export function MobileBottomNav({ items }: MobileBottomNavProps) {
         {items.map((item, index) => {
           const Icon = item.icon
           // A page under a tab keeps that tab lit; anything else under the role's
-          // root (e.g. a mission or Settings) belongs to the first tab, Home.
-          const matches = (href: string) => location.pathname === href || location.pathname.startsWith(`${href}/`)
+          // root (e.g. a mission) belongs to the first tab, Home.
+          const matches = ({ href, alsoFor = [] }: NavItem) =>
+            [href, ...alsoFor].some((path) => location.pathname === path || location.pathname.startsWith(`${path}/`))
           const isActive =
             index === 0
               ? location.pathname === item.href ||
-                (matches(item.href) && !items.slice(1).some((other) => matches(other.href)))
-              : matches(item.href)
+                (matches(item) && !items.slice(1).some(matches))
+              : matches(item)
           return (
             <Link
               key={item.href}

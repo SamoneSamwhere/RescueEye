@@ -4,6 +4,9 @@ import { useAuth } from '../features/auth'
 import { useUserStore } from '../state/UserStore'
 import { useProfileDatabase } from '../db/useProfileDatabase'
 
+/** Real accounts also have the two parts of the name as they are stored. */
+export type ProfileUser = MockUser & { firstName?: string; lastName?: string }
+
 /**
  * Resolves the logged-in user's profile record from whichever store actually
  * has it: the mock UserStore for the built-in demo accounts (ids prefixed
@@ -17,9 +20,9 @@ export function useCurrentProfileUser() {
   const { getUserById } = useProfileDatabase()
 
   const isRealAccount = !!session && !session.id.startsWith('usr-')
-  const mockUser = session ? users.find((u) => u.id === session.id) : undefined
+  const mockUser: ProfileUser | undefined = session ? users.find((u) => u.id === session.id) : undefined
 
-  const [dbUser, setDbUser] = useState<MockUser | null>(null)
+  const [dbUser, setDbUser] = useState<ProfileUser | null>(null)
   const [isLoading, setIsLoading] = useState(isRealAccount)
 
   const refresh = useCallback(async () => {
@@ -30,6 +33,8 @@ export function useCurrentProfileUser() {
       setDbUser({
         id: String(data.id),
         name: `${data.firstName || ''} ${data.lastName || ''}`.trim(),
+        firstName: data.firstName ?? '',
+        lastName: data.lastName ?? '',
         email: data.email,
         phone: data.phone || undefined,
         role: data.role,

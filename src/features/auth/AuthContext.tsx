@@ -24,6 +24,8 @@ interface AuthContextValue {
   status: 'idle' | 'authenticated' | 'unauthenticated'
   login: (email: string, password: string) => Promise<LoginResult>
   logout: () => void
+  /** After the user edits their own profile, so the name shown around the app follows. */
+  updateSession: (patch: Pick<AuthSession, 'name' | 'email'>) => void
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined)
@@ -142,6 +144,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('authenticated')
   }
 
+  function updateSession(patch: Pick<AuthSession, 'name' | 'email'>) {
+    if (session) start({ ...session, ...patch })
+  }
+
   async function login(email: string, password: string): Promise<LoginResult> {
     const mockUser = DEMO_MODE
       ? users.find((candidate) => candidate.email.toLowerCase() === email.trim().toLowerCase())
@@ -182,7 +188,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ session, status, login, logout }}>
+    <AuthContext.Provider value={{ session, status, login, logout, updateSession }}>
       {children}
     </AuthContext.Provider>
   )

@@ -21,7 +21,7 @@ export function Field({ label, htmlFor, error, hint, children, className }: Fiel
       </label>
       {children}
       {error ? (
-        <p role="alert" className="text-xs text-danger-fg">{error}</p>
+        <p role="alert" className="text-xs text-red-400">{error}</p>
       ) : hint ? (
         <p className="text-xs text-foreground-muted">{hint}</p>
       ) : null}

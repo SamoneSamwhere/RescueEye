@@ -1,147 +1,174 @@
-import { useState } from 'react'
-import type { MockUser } from '../../data/mockUsers'
+import { useRef, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
+import { Check, Circle, KeyRound } from 'lucide-react'
 import { Button } from '../ui/Button'
-import { Card } from '../ui/Card'
 import { Field } from '../ui/Field'
-import { Input } from '../ui/Input'
+import { useToast } from '../../features/toast'
 import { useUserStore } from '../../state/UserStore'
 import { useProfileDatabase } from '../../db/useProfileDatabase'
-import { PASSWORD_HINT, passwordProblem } from '../../lib/password'
+import type { ProfileUser } from '../../hooks/useCurrentProfileUser'
+import { cn } from '../../lib/cn'
+import { PASSWORD_RULES, passwordProblem } from '../../lib/password'
+import { FormError } from './FormError'
+import { PasswordInput } from './PasswordInput'
 
-interface ChangePasswordFormProps {
-  user: MockUser
-  isRealAccount?: boolean
-  onSuccess?: () => void
-}
+const EMPTY = { current: '', next: '', confirm: '' }
 
-export function ChangePasswordForm({ user, isRealAccount, onSuccess }: ChangePasswordFormProps) {
+type Values = typeof EMPTY
+type Errors = Partial<Record<keyof Values | 'form', string>>
+
+/** Closed until asked for: a password is changed rarely, and three empty boxes look like something to fill in. */
+export function ChangePasswordForm({ user, isRealAccount }: { user: ProfileUser; isRealAccount: boolean }) {
   const { updateUser } = useUserStore()
   const { changePassword } = useProfileDatabase()
-  const [formData, setFormData] = useState({
-    currentPassword: '',
-    newPassword: '',
-    confirmPassword: '',
-  })
+  const toast = useToast()
+  const formRef = useRef<HTMLFormElement>(null)
+  const [isOpen, setIsOpen] = useState(false)
+  const [values, setValues] = useState<Values>(EMPTY)
+  const [errors, setErrors] = useState<Errors>({})
   const [isSaving, setIsSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState(false)
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target
-    setFormData((prev) => ({ ...prev, [name]: value }))
-    setError(null)
+  const close = () => {
+    setIsOpen(false)
+    setValues(EMPTY)
+    setErrors({})
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const showErrors = (next: Errors) => {
+    setErrors(next)
+    const first = (['current', 'next', 'confirm'] as const).find((key) => next[key])
+    if (first) formRef.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
+  }
+
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const name = e.target.name as keyof Values
+    const value = e.target.value
+    setValues((prev) => ({ ...prev, [name]: value }))
+    setErrors((prev) => ({ ...prev, [name]: undefined, form: undefined }))
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setIsSaving(true)
-    setError(null)
-    setSuccess(false)
+    if (isSaving) return
 
-    try {
-      if (!formData.currentPassword) {
-        throw new Error('Current password is required')
-      }
-      if (!formData.newPassword) {
-        throw new Error('New password is required')
-      }
-      const weak = passwordProblem(formData.newPassword)
-      if (weak) throw new Error(weak)
-      if (formData.newPassword !== formData.confirmPassword) {
-        throw new Error('Passwords do not match')
-      }
-      if (formData.newPassword === formData.currentPassword) {
-        throw new Error('New password must be different from current password')
-      }
+    const problems: Errors = {}
+    if (!values.current) problems.current = 'Enter your current password.'
+    const weak = passwordProblem(values.next, user.email)
+    if (weak) problems.next = weak
+    else if (values.next === values.current) problems.next = 'Choose a password different from your current one.'
+    if (values.confirm !== values.next) problems.confirm = 'The passwords do not match.'
+    if (Object.keys(problems).length) return showErrors(problems)
 
-      if (isRealAccount) {
-        const result = await changePassword(Number(user.id), formData.currentPassword, formData.newPassword)
-        if (!result.ok) throw new Error(result.error)
-      } else {
-        if (formData.currentPassword !== user.password) {
-          throw new Error('Current password is incorrect')
-        }
-        updateUser(user.id, {
-          password: formData.newPassword,
-        })
-      }
-
-      setFormData({
-        currentPassword: '',
-        newPassword: '',
-        confirmPassword: '',
-      })
-      setSuccess(true)
-      setTimeout(() => {
-        onSuccess?.()
-      }, 1500)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to change password')
-    } finally {
+    if (isRealAccount) {
+      setIsSaving(true)
+      const result = await changePassword(Number(user.id), values.current, values.next)
       setIsSaving(false)
+      if (!result.ok) {
+        return showErrors(/current password/i.test(result.error) ? { current: result.error } : { form: result.error })
+      }
+    } else {
+      if (values.current !== user.password) return showErrors({ current: 'Current password is incorrect.' })
+      updateUser(user.id, { password: values.next })
     }
+    close()
+    toast.success('Use your new password the next time you sign in.', 'Password changed')
+  }
+
+  if (!isOpen) {
+    return (
+      <div className="flex items-center gap-3 p-4 @lg:px-5">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-foreground-secondary">
+          <KeyRound className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-foreground">Password</p>
+          <p className="text-sm tracking-widest text-foreground-muted" aria-hidden="true">
+            ••••••••
+          </p>
+        </div>
+        <Button variant="outline" onClick={() => setIsOpen(true)} aria-label="Change password">
+          Change
+        </Button>
+      </div>
+    )
   }
 
   return (
-    <Card className="flex flex-col gap-4 px-6 py-6">
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">Change Password</h2>
-        <p className="text-sm text-foreground-secondary">Update your account password</p>
+    <form ref={formRef} onSubmit={handleSubmit} noValidate className="motion-safe:animate-fade-in">
+      <div className="flex flex-col gap-4 p-4 @lg:p-5">
+        {/* Lets a password manager file the new password under the right account. */}
+        <input type="text" name="username" autoComplete="username" value={user.email} readOnly hidden />
+
+        <Field label="Current password" htmlFor="current" error={errors.current}>
+          <PasswordInput
+            id="current"
+            name="current"
+            autoComplete="current-password"
+            autoFocus
+            value={values.current}
+            onChange={handleChange}
+            readOnly={isSaving}
+            invalid={!!errors.current}
+          />
+        </Field>
+
+        <div className="flex flex-col gap-2">
+          <Field label="New password" htmlFor="next" error={errors.next}>
+            <PasswordInput
+              id="next"
+              name="next"
+              autoComplete="new-password"
+              aria-describedby="password-rules"
+              value={values.next}
+              onChange={handleChange}
+              readOnly={isSaving}
+              invalid={!!errors.next}
+            />
+          </Field>
+          <ul id="password-rules" className="flex flex-wrap gap-x-4 gap-y-1">
+            {PASSWORD_RULES.map((rule) => {
+              const met = rule.test(values.next)
+              const Icon = met ? Check : Circle
+              return (
+                <li
+                  key={rule.label}
+                  className={cn(
+                    'flex items-center gap-1.5 text-xs transition-colors',
+                    met ? 'text-green-400' : 'text-foreground-secondary',
+                  )}
+                >
+                  <Icon className={cn('shrink-0', met ? 'size-3.5' : 'mx-0.5 size-2.5')} />
+                  {rule.label}
+                  {met ? <span className="sr-only">(done)</span> : null}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+
+        <Field label="Confirm new password" htmlFor="confirm" error={errors.confirm}>
+          <PasswordInput
+            id="confirm"
+            name="confirm"
+            autoComplete="new-password"
+            value={values.confirm}
+            onChange={handleChange}
+            readOnly={isSaving}
+            invalid={!!errors.confirm}
+          />
+        </Field>
+
+        {errors.form ? <FormError message={errors.form} /> : null}
       </div>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <Field label="Current Password" htmlFor="currentPassword">
-          <Input
-            id="currentPassword"
-            name="currentPassword"
-            type="password"
-            value={formData.currentPassword}
-            onChange={handleChange}
-            disabled={isSaving}
-            required
-          />
-        </Field>
-
-        <Field label="New Password" htmlFor="newPassword" hint={PASSWORD_HINT}>
-          <Input
-            id="newPassword"
-            name="newPassword"
-            type="password"
-            value={formData.newPassword}
-            onChange={handleChange}
-            disabled={isSaving}
-            required
-          />
-        </Field>
-
-        <Field label="Confirm New Password" htmlFor="confirmPassword">
-          <Input
-            id="confirmPassword"
-            name="confirmPassword"
-            type="password"
-            value={formData.confirmPassword}
-            onChange={handleChange}
-            disabled={isSaving}
-            required
-          />
-        </Field>
-
-        {error && (
-          <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg" role="alert">
-            {error}
-          </div>
-        )}
-
-        {success && (
-          <div className="rounded-md bg-success-subtle px-3 py-2 text-sm text-success-fg" role="status">
-            Password changed successfully
-          </div>
-        )}
-
-        <Button type="submit" disabled={isSaving} className="w-full">
-          {isSaving ? 'Updating...' : 'Change Password'}
+      <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3 @lg:px-5">
+        <Button type="button" variant="ghost" disabled={isSaving} onClick={close}>
+          Cancel
         </Button>
-      </form>
-    </Card>
+        <Button type="submit" disabled={isSaving}>
+          {isSaving ? 'Changing…' : 'Change password'}
+        </Button>
+      </div>
+    </form>
   )
 }

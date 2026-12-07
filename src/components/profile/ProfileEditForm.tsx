@@ -1,174 +1,203 @@
-import { useState } from 'react'
-import type { MockUser } from '../../data/mockUsers'
+import { useRef, useState } from 'react'
+import type { ChangeEvent, FormEvent } from 'react'
 import { Button } from '../ui/Button'
-import { Card } from '../ui/Card'
 import { Field } from '../ui/Field'
 import { Input } from '../ui/Input'
+import { useAuth } from '../../features/auth'
+import { useToast } from '../../features/toast'
 import { useUserStore } from '../../state/UserStore'
 import { useProfileDatabase } from '../../db/useProfileDatabase'
-import { parsePhPhone } from '../../lib/phone'
+import type { ProfileUser } from '../../hooks/useCurrentProfileUser'
+import { formatPhPhone, parsePhPhone } from '../../lib/phone'
+import { FormError } from './FormError'
 
-interface ProfileEditFormProps {
-  user: MockUser
-  isRealAccount?: boolean
-  onSuccess?: () => void
+interface Values {
+  firstName: string
+  lastName: string
+  email: string
+  phone: string
 }
 
-function splitName(fullName: string): { firstName: string; lastName: string } {
-  const [firstName, ...rest] = fullName.trim().split(/\s+/)
-  return { firstName: firstName || '', lastName: rest.join(' ') }
+type Errors = Partial<Record<keyof Values | 'form', string>>
+
+const FIELD_ORDER: (keyof Values)[] = ['firstName', 'lastName', 'email', 'phone']
+
+function valuesOf(user: ProfileUser): Values {
+  // Demo accounts have only a full name. Real ones keep the two parts as they
+  // were entered, so a two-word first name is not moved into the last name.
+  const [first = '', ...rest] = user.name.trim().split(/\s+/)
+  return {
+    firstName: user.firstName ?? first,
+    lastName: user.lastName ?? rest.join(' '),
+    email: user.email,
+    phone: user.phone ?? '',
+  }
 }
 
-export function ProfileEditForm({ user, isRealAccount, onSuccess }: ProfileEditFormProps) {
+/** Puts the API's complaint beside the field it is about. */
+function errorsFrom(message: string): Errors {
+  if (/email/i.test(message)) return { email: message }
+  if (/mobile|contact number|philippine/i.test(message)) return { phone: message }
+  return { form: message }
+}
+
+export function ProfileEditForm({ user, isRealAccount }: { user: ProfileUser; isRealAccount: boolean }) {
+  const { updateSession } = useAuth()
   const { updateUser } = useUserStore()
   const { updateProfile } = useProfileDatabase()
-  const { firstName: initialFirstName, lastName: initialLastName } = splitName(user.name)
-  const [formData, setFormData] = useState({
-    firstName: initialFirstName,
-    lastName: initialLastName,
-    email: user.email,
-    phone: user.phone || '',
-  })
+  const toast = useToast()
+  const formRef = useRef<HTMLFormElement>(null)
+  const [saved, setSaved] = useState(() => valuesOf(user))
+  const [values, setValues] = useState(saved)
+  const [errors, setErrors] = useState<Errors>({})
   const [isSaving, setIsSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-  const [success, setSuccess] = useState(false)
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const { name, value } = e.target
-    setFormData((prev) => ({ ...prev, [name]: value }))
-    setError(null)
+  // Field Responders are texted their missions, so the API requires their number.
+  const phoneRequired = user.role === 'FIELD_RESPONDER'
+  const isDirty = FIELD_ORDER.some((key) => values[key].trim() !== saved[key].trim())
+  const emailChanged = values.email.trim().toLowerCase() !== saved.email.trim().toLowerCase()
+
+  const showErrors = (next: Errors) => {
+    setErrors(next)
+    const first = FIELD_ORDER.find((key) => next[key])
+    if (first) formRef.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
   }
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const name = e.target.name as keyof Values
+    const value = e.target.value
+    setValues((prev) => ({ ...prev, [name]: value }))
+    setErrors((prev) => ({ ...prev, [name]: undefined, form: undefined }))
+  }
+
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault()
-    setIsSaving(true)
-    setError(null)
-    setSuccess(false)
+    if (isSaving || !isDirty) return
 
-    try {
-      if (!formData.firstName.trim() || !formData.lastName.trim()) {
-        throw new Error('First and last name are required')
-      }
-      if (!formData.email.trim()) {
-        throw new Error('Email is required')
-      }
-      // Optional, but a number that is entered must be a PH mobile the app can page.
-      let phone: string | undefined
-      if (formData.phone.trim()) {
-        const parsed = parsePhPhone(formData.phone, ['mobile'])
-        if (!parsed.ok) throw new Error(parsed.error)
-        phone = parsed.formatted
-      }
-
-      if (isRealAccount) {
-        const result = await updateProfile(Number(user.id), {
-          firstName: formData.firstName.trim(),
-          lastName: formData.lastName.trim(),
-          email: formData.email.trim(),
-          phone,
-        })
-        if (!result.ok) throw new Error(result.error)
-      } else {
-        updateUser(user.id, {
-          name: `${formData.firstName.trim()} ${formData.lastName.trim()}`,
-          email: formData.email.trim(),
-          phone,
-        })
-      }
-
-      setSuccess(true)
-      setTimeout(() => {
-        onSuccess?.()
-      }, 1500)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to update profile')
-    } finally {
-      setIsSaving(false)
+    const next: Values = {
+      firstName: values.firstName.trim(),
+      lastName: values.lastName.trim(),
+      email: values.email.trim(),
+      phone: formatPhPhone(values.phone.trim(), ['mobile']),
     }
+    const problems: Errors = {}
+    if (!next.firstName) problems.firstName = 'Enter your first name.'
+    if (!next.lastName) problems.lastName = 'Enter your last name.'
+    if (!/^\S+@\S+\.\S+$/.test(next.email)) problems.email = 'Enter a valid email address.'
+    if (next.phone || phoneRequired) {
+      const parsed = parsePhPhone(next.phone, ['mobile'])
+      if (!parsed.ok) problems.phone = parsed.error
+    }
+    if (Object.keys(problems).length) return showErrors(problems)
+
+    const name = `${next.firstName} ${next.lastName}`
+    setIsSaving(true)
+    if (isRealAccount) {
+      const result = await updateProfile(Number(user.id), { ...next, phone: next.phone || undefined })
+      if (!result.ok) {
+        setIsSaving(false)
+        return showErrors(errorsFrom(result.error))
+      }
+    } else {
+      updateUser(user.id, { name, email: next.email, phone: next.phone || undefined })
+    }
+    setIsSaving(false)
+    setErrors({})
+    setSaved(next)
+    setValues(next)
+    updateSession({ name, email: next.email })
+    toast.success('Your details were saved.')
   }
 
   return (
-    <Card className="flex flex-col gap-4 px-6 py-6">
-      <div>
-        <h2 className="text-lg font-semibold text-foreground">Edit Profile</h2>
-        <p className="text-sm text-foreground-secondary">Update your account information</p>
-      </div>
-
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Field label="First Name" htmlFor="firstName">
+    <form ref={formRef} onSubmit={handleSubmit} noValidate>
+      <div className="flex flex-col gap-4 p-4 @lg:p-5">
+        <div className="grid grid-cols-1 gap-4 @sm:grid-cols-2">
+          <Field label="First name" htmlFor="firstName" error={errors.firstName}>
             <Input
               id="firstName"
               name="firstName"
-              value={formData.firstName}
+              autoComplete="given-name"
+              value={values.firstName}
               onChange={handleChange}
-              disabled={isSaving}
-              required
+              readOnly={isSaving}
+              invalid={!!errors.firstName}
             />
           </Field>
-
-          <Field label="Last Name" htmlFor="lastName">
+          <Field label="Last name" htmlFor="lastName" error={errors.lastName}>
             <Input
               id="lastName"
               name="lastName"
-              value={formData.lastName}
+              autoComplete="family-name"
+              value={values.lastName}
               onChange={handleChange}
-              disabled={isSaving}
-              required
+              readOnly={isSaving}
+              invalid={!!errors.lastName}
             />
           </Field>
         </div>
 
-        <Field label="Email Address" htmlFor="email">
+        <Field
+          label="Email"
+          htmlFor="email"
+          error={errors.email}
+          hint={emailChanged ? 'Next time, sign in with this new email.' : 'You sign in with this email.'}
+        >
           <Input
             id="email"
             name="email"
             type="email"
-            value={formData.email}
+            autoComplete="email"
+            value={values.email}
             onChange={handleChange}
-            disabled={isSaving}
-            required
+            readOnly={isSaving}
+            invalid={!!errors.email}
           />
         </Field>
 
-        <Field label="Mobile Number (Optional)" htmlFor="phone" hint="PH mobile, e.g. 0917 123 4567.">
+        <Field
+          label={phoneRequired ? 'Mobile number' : 'Mobile number (optional)'}
+          htmlFor="phone"
+          error={errors.phone}
+          hint={phoneRequired ? 'Mission alerts are texted to this number.' : 'A Philippine mobile number.'}
+        >
           <Input
             id="phone"
             name="phone"
             type="tel"
-            value={formData.phone}
-            onChange={handleChange}
+            autoComplete="tel"
             placeholder="0917 123 4567"
-            disabled={isSaving}
+            value={values.phone}
+            onChange={handleChange}
+            onBlur={() => setValues((prev) => ({ ...prev, phone: formatPhPhone(prev.phone, ['mobile']) }))}
+            readOnly={isSaving}
+            invalid={!!errors.phone}
           />
         </Field>
 
-        {error && (
-          <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg" role="alert">
-            {error}
-          </div>
-        )}
+        {errors.form ? <FormError message={errors.form} /> : null}
+      </div>
 
-        {success && (
-          <div className="rounded-md bg-success-subtle px-3 py-2 text-sm text-success-fg" role="status">
-            Profile updated successfully
-          </div>
-        )}
-
-        <Button
-          type="submit"
-          disabled={
-            isSaving ||
-            (formData.firstName === initialFirstName &&
-              formData.lastName === initialLastName &&
-              formData.email === user.email &&
-              formData.phone === (user.phone || ''))
-          }
-          className="w-full"
-        >
-          {isSaving ? 'Saving...' : 'Save Changes'}
-        </Button>
-      </form>
-    </Card>
+      {/* Only there when there is something to save. */}
+      {isDirty ? (
+        <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3 motion-safe:animate-fade-in @lg:px-5">
+          <p className="mr-auto text-xs text-foreground-secondary">Unsaved changes</p>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={isSaving}
+            onClick={() => {
+              setValues(saved)
+              setErrors({})
+            }}
+          >
+            Discard
+          </Button>
+          <Button type="submit" disabled={isSaving}>
+            {isSaving ? 'Saving…' : 'Save changes'}
+          </Button>
+        </div>
+      ) : null}
+    </form>
   )
 }

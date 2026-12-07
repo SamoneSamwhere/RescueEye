@@ -1,2 +1,1 @@
-export { ProfileEditForm } from './ProfileEditForm'
-export { ChangePasswordForm } from './ChangePasswordForm'
+export { AccountSettings, SettingsSection } from './AccountSettings'
