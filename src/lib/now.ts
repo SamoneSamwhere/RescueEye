@@ -1,5 +1,9 @@
+import { DEMO_MODE } from './demoMode'
+
 /**
- * Mock "current time" for the whole app. The seed data in src/data/ is
+ * The current time: the real clock for real accounts, a mock one in demo mode.
+ *
+ * The demo seed data in src/data/ is
  * written as if today is 2026-08-20, afternoon (UTC) — using the real
  * system clock for freshly created records would make them sort before
  * (or unpredictably relative to) that seed data whenever the real clock
@@ -15,5 +19,6 @@ const MOCK_NOW_ANCHOR_MS = new Date('2026-08-20T14:20:00Z').getTime()
 const LOAD_TIME_MS = Date.now()
 
 export function now(): Date {
+  if (!DEMO_MODE) return new Date()
   return new Date(MOCK_NOW_ANCHOR_MS + (Date.now() - LOAD_TIME_MS))
 }

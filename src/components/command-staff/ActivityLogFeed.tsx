@@ -1,41 +1,71 @@
 import { useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Download, ScrollText, Search, X } from 'lucide-react'
-import { EmptyState, Badge, Button, Pagination } from '../ui'
-import { usePagination } from '../../hooks/usePagination'
+import { ChevronDown, ChevronRight, Download, ScrollText, Sparkles } from 'lucide-react'
+import { Button, EmptyState } from '../ui'
+import { LogDays, LogIcon, LogToolbar } from '../log'
+import type { LogTone } from '../log'
 import { cn } from '../../lib/cn'
+import { daysAgo, formatTime, localDay } from '../../lib/days'
 import { ACTIVITY_KIND_LABEL } from '../../lib/incidentEvents'
-import { commandStaffIncidentDetailPath } from '../../routes/paths'
 import type { ActivityEvent, ActivityKind } from '../../lib/incidentEvents'
 
-type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
+type Tab = 'all' | 'detections' | 'decisions' | 'responders'
 
-const KINDS = Object.keys(ACTIVITY_KIND_LABEL) as ActivityKind[]
-const KIND_TONE: Record<ActivityKind, Tone> = {
-  DETECTED: 'info',
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'all', label: 'All' },
+  { key: 'detections', label: 'Detections' },
+  { key: 'decisions', label: 'Decisions' },
+  { key: 'responders', label: 'Responders' },
+]
+
+const TAB_OF: Record<ActivityKind, Tab> = {
+  DETECTED: 'detections',
+  CONFIRMED: 'decisions',
+  REJECTED: 'decisions',
+  CLOSED: 'decisions',
+  NOTIFIED: 'responders',
+  RESPONDER_UPDATE: 'responders',
+}
+
+const TONE: Record<ActivityKind, LogTone> = {
+  DETECTED: 'accent',
   CONFIRMED: 'success',
   REJECTED: 'danger',
-  NOTIFIED: 'warning',
+  NOTIFIED: 'neutral',
   RESPONDER_UPDATE: 'neutral',
   CLOSED: 'neutral',
 }
-const KIND_SHORT: Record<ActivityKind, string> = {
-  DETECTED: 'Detected',
-  CONFIRMED: 'Confirmed',
-  REJECTED: 'Rejected',
-  NOTIFIED: 'Notified',
-  RESPONDER_UPDATE: 'Update',
-  CLOSED: 'Closed',
-}
-const PAGE_SIZES = [25, 50, 100]
 
-const dayFormatter = new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
-const timeFormatter = new Intl.DateTimeFormat('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
+type Period = 'any' | '0' | '6' | '29' | 'custom'
 
 const fieldClass =
-  'h-9 rounded-md border border-border-strong bg-surface px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus'
+  'h-9 rounded-md border border-border-strong bg-surface-secondary px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus'
 
-const dayKey = (iso: string) => dayFormatter.format(new Date(iso))
+/** One line of the log: an event, or a run of AI detections folded into one. Newest first. */
+type Entry = { id: string; events: ActivityEvent[] }
+
+/** A flight makes many detections in a row; this many or more become one line. */
+const FOLD_FROM = 3
+
+function foldDetections(events: ActivityEvent[]): Entry[] {
+  const runs: ActivityEvent[][] = []
+  for (const event of events) {
+    const last = runs.at(-1)
+    if (
+      last &&
+      event.kind === 'DETECTED' &&
+      last[0].kind === 'DETECTED' &&
+      localDay(last[0].timestamp) === localDay(event.timestamp)
+    ) {
+      last.push(event)
+    } else runs.push([event])
+  }
+  return runs.flatMap((run) =>
+    run.length >= FOLD_FROM
+      ? // Named after its oldest, so a new detection joining it does not close it.
+        [{ id: `run-${run[run.length - 1].id}`, events: run }]
+      : run.map((event) => ({ id: event.id, events: [event] })),
+  )
+}
 
 function toCsv(events: ActivityEvent[]): string {
   const cell = (value: string | undefined) => `"${(value ?? '').replace(/"/g, '""')}"`
@@ -46,274 +76,176 @@ function toCsv(events: ActivityEvent[]): string {
 }
 
 interface ActivityLogFeedProps {
+  /** Newest first. */
   events: ActivityEvent[]
-  selectedId?: string | null
-  /** Called when a row is clicked — the page opens that event's detection in a drawer. */
+  /** Called when an entry is clicked — the page shows the detection behind it. */
   onSelect: (event: ActivityEvent) => void
 }
 
 /**
- * Cross-incident audit log, laid out like a conventional log viewer: a dense
- * table (time, event, description, actor, incident) under a toolbar of search,
- * event-type chips and a date range, with day separators, sorting, paging and
- * CSV export. Each incident's own page keeps a short version of its slice.
+ * Everything that happened across incidents, as a short readable list: one
+ * plain sentence per line under day headings. Runs of AI detections fold into
+ * one line so people's decisions are not lost among them.
  */
-export function ActivityLogFeed({ events, selectedId, onSelect }: ActivityLogFeedProps) {
+export function ActivityLogFeed({ events, onSelect }: ActivityLogFeedProps) {
+  const [tab, setTab] = useState<Tab>('all')
   const [query, setQuery] = useState('')
-  const [kinds, setKinds] = useState<ActivityKind[]>([])
+  const [period, setPeriod] = useState<Period>('any')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
-  const [newestFirst, setNewestFirst] = useState(true)
-
-  const counts = useMemo(() => {
-    const result = {} as Record<ActivityKind, number>
-    for (const kind of KINDS) result[kind] = 0
-    for (const event of events) result[event.kind] += 1
-    return result
-  }, [events])
 
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase()
-    const matches = events.filter((event) => {
-      if (kinds.length > 0 && !kinds.includes(event.kind)) return false
-      const day = event.timestamp.slice(0, 10)
-      if (from && day < from) return false
-      if (to && day > to) return false
-      if (needle) {
-        const haystack = `${event.label} ${event.detail ?? ''} ${event.actor} ${event.incidentId ?? ''}`.toLowerCase()
-        if (!haystack.includes(needle)) return false
-      }
-      return true
+    const first = period === 'custom' ? from : period === 'any' ? '' : daysAgo(Number(period))
+    const last = period === 'custom' ? to : ''
+    return events.filter((event) => {
+      if (tab !== 'all' && TAB_OF[event.kind] !== tab) return false
+      const day = localDay(event.timestamp)
+      if ((first && day < first) || (last && day > last)) return false
+      return (
+        !needle ||
+        `${event.label} ${event.detail ?? ''} ${event.actor} ${event.incidentId ?? ''}`.toLowerCase().includes(needle)
+      )
     })
-    return matches.sort((a, b) =>
-      newestFirst ? b.timestamp.localeCompare(a.timestamp) : a.timestamp.localeCompare(b.timestamp),
-    )
-  }, [events, query, kinds, from, to, newestFirst])
+  }, [events, tab, query, period, from, to])
 
-  const { pageItems: visible, pagination, resetPage } = usePagination(filtered, PAGE_SIZES)
-  const hasFilters = query !== '' || kinds.length > 0 || from !== '' || to !== ''
-
-  // Any change to what is shown returns to the first page.
-  function update(apply: () => void) {
-    apply()
-    resetPage()
-  }
-
-  function toggleKind(kind: ActivityKind) {
-    update(() => setKinds((prev) => (prev.includes(kind) ? prev.filter((k) => k !== kind) : [...prev, kind])))
-  }
+  // Someone looking for particular detections wants to see each of them.
+  const fold = tab === 'all' && query.trim() === ''
+  const entries = useMemo(
+    () => (fold ? foldDetections(filtered) : filtered.map((event) => ({ id: event.id, events: [event] }))),
+    [filtered, fold],
+  )
 
   function exportCsv() {
     const url = URL.createObjectURL(new Blob([toCsv(filtered)], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
-    link.download = `activity-log-${new Date().toISOString().slice(0, 10)}.csv`
+    link.download = `activity-log-${localDay(new Date())}.csv`
     link.click()
     URL.revokeObjectURL(url)
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      {/* Toolbar */}
-      <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative min-w-56 flex-1">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-foreground-muted" />
-            <input
-              type="search"
-              value={query}
-              onChange={(e) => update(() => setQuery(e.target.value))}
-              placeholder="Search events, people, incidents…"
-              aria-label="Search the activity log"
-              className={cn(fieldClass, 'w-full pl-8 placeholder:text-foreground-muted')}
-            />
+    <div className="rounded-lg border border-border bg-surface">
+      <LogToolbar
+        tabs={TABS}
+        tab={tab}
+        onTabChange={setTab}
+        query={query}
+        onQueryChange={setQuery}
+        placeholder="Search the log"
+      >
+        <select
+          aria-label="Dates"
+          value={period}
+          onChange={(event) => setPeriod(event.target.value as Period)}
+          className={fieldClass}
+        >
+          <option value="any">Any date</option>
+          <option value="0">Today</option>
+          <option value="6">Last 7 days</option>
+          <option value="29">Last 30 days</option>
+          <option value="custom">Choose dates…</option>
+        </select>
+        <Button variant="outline" className="max-sm:w-full" onClick={exportCsv} disabled={filtered.length === 0} title="Download this list as a spreadsheet">
+          <Download className="size-4" />
+          Export
+        </Button>
+        {period === 'custom' ? (
+          <div className="flex w-full flex-wrap items-center justify-end gap-3 text-sm text-foreground-secondary">
+            <label className="flex items-center gap-2">
+              From
+              <input type="date" className={cn(fieldClass, '[color-scheme:dark]')} value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+            </label>
+            <label className="flex items-center gap-2">
+              To
+              <input type="date" className={cn(fieldClass, '[color-scheme:dark]')} value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+            </label>
           </div>
-          <label className="flex items-center gap-1.5 text-sm text-foreground-secondary">
-            From
-            <input
-              type="date"
-              className={fieldClass}
-              value={from}
-              max={to || undefined}
-              onChange={(e) => update(() => setFrom(e.target.value))}
-            />
-          </label>
-          <label className="flex items-center gap-1.5 text-sm text-foreground-secondary">
-            To
-            <input
-              type="date"
-              className={fieldClass}
-              value={to}
-              min={from || undefined}
-              onChange={(e) => update(() => setTo(e.target.value))}
-            />
-          </label>
-          <Button variant="outline" size="sm" onClick={exportCsv} disabled={filtered.length === 0}>
-            <Download className="size-3.5" />
-            Export CSV
-          </Button>
-        </div>
+        ) : null}
+      </LogToolbar>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {KINDS.map((kind) => {
-            const active = kinds.includes(kind)
-            return (
-              <button
-                key={kind}
-                type="button"
-                aria-pressed={active}
-                onClick={() => toggleKind(kind)}
-                className={cn(
-                  'rounded-full border px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
-                  active
-                    ? 'border-accent bg-accent-subtle text-accent'
-                    : 'border-border bg-surface-secondary text-foreground-secondary hover:border-border-strong hover:text-foreground',
-                )}
-              >
-                {ACTIVITY_KIND_LABEL[kind]} <span className="tabular-nums opacity-70">{counts[kind]}</span>
-              </button>
-            )
-          })}
-          {hasFilters ? (
-            <button
-              type="button"
-              onClick={() =>
-                update(() => {
-                  setQuery('')
-                  setKinds([])
-                  setFrom('')
-                  setTo('')
-                })
-              }
-              className="ml-1 inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline"
-            >
-              <X className="size-3" />
-              Clear all
-            </button>
-          ) : null}
-        </div>
-      </div>
-
-      {/* Log table */}
-      {filtered.length === 0 ? (
-        <EmptyState icon={ScrollText} title="No log entries match" description="Try removing a filter or widening the date range." />
+      {entries.length === 0 ? (
+        <EmptyState
+          icon={ScrollText}
+          title={events.length === 0 ? 'Nothing has happened yet' : 'Nothing found'}
+          description={events.length === 0 ? undefined : 'Try another search or date.'}
+        />
       ) : (
-        <div className="overflow-hidden rounded-lg border border-border bg-surface">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
-              <thead className="bg-surface-secondary text-xs uppercase tracking-wide text-foreground-secondary">
-                <tr>
-                  <th scope="col" className="w-36 px-4 py-2 font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => update(() => setNewestFirst((v) => !v))}
-                      className="inline-flex items-center gap-1 uppercase hover:text-foreground"
-                      aria-label={`Sort by time, currently ${newestFirst ? 'newest' : 'oldest'} first`}
-                    >
-                      Time
-                      {newestFirst ? <ArrowDown className="size-3" /> : <ArrowUp className="size-3" />}
-                    </button>
-                  </th>
-                  <th scope="col" className="w-28 px-2 py-2 font-semibold">
-                    Event
-                  </th>
-                  <th scope="col" className="px-2 py-2 font-semibold">
-                    Description
-                  </th>
-                  <th scope="col" className="w-40 px-2 py-2 font-semibold">
-                    Actor
-                  </th>
-                  <th scope="col" className="w-44 px-4 py-2 font-semibold">
-                    Incident
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {visible.map((event, index) => (
-                  <LogRows
-                    key={event.id}
-                    event={event}
-                    selected={event.id === selectedId}
-                    onSelect={onSelect}
-                    dayHeading={
-                      index === 0 || dayKey(event.timestamp) !== dayKey(visible[index - 1].timestamp)
-                        ? dayKey(event.timestamp)
-                        : null
-                    }
-                  />
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <Pagination {...pagination} />
-        </div>
+        <LogDays
+          key={`${tab}|${query}|${period}|${from}|${to}`}
+          items={entries}
+          timeOf={(entry) => entry.events[0].timestamp}
+          keyOf={(entry) => entry.id}
+        >
+          {({ events: run }) =>
+            run.length > 1 ? <DetectionRun events={run} onSelect={onSelect} /> : <EventRow event={run[0]} onSelect={onSelect} />
+          }
+        </LogDays>
       )}
     </div>
   )
 }
 
-function LogRows({
-  event,
-  dayHeading,
-  selected,
-  onSelect,
-}: {
-  event: ActivityEvent
-  dayHeading: string | null
-  selected: boolean
-  onSelect: (event: ActivityEvent) => void
-}) {
+const rowClass =
+  'flex w-full cursor-pointer items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus'
+
+function RowText({ label, detail, time }: { label: string; detail?: string; time: string }) {
   return (
     <>
-      {dayHeading ? (
-        <tr className="bg-surface-secondary/60">
-          <td colSpan={5} className="border-t border-border px-4 py-1.5 text-xs font-semibold text-foreground-secondary">
-            {dayHeading}
-          </td>
-        </tr>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm text-foreground">{label}</span>
+        {detail ? <span className="block truncate text-xs text-foreground-secondary">{detail}</span> : null}
+      </span>
+      <time dateTime={time} className="shrink-0 text-xs tabular-nums text-foreground-secondary">
+        {formatTime(time)}
+      </time>
+    </>
+  )
+}
+
+function EventRow({ event, onSelect }: { event: ActivityEvent; onSelect: (event: ActivityEvent) => void }) {
+  return (
+    <button type="button" onClick={() => onSelect(event)} className={rowClass}>
+      <LogIcon icon={event.icon} tone={TONE[event.kind]} />
+      <RowText label={event.label} detail={event.detail} time={event.timestamp} />
+      <ChevronRight className="size-4 shrink-0 text-foreground-muted" />
+    </button>
+  )
+}
+
+function DetectionRun({ events, onSelect }: { events: ActivityEvent[]; onSelect: (event: ActivityEvent) => void }) {
+  const [open, setOpen] = useState(false)
+  const casualties = events.filter((event) => event.category === 'CASUALTY').length
+  const damage = events.length - casualties
+  const summary = [
+    casualties ? `${casualties} ${casualties === 1 ? 'casualty' : 'casualties'}` : null,
+    damage ? `${damage} damage` : null,
+  ]
+    .filter(Boolean)
+    .join(', ')
+
+  return (
+    <>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={rowClass}>
+        <LogIcon icon={Sparkles} tone="accent" />
+        <RowText label={`${events.length} AI detections`} detail={summary} time={events[0].timestamp} />
+        <ChevronDown
+          className={cn('size-4 shrink-0 text-foreground-muted motion-safe:transition-transform', open && 'rotate-180')}
+        />
+      </button>
+      {open ? (
+        <ul className="mb-2 ml-8 max-h-80 overflow-y-auto border-l border-border motion-safe:animate-fade-in">
+          {events.map((event) => (
+            <li key={event.id}>
+              <button type="button" onClick={() => onSelect(event)} className={rowClass}>
+                <RowText label={event.label} detail={event.detail} time={event.timestamp} />
+                <ChevronRight className="size-4 shrink-0 text-foreground-muted" />
+              </button>
+            </li>
+          ))}
+        </ul>
       ) : null}
-      <tr
-        tabIndex={0}
-        aria-selected={selected}
-        onClick={() => onSelect(event)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault()
-            onSelect(event)
-          }
-        }}
-        className={cn(
-          'cursor-pointer border-t border-border align-top transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus',
-          selected ? 'bg-accent-subtle' : 'hover:bg-surface-secondary/50',
-        )}
-      >
-        <td className="whitespace-nowrap px-4 py-2 font-mono text-xs tabular-nums text-foreground-secondary">
-          {timeFormatter.format(new Date(event.timestamp))}
-        </td>
-        <td className="px-2 py-2">
-          <Badge tone={KIND_TONE[event.kind]}>{KIND_SHORT[event.kind]}</Badge>
-        </td>
-        <td className="px-2 py-2">
-          <p className="text-foreground">{event.label}</p>
-          {event.detail ? <p className="text-xs text-foreground-secondary">{event.detail}</p> : null}
-        </td>
-        <td className="px-2 py-2 text-foreground-secondary">{event.actor}</td>
-        <td className="px-4 py-2">
-          {event.incidentId ? (
-            <Link
-              to={commandStaffIncidentDetailPath(event.incidentId)}
-              onClick={(e) => e.stopPropagation()}
-              className="block max-w-40 truncate font-mono text-xs text-accent hover:underline"
-              title={event.incidentId}
-            >
-              {event.incidentId}
-            </Link>
-          ) : (
-            <span className="text-xs text-foreground-muted">—</span>
-          )}
-        </td>
-      </tr>
     </>
   )
 }

@@ -106,7 +106,9 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     applyMission.current = applyRemoteMission
   })
 
-  const enabled = session?.role === 'COMMAND_STAFF' || session?.role === 'FIELD_RESPONDER'
+  // Agency Admins need it too: the missions in Mission History only arrive over this socket.
+  const enabled =
+    session?.role === 'COMMAND_STAFF' || session?.role === 'FIELD_RESPONDER' || session?.role === 'AGENCY_ADMIN'
 
   useEffect(() => {
     if (!enabled) return

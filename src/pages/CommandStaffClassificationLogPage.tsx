@@ -1,64 +1,66 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { ArrowRight } from 'lucide-react'
 import { PageHeader } from '../components/layout'
 import { Reveal } from '../components/landing/Reveal'
-import { ActivityLogFeed, LogDetailDrawer, LogDetailPanel } from '../components/command-staff'
+import { Button, EmptyState, Modal, buttonClasses } from '../components/ui'
+import { ActivityLogFeed, LogDetails } from '../components/command-staff'
 import { useCommandStaffData } from '../features/command-staff'
 import { useActivityLog } from '../hooks/useActivityLog'
-import { mockUsers } from '../data/mockUsers'
+import { usePeopleNames } from '../hooks/usePeopleNames'
 import { commandStaffIncidentDetailPath } from '../routes/paths'
 import type { ActivityEvent } from '../lib/incidentEvents'
 
 export function CommandStaffLogsPage() {
   const { detections, incidents, missions, mediaAssets } = useCommandStaffData()
   const events = useActivityLog(detections, incidents, missions, mediaAssets)
-
+  const nameOf = usePeopleNames()
   const [selected, setSelected] = useState<ActivityEvent | null>(null)
 
-  // Everything the drawer shows is derived from the clicked row's detection.
-  const detection = useMemo(
-    () => (selected ? (detections.find((d) => d.id === selected.detectionId) ?? null) : null),
-    [detections, selected],
-  )
-  const incident = useMemo(
-    () => (detection ? (incidents.find((i) => i.detectionId === detection.id) ?? null) : null),
-    [detection, incidents],
-  )
-  const reviewerName = detection?.reviewedByUserId
-    ? mockUsers.find((u) => u.id === detection.reviewedByUserId)?.name
-    : undefined
-  const mediaAsset = detection ? mediaAssets.find((m) => m.id === detection.mediaAssetId) : undefined
+  // Everything the window shows comes from the clicked entry's detection.
+  const detection = selected ? detections.find((d) => d.id === selected.detectionId) : undefined
+  const incident = (detection && incidents.find((i) => i.detectionId === detection.id)) ?? null
+  const mediaAsset = detection && mediaAssets.find((m) => m.id === detection.mediaAssetId)
+  const close = () => setSelected(null)
 
   return (
     <>
-      <PageHeader
-        title="Logs"
-        description="Everything that has happened across your incidents, newest first. Click an entry for the detection behind it."
-      />
+      <PageHeader title="Logs" description="What happened, newest first." />
 
       <Reveal className="px-4 py-4">
-        <ActivityLogFeed events={events} selectedId={selected?.id} onSelect={setSelected} />
+        <ActivityLogFeed events={events} onSelect={setSelected} />
       </Reveal>
 
-      <LogDetailDrawer open={!!selected} onClose={() => setSelected(null)} title={selected?.label ?? 'Log entry'}>
-        <div className="flex flex-col gap-3">
-          {incident ? (
-            <Link
-              to={commandStaffIncidentDetailPath(incident.id)}
-              className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-accent hover:underline"
-            >
-              Open incident {incident.id}
-            </Link>
-          ) : null}
-          <LogDetailPanel
+      <Modal
+        open={selected !== null}
+        onClose={close}
+        title={selected?.label ?? ''}
+        className="max-w-lg"
+        footer={
+          <>
+            <Button variant="outline" onClick={close}>
+              Close
+            </Button>
+            {incident ? (
+              <Link to={commandStaffIncidentDetailPath(incident.id)} className={buttonClasses('primary')}>
+                Open incident
+                <ArrowRight className="size-4" />
+              </Link>
+            ) : null}
+          </>
+        }
+      >
+        {detection ? (
+          <LogDetails
             detection={detection}
             incident={incident}
-            reviewerName={reviewerName}
-            mediaAssetId={mediaAsset?.id}
+            reviewerName={nameOf(detection.reviewedByUserId)}
             isLiveFeed={mediaAsset?.sourceType === 'LIVE_FEED'}
           />
-        </div>
-      </LogDetailDrawer>
+        ) : (
+          <EmptyState title="This detection is no longer available" />
+        )}
+      </Modal>
     </>
   )
 }

@@ -1,4 +1,3 @@
 export { ActivityLogFeed } from './ActivityLogFeed'
-export { LogDetailPanel } from './LogDetailPanel'
-export { LogDetailDrawer } from './LogDetailDrawer'
+export { LogDetails } from './LogDetails'
 export { ResponderExclusionPanel } from './ResponderExclusionPanel'

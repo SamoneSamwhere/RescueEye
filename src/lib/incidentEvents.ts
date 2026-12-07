@@ -1,8 +1,8 @@
 import { Sparkles, CheckCircle2, XCircle, Send, Archive, UserCheck, UserX, Navigation, MapPin, Flag } from 'lucide-react'
-import { mockUsers } from '../data/mockUsers'
 import { DAMAGE_CLASSIFICATION_LABEL, DETECTION_CATEGORY_LABEL } from './labels'
 import type { IncidentTimelineEvent } from '../components/incidents'
-import type { Detection } from '../types/detection'
+import type { NameOf } from '../hooks/usePeopleNames'
+import type { Detection, DetectionCategory } from '../types/detection'
 import type { Incident } from '../types/incident'
 import type { Mission } from '../types/mission'
 
@@ -24,12 +24,14 @@ export interface ActivityEvent extends IncidentTimelineEvent {
   /** Absent for detections that never became an incident (pending or rejected). */
   incidentId?: string
   detectionId: string
-  /** Who did it: a person's name, or 'AI' for the detector. */
+  /** Who did it: a person's name, or 'AI' for the detector. Empty when the name is not known. */
   actor: string
+  /** What the AI saw, on DETECTED entries. */
+  category?: DetectionCategory
 }
 
-const nameOf = (userId: string | undefined, fallback: string) =>
-  (userId ? mockUsers.find((u) => u.id === userId)?.name : undefined) ?? fallback
+/** "Closed by Ana Cruz", or just "Closed" when the name is not known. */
+const by = (what: string, name: string | undefined) => (name ? `${what} by ${name}` : what)
 
 function detectedEvent(detection: Detection, sourceLabel: string): ActivityEvent {
   return {
@@ -37,6 +39,7 @@ function detectedEvent(detection: Detection, sourceLabel: string): ActivityEvent
     kind: 'DETECTED',
     detectionId: detection.id,
     actor: 'AI',
+    category: detection.category,
     icon: Sparkles,
     label: `${DETECTION_CATEGORY_LABEL[detection.category]} detected by AI`,
     detail: [
@@ -45,15 +48,15 @@ function detectedEvent(detection: Detection, sourceLabel: string): ActivityEvent
       sourceLabel,
     ]
       .filter(Boolean)
-      .join(' — '),
+      .join(' · '),
     timestamp: detection.detectedAt,
     tone: 'ai',
   }
 }
 
 /** One responder's progress through a mission, after the initial dispatch. */
-function responderUpdates(mission: Mission, incidentId: string, detectionId: string): ActivityEvent[] {
-  const who = nameOf(mission.responderUserId, 'Unknown responder')
+function responderUpdates(mission: Mission, incidentId: string, detectionId: string, nameOf: NameOf): ActivityEvent[] {
+  const who = nameOf(mission.responderUserId) ?? 'A responder'
   const steps: [string | undefined, string, ActivityEvent['icon']][] = [
     [mission.acceptedAt, `${who} accepted`, UserCheck],
     [mission.declinedAt, `${who} declined`, UserX],
@@ -79,7 +82,7 @@ function responderUpdates(mission: Mission, incidentId: string, detectionId: str
 /**
  * Everything that happened to one detection / incident, oldest first.
  *
- * Responders alerted together are one entry ("Notified 4 responders") rather
+ * Responders alerted together are one entry ("4 responders alerted") rather
  * than one per person, and mission ids are left out — they mean nothing to the
  * reader. `detailed` adds each responder's progress (accepted, en route, ...)
  * for the Logs feed; the incident page keeps the short version.
@@ -90,6 +93,7 @@ export function buildIncidentEvents(
   missions: Mission[],
   sourceLabel: string,
   detailed: boolean,
+  nameOf: NameOf,
 ): ActivityEvent[] {
   const events: ActivityEvent[] = [detectedEvent(detection, sourceLabel)]
 
@@ -99,9 +103,9 @@ export function buildIncidentEvents(
         id: `${detection.id}-rejected`,
         kind: 'REJECTED',
         detectionId: detection.id,
-        actor: nameOf(detection.reviewedByUserId, 'Unknown'),
+        actor: nameOf(detection.reviewedByUserId) ?? '',
         icon: XCircle,
-        label: `Rejected by ${nameOf(detection.reviewedByUserId, 'Unknown')}`,
+        label: by('Detection rejected', nameOf(detection.reviewedByUserId)),
         detail: detection.reviewerNotes,
         timestamp: detection.reviewedAt,
         tone: 'human',
@@ -113,11 +117,11 @@ export function buildIncidentEvents(
   events.push({
     id: `${incident.id}-confirmed`,
     kind: 'CONFIRMED',
-    actor: nameOf(incident.verifiedByUserId, 'Unknown'),
+    actor: nameOf(incident.verifiedByUserId) ?? '',
     incidentId: incident.id,
     detectionId: detection.id,
     icon: CheckCircle2,
-    label: `Confirmed as incident by ${nameOf(incident.verifiedByUserId, 'Unknown')}`,
+    label: by('Incident confirmed', nameOf(incident.verifiedByUserId)),
     detail: detection.reviewerNotes,
     timestamp: incident.verifiedAt,
     tone: 'human',
@@ -133,34 +137,34 @@ export function buildIncidentEvents(
     batches.set(key, [...(batches.get(key) ?? []), mission])
   }
   for (const [key, batch] of batches) {
-    const names = batch.map((m) => nameOf(m.responderUserId, 'Unknown responder'))
+    const names = batch.map((m) => nameOf(m.responderUserId)).filter((name) => name !== undefined)
     events.push({
       id: `${incident.id}-notified-${key}`,
       kind: 'NOTIFIED',
-      actor: nameOf(batch[0].dispatchedByUserId, 'Unknown'),
+      actor: nameOf(batch[0].dispatchedByUserId) ?? '',
       incidentId: incident.id,
       detectionId: detection.id,
       icon: Send,
-      label: batch.length === 1 ? `Notified ${names[0]}` : `Notified ${batch.length} responders`,
-      detail: batch.length === 1 ? 'SMS notification sent' : `${names.join(', ')} — SMS notifications sent`,
+      label: batch.length === 1 ? `${names[0] ?? 'A responder'} alerted` : `${batch.length} responders alerted`,
+      detail: batch.length > 1 ? names.join(', ') || undefined : undefined,
       timestamp: batch.reduce((earliest, m) => (m.dispatchedAt < earliest ? m.dispatchedAt : earliest), batch[0].dispatchedAt),
       tone: 'human',
     })
   }
 
   if (detailed) {
-    for (const mission of incidentMissions) events.push(...responderUpdates(mission, incident.id, detection.id))
+    for (const mission of incidentMissions) events.push(...responderUpdates(mission, incident.id, detection.id, nameOf))
   }
 
   if (incident.status === 'CLOSED' && incident.closedAt) {
     events.push({
       id: `${incident.id}-closed`,
       kind: 'CLOSED',
-      actor: nameOf(incident.closedByUserId, 'Unknown'),
+      actor: nameOf(incident.closedByUserId) ?? '',
       incidentId: incident.id,
       detectionId: detection.id,
       icon: Archive,
-      label: `Closed by ${nameOf(incident.closedByUserId, 'Unknown')}`,
+      label: by('Incident closed', nameOf(incident.closedByUserId)),
       timestamp: incident.closedAt,
       tone: 'human',
     })

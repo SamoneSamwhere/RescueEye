@@ -1,4 +1,4 @@
 export { UserStatusTable } from './UserStatusTable'
-export { IncidentHistoryTable } from './IncidentHistoryTable'
+export { MissionHistoryFeed } from './MissionHistoryFeed'
 export { RoleSelectCard } from './RoleSelectCard'
 export { AddStaffModal } from './AddStaffModal'

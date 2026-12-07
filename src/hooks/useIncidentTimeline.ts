@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { buildIncidentEvents } from '../lib/incidentEvents'
+import { usePeopleNames } from './usePeopleNames'
 import type { IncidentTimelineEvent } from '../components/incidents'
 import type { Detection } from '../types/detection'
 import type { Incident } from '../types/incident'
@@ -16,8 +17,9 @@ export function useIncidentTimeline(
   missions: Mission[],
   sourceLabel: string,
 ): IncidentTimelineEvent[] {
+  const nameOf = usePeopleNames()
   return useMemo(() => {
     if (!incident || !detection) return []
-    return buildIncidentEvents(detection, incident, missions, sourceLabel, false)
-  }, [incident, detection, missions, sourceLabel])
+    return buildIncidentEvents(detection, incident, missions, sourceLabel, false, nameOf)
+  }, [incident, detection, missions, sourceLabel, nameOf])
 }
