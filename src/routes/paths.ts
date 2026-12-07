@@ -70,18 +70,3 @@ export function settingsRouteFor(role: UserRole | undefined): string | null {
       return null
   }
 }
-
-/** The "How to use RescueEye" page for a role; `guideId` opens one guide on it. */
-export function helpRouteFor(role: UserRole | undefined, guideId?: string): string | null {
-  const base =
-    role === 'SYSTEM_ADMIN'
-      ? ROUTES.systemAdminHelp
-      : role === 'AGENCY_ADMIN'
-        ? ROUTES.agencyAdminHelp
-        : role === 'COMMAND_STAFF'
-          ? ROUTES.commandStaffHelp
-          : role === 'FIELD_RESPONDER'
-            ? ROUTES.fieldResponderHelp
-            : null
-  return base && guideId ? `${base}#${guideId}` : base
-}

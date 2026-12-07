@@ -12,7 +12,6 @@ import {
   applyMarkerFilters,
 } from '../components/map'
 import type { IncidentMapMarker, MapMarker, MarkerFilters } from '../components/map'
-import { PageHelpButton } from '../components/help/PageHelpButton'
 import { useCommandStaffData, useDamageMapMarkers } from '../features/command-staff'
 import { useToast } from '../features/toast'
 import { INCIDENT_PRIORITY_LABEL } from '../lib/labels'
@@ -75,7 +74,6 @@ export function CommandStaffMapPage() {
       <PageHeader
         title="Damage Map"
         description="Confirmed incidents, verified detections, Field Responders, drones, and other organizations working the area."
-        actions={<PageHelpButton guideId="damage-map" />}
       />
 
       <Reveal className="grid grid-cols-1 gap-4 px-4 py-4 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[minmax(0,1fr)]">

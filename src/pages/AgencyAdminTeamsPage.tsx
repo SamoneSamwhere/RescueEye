@@ -9,7 +9,6 @@ import { formatDateTime } from '../lib/formatDateTime'
 import { RESPONSE_TEAM_STATUS_LABEL } from '../lib/responseTeams'
 import type { ResponseTeamStatus } from '../lib/responseTeams'
 import { mockUsers } from '../data/mockUsers'
-import { PageHelpButton } from '../components/help/PageHelpButton'
 import { TEAM_RADIUS_M, useTeams } from '../features/teams/useTeams'
 
 type StatusFilter = ResponseTeamStatus | 'ALL'
@@ -56,7 +55,6 @@ export function AgencyAdminTeamsPage() {
       <PageHeader
         title="Response Teams"
         description="The teams responders form by being close together, and who went to each incident."
-        actions={<PageHelpButton guideId="teams" />}
       />
 
       <div className="flex flex-col gap-4 px-4 py-4">

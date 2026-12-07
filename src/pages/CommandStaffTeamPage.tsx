@@ -2,7 +2,6 @@ import { MapPin, UserMinus, UsersRound } from 'lucide-react'
 import { PageHeader } from '../components/layout'
 import { Reveal } from '../components/landing/Reveal'
 import { Badge, Button, EmptyState, Panel } from '../components/ui'
-import { PageHelpButton } from '../components/help/PageHelpButton'
 import { useAuth } from '../features/auth'
 import { useCommandStaffData } from '../features/command-staff'
 import { useToast } from '../features/toast'
@@ -63,7 +62,6 @@ export function CommandStaffTeamPage() {
       <PageHeader
         title="Teams"
         description={`Teams form on their own when 3–4 available responders are within ${TEAM_RADIUS_M} m of each other. A verified casualty goes to the nearest team.`}
-        actions={<PageHelpButton guideId="my-team" />}
       />
 
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-4">

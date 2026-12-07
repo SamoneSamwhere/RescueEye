@@ -3,8 +3,7 @@
  * RescueEye for the first time: what each screen is for, then the steps, using
  * the exact names of the buttons they will see.
  *
- * A guide's `id` is also how a page opens its own guide from the "How this
- * page works" button (components/help/PageHelpButton.tsx), so keep ids stable.
+ * A guide's `id` is its link on the Help page (#detection-review), so keep ids stable.
  */
 import type { UserRole } from '../../types/user'
 
@@ -358,8 +357,4 @@ export const HELP_BY_ROLE: Partial<Record<UserRole, RoleHelp>> = {
   FIELD_RESPONDER: FIELD_RESPONDER,
   AGENCY_ADMIN: AGENCY_ADMIN,
   SYSTEM_ADMIN: SYSTEM_ADMIN,
-}
-
-export function findGuide(role: UserRole, id: string): Guide | undefined {
-  return HELP_BY_ROLE[role]?.guides.find((g) => g.id === id)
 }
