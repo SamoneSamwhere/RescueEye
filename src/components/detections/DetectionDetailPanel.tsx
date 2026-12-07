@@ -23,11 +23,11 @@ interface DetectionDetailPanelProps {
   linkedIncident?: LinkedIncident | null
   /** Names of the incident's response team, once anyone has been alerted. */
   teamMemberNames?: string[]
-  /** Opens the Verify & Dispatch window (pending detections). */
+  /** Opens the Verify & Dispatch window, or Verify Damage (pending detections). */
   onOpenVerify: () => void
   /** Opens the Reject window (pending detections). */
   onOpenReject: () => void
-  /** Opens the responder picker for an already-verified detection; omit when the incident is closed. */
+  /** Opens the responder picker for an already-verified casualty; omit for damage, or when the incident is closed. */
   onOpenDispatch?: () => void
 }
 
@@ -155,7 +155,7 @@ export function DetectionDetailPanel({
               <p className="min-w-0 flex-1 basis-56 text-sm leading-snug text-foreground">
                 <span className="font-semibold">Awaiting review.</span>{' '}
                 {detection.category === 'DAMAGE'
-                  ? 'Verifying confirms the damage type and priority, creates an incident and lets you alert responders.'
+                  ? 'Verifying confirms the damage type and priority, and creates an incident.'
                   : 'Verifying confirms an incident and lets you alert the nearest responders.'}
               </p>
               <div className="flex shrink-0 items-center gap-2">
@@ -164,7 +164,7 @@ export function DetectionDetailPanel({
                   className="!border-success !bg-success font-semibold shadow-sm hover:!bg-success-fg"
                 >
                   <CheckCircle2 className="size-4" />
-                  Verify &amp; Dispatch
+                  {detection.category === 'DAMAGE' ? 'Verify Damage' : 'Verify & Dispatch'}
                 </Button>
                 <Button variant="danger" onClick={onOpenReject} className="font-semibold shadow-sm">
                   <XCircle className="size-4" />
@@ -193,7 +193,9 @@ export function DetectionDetailPanel({
                 </div>
               ) : null}
 
-              {detection.validationStatus === 'VERIFIED' && linkedIncident ? (
+              {detection.validationStatus === 'VERIFIED' &&
+              linkedIncident &&
+              (detection.category === 'CASUALTY' || teamMemberNames.length > 0) ? (
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                   <p className="flex items-center gap-1.5 text-sm text-foreground-secondary">
                     <Users className="size-4 shrink-0 text-foreground-muted" />

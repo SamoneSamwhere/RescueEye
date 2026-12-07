@@ -154,10 +154,12 @@ export function CommandStaffDetectionReviewPage() {
     }
     if (!incidentId) return
     toast.success(`Confirmed Incident ${incidentId} created.`, 'Detection verified')
+    setDialog(null)
+    // Damage is only verified and prioritised; responders are sent to casualties.
+    if (selectedDetection.category === 'DAMAGE') return
     const alerted = alert(incidentId, responderIds, detectionId, backupIds)
     if (alerted) toast.success(alerted, myTeam ? `Team ${myTeam.name} alerted` : 'Responders alerted')
     else toast.info('No responders alerted yet — use Alert Responders when you are ready.')
-    setDialog(null)
   }
 
   function handleDispatchSubmit({ responderIds, backupIds }: VerifyDispatchSubmit) {
@@ -182,8 +184,8 @@ export function CommandStaffDetectionReviewPage() {
         title="Detection Review"
         description={`Review AI-generated detections at ${Math.round(MIN_REVIEW_CONFIDENCE * 100)}-${Math.round(
           MAX_REVIEW_CONFIDENCE * 100,
-        )}% confidence. Verify to confirm an incident and alert the nearest available responders; reject to discard it —
-        neither happens automatically.`}
+        )}% confidence. Verify to confirm an incident (and, for a casualty, alert the nearest available responders);
+        reject to discard it. Neither happens automatically.`}
       />
 
       <div className="flex min-h-0 flex-col gap-4 px-4 py-4 xl:flex-1">
@@ -196,7 +198,11 @@ export function CommandStaffDetectionReviewPage() {
             teamMemberNames={teamMemberNames}
             onOpenVerify={() => setDialog('verify')}
             onOpenReject={() => setDialog('reject')}
-            onOpenDispatch={linkedIncident && linkedIncident.status !== 'CLOSED' ? () => setDialog('dispatch') : undefined}
+            onOpenDispatch={
+              selectedDetection?.category === 'CASUALTY' && linkedIncident && linkedIncident.status !== 'CLOSED'
+                ? () => setDialog('dispatch')
+                : undefined
+            }
           />
           <DetectionQueueList
             detections={filteredDetections}

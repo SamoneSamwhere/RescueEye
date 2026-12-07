@@ -55,8 +55,8 @@ async def recent_detections(limit: int = Query(default=20, ge=1, le=100),
 async def detection_snapshot(detection_id: str, user: auth.Principal = Depends(current_user)):
     """
     The crop lives in the same bounded buffer as the detection, so it is gone
-    once the detection ages out — a 404 here means "too old", not "no such
-    detection". Cached hard because a stored crop never changes.
+    once the detection ages out, unless it was verified (then it is kept on
+    disk) — a 404 here means "too old", not "no such detection". Cached hard because a stored crop never changes.
     """
     jpeg = get_snapshot(detection_id, user.agency_id)
     if jpeg is None:

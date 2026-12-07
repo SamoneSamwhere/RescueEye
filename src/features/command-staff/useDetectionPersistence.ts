@@ -29,7 +29,9 @@ export function useDetectionPersistence(enabled: boolean) {
     const entry = pending.current.get(id)
     if (!entry) return
     pending.current.delete(id)
-    api.put(`/review/detections/${encodeURIComponent(id)}`, entry).catch((err: unknown) => {
+    // Never the picture's URL: it carries this user's session token. It is rebuilt from apiDetectionId on load.
+    const detection = { ...entry.detection, snapshotUrl: undefined }
+    api.put(`/review/detections/${encodeURIComponent(id)}`, { ...entry, detection }).catch((err: unknown) => {
       console.warn(`Could not save detection ${id}`, err)
     })
   }, [])

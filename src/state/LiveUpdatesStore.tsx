@@ -28,8 +28,8 @@ type LiveMessage =
   | { type: 'team'; team: unknown }
   | { type: 'mission_unanswered'; reason: string; mission: Mission; redispatchedTo: string | null }
   | { type: 'system_health'; issues: ServerIssue[] }
-  | { type: 'casualty_detected'; detection: Detection & { apiDetectionId?: string } }
-  | { type: 'damage_detected'; detection: Detection & { apiDetectionId?: string } }
+  | { type: 'casualty_detected'; detection: Detection }
+  | { type: 'damage_detected'; detection: Detection }
 
 /** A problem the server reports on its own (api/services/health_monitor.py). */
 export interface ServerIssue {
@@ -71,7 +71,7 @@ interface LiveUpdatesContextValue {
   issues: ServerIssue[]
   dismissNotice: (id: string) => void
   /** Called with every casualty the server queues or refreshes for review; returns an unsubscribe. */
-  onServerCasualty: (listener: (detection: Detection & { apiDetectionId?: string }) => void) => () => void
+  onServerCasualty: (listener: (detection: Detection) => void) => () => void
 }
 
 const LiveUpdatesContext = createContext<LiveUpdatesContextValue | undefined>(undefined)
@@ -99,7 +99,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
   const [notices, setNotices] = useState<ServerNotice[]>([])
   const [issues, setIssues] = useState<ServerIssue[]>([])
   const socketRef = useRef<WebSocket | null>(null)
-  const casualtyListeners = useRef(new Set<(detection: Detection & { apiDetectionId?: string }) => void>())
+  const casualtyListeners = useRef(new Set<(detection: Detection) => void>())
 
   const applyMission = useRef(applyRemoteMission)
   useEffect(() => {
@@ -201,7 +201,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
   }
 
   const dismissNotice = (id: string) => setNotices((prev) => prev.filter((n) => n.id !== id))
-  const onServerCasualty = useCallback((listener: (detection: Detection & { apiDetectionId?: string }) => void) => {
+  const onServerCasualty = useCallback((listener: (detection: Detection) => void) => {
     casualtyListeners.current.add(listener)
     return () => {
       casualtyListeners.current.delete(listener)

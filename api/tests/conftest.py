@@ -48,6 +48,12 @@ def _jpeg_b64(rgb: tuple[int, int, int], size=(640, 480)) -> str:
 
 
 @pytest.fixture(autouse=True)
+def _evidence_elsewhere(tmp_path_factory, monkeypatch):
+    """Verifying in a test never saves a picture among the real evidence."""
+    monkeypatch.setattr(detection_store, "EVIDENCE_DIR", tmp_path_factory.mktemp("evidence"))
+
+
+@pytest.fixture(autouse=True)
 def _feed_history_elsewhere(tmp_path_factory, monkeypatch):
     """Feeds opened by tests never write to the real feed history or record anything."""
     from services import feed_history

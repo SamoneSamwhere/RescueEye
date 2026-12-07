@@ -13,6 +13,7 @@ import { useIncidentTimeline } from '../hooks/useIncidentTimeline'
 import { mockDrones } from '../data/mockDrones'
 import { mockUsers } from '../data/mockUsers'
 import { sourceLabelFor } from '../lib/sourceLabel'
+import { cn } from '../lib/cn'
 import { formatDateTime } from '../lib/formatDateTime'
 import {
   DAMAGE_CLASSIFICATION_LABEL,
@@ -100,8 +101,12 @@ export function CommandStaffIncidentDetailPage() {
 
   // The responders alerted for this incident form its response team. It can
   // be closed once the team is done: someone finished, and nobody is still out.
+  // Damage gets no team (older ones may have one), so it only waits for anyone still out.
+  const isDamage = detection.category === 'DAMAGE'
   const team = responseTeamFor(missions, incident.id)
-  const canClose = team?.status === 'COMPLETED'
+  const canClose = isDamage ? team?.status !== 'ACTIVE' : team?.status === 'COMPLETED'
+
+  const showTeam = !isDamage || !!team
 
   function handleCloseIncident() {
     if (!incident) return
@@ -162,12 +167,17 @@ export function CommandStaffIncidentDetailPage() {
         <Reveal delayMs={100} className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <Panel title="Detection Evidence">
             <div className="flex flex-col gap-4">
-              <DetectionMediaPreview
-                category={detection.category}
-                confidence={detection.confidence}
-                boundingBox={detection.boundingBox}
-                isLiveFeed={sourceLabel.startsWith('Live Feed')}
-              />
+              {/* The preview fills its parent on a wide screen, so the parent sets the height. */}
+              <div className="flex h-72 flex-col">
+                <DetectionMediaPreview
+                  key={detection.id}
+                  category={detection.category}
+                  confidence={detection.confidence}
+                  boundingBox={detection.boundingBox}
+                  snapshotUrl={detection.snapshotUrl}
+                  isLiveFeed={sourceLabel.startsWith('Live Feed')}
+                />
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <DetailField icon={Tag} label="Detection Type" value={DETECTION_CATEGORY_LABEL[detection.category]} />
                 <DetailField icon={Gauge} label="Confidence Score" value={`${Math.round(detection.confidence * 100)}%`} />
@@ -196,7 +206,8 @@ export function CommandStaffIncidentDetailPage() {
         {/* Side by side on a wide screen: who's on the team on the left, what
             has happened so far on the right. Stacked on a narrow one. Alerting
             responders happens on Detection Review, not here. */}
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className={cn('grid grid-cols-1 items-start gap-4', showTeam && 'lg:grid-cols-2')}>
+          {showTeam ? (
           <Reveal delayMs={200}>
             <Panel title="Response Team">
               {team ? (
@@ -242,12 +253,12 @@ export function CommandStaffIncidentDetailPage() {
                         .join(', ')}
                     </p>
                   ) : null}
-                  {team.status === 'NEEDS_RESPONDERS' ? (
+                  {team.status === 'NEEDS_RESPONDERS' && !isDamage ? (
                     <p className="text-xs text-foreground-muted">
                       Everyone alerted declined — alert more responders from Detection Review.
                     </p>
                   ) : null}
-                  {incident.status !== 'CLOSED' ? (
+                  {incident.status !== 'CLOSED' && !isDamage ? (
                     <Link
                       to={ROUTES.commandStaffDetections}
                       state={{ selectDetectionId: incident.detectionId }}
@@ -277,6 +288,7 @@ export function CommandStaffIncidentDetailPage() {
               )}
             </Panel>
           </Reveal>
+          ) : null}
 
           <Reveal delayMs={300}>
             <Panel

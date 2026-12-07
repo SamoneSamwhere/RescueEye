@@ -44,10 +44,14 @@ export async function insertIncident(input: {
   })
 }
 
-/** Re-prioritise an incident, or correct its damage type (api/routers/records.py). */
+/** Re-prioritise an incident, correct its damage type, or close it (api/routers/records.py). */
 export async function updateIncidentRecord(
   id: number,
-  patch: { severity?: IncidentPriority; incidentType?: Exclude<IncidentType, 'VICTIM_DETECTED'> },
+  patch: {
+    severity?: IncidentPriority
+    incidentType?: Exclude<IncidentType, 'VICTIM_DETECTED'>
+    status?: 'RESOLVED'
+  },
 ): Promise<IncidentRow> {
   return api.patch<IncidentRow>(`/records/incidents/${id}`, patch)
 }
@@ -55,6 +59,17 @@ export async function updateIncidentRecord(
 export async function getIncidentsByIds(ids: number[]): Promise<IncidentRow[]> {
   if (ids.length === 0) return []
   const { data, error } = await supabase.from('incident').select('*').in('id', ids)
+  if (error) throw error
+  return (data as IncidentRow[]) ?? []
+}
+
+/** An agency's damage incidents. Nobody is dispatched to them, so no mission leads to them. */
+export async function getDamageIncidents(agencyId: number): Promise<IncidentRow[]> {
+  const { data, error } = await supabase
+    .from('incident')
+    .select('*')
+    .eq('agencyId', agencyId)
+    .neq('incidentType', 'VICTIM_DETECTED')
   if (error) throw error
   return (data as IncidentRow[]) ?? []
 }

@@ -63,7 +63,9 @@ export function TeamAutoReplace() {
       const others = membersOfOtherTeams(teams, myTeam.id)
       const incident = incidents.find((i) => i.id === mission.incidentId)
       if (!incident || incident.status === 'CLOSED') continue
-      const where = incidentDetection(detections, incident.detectionId)?.location
+      const target = incidentDetection(detections, incident.detectionId)
+      if (target?.category === 'DAMAGE') continue // responders are only sent to casualties
+      const where = target?.location
       const onThisIncident = new Set(missions.filter((m) => m.incidentId === incident.id).map((m) => m.responderUserId))
       const next = roster
         .filter((c) => c.isAvailable && !memberIds.has(c.id) && !others.has(c.id) && !onThisIncident.has(c.id) && !used.has(c.id))

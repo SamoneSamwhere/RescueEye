@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Sparkles, Video, Image as ImageIcon, ZoomIn } from 'lucide-react'
+import { ImageOff, Sparkles, Video, Image as ImageIcon, ZoomIn } from 'lucide-react'
+import { DEMO_MODE } from '../../lib/demoMode'
 import { DETECTION_CATEGORY_LABEL } from '../../lib/labels'
 import { MockDetectionScene } from './MockDetectionScene'
 import { ZoomableViewer } from './ZoomableViewer'
@@ -20,8 +21,9 @@ interface DetectionMediaPreviewProps {
  * confidence tag) — never mimics the solid, human-authored styling used once a
  * detection is reviewed. Click to open it in a zoomable viewer.
  *
- * Mock detections have no real image, so an illustrated aerial scene stands in
- * (see MockDetectionScene) and the badge says so.
+ * Mock detections (demo mode) have no real image, so an illustrated aerial
+ * scene stands in (see MockDetectionScene) and the badge says so. A real
+ * detection whose picture is gone says that instead: a drawing is not evidence.
  */
 export function DetectionMediaPreview({
   category,
@@ -35,6 +37,8 @@ export function DetectionMediaPreview({
   // A real crop is already centred on the subject, so the frame-relative
   // bounding box would sit in the wrong place over it — the crop *is* the box.
   const showCrop = !!snapshotUrl && !imageFailed
+
+  const unavailable = !showCrop && (!!snapshotUrl || !DEMO_MODE)
 
   const label = showCrop ? 'Detected Frame' : isLiveFeed ? 'Live Feed Frame (mock)' : 'Recorded Frame (mock)'
   const title = `${DETECTION_CATEGORY_LABEL[category]} · ${Math.round(confidence * 100)}% — ${label}`
@@ -55,6 +59,15 @@ export function DetectionMediaPreview({
       </span>
     </div>
   )
+
+  if (unavailable) {
+    return (
+      <div className="flex h-64 w-full flex-col items-center justify-center gap-2 rounded-md border border-border bg-surface-inverse text-sm text-foreground-muted xl:h-auto xl:min-h-32 xl:flex-1">
+        <ImageOff className="size-6" />
+        No picture was kept for this detection
+      </div>
+    )
+  }
 
   return (
     <>

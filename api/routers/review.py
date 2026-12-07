@@ -69,6 +69,12 @@ async def save_detection(
         "mediaAsset": media if isinstance(media, dict) else (existing[0]["mediaAsset"] if existing else None),
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }))
+    if status == "VERIFIED" and isinstance(detection.get("apiDetectionId"), str):
+        from services import detection_store
+        try:
+            detection_store.keep_snapshot(detection["apiDetectionId"], str(agency))
+        except OSError as exc:      # the decision is saved; only its picture is not
+            logger.warning(f"[review] picture of {detection_id} not kept: {exc}")
     # Keep the server's own casualty queue (services/detection_persist.py) in
     # step with what screens save and decide.
     from services import detection_persist
