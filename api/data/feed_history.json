@@ -1,0 +1,17 @@
+[
+ {
+  "id": "6c9127ac8459",
+  "feedId": "feed2",
+  "agencyId": "agency-1",
+  "label": "dji_fly_20261117_144232_0105_1794899105610_video.mp4",
+  "kind": "upload",
+  "source": "Video: fbea29b345f1_dji_fly_20261117_144232_0105_1794899105610_video.mp4",
+  "ingestPath": null,
+  "droneId": null,
+  "startedAt": "2026-12-07T09:20:50.494473+00:00",
+  "endedAt": null,
+  "durationS": null,
+  "recording": null,
+  "mediaId": null
+ }
+]
