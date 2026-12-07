@@ -7,6 +7,7 @@ import { ROUTES } from '../../routes/paths'
 import { MobileTopBar } from './MobileTopBar'
 import { MobileBottomNav } from './MobileBottomNav'
 import { DashboardBackdrop } from './DashboardBackdrop'
+import { PageTransition } from './PageTransition'
 import type { NavItem } from '../../types/nav'
 import type { AppNotification } from '../../types/notification'
 
@@ -46,7 +47,9 @@ export function MobileShell({ navItems, notifications = [], children }: MobileSh
       {/* Bottom padding = the floating nav's height, so the last content clears it. */}
       <main className="relative flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
         <DashboardBackdrop />
-        <div className="relative z-10 min-h-full">{children}</div>
+        <PageTransition>
+          <div className="relative z-10 min-h-full">{children}</div>
+        </PageTransition>
       </main>
       <MobileBottomNav items={navItems} />
     </div>

@@ -200,7 +200,7 @@
      both the public pages and the authenticated dashboard. */
   --animate-fade-in: fade-in 0.2s ease-out both;
   --animate-pop-in: pop-in 0.16s cubic-bezier(0.16, 1, 0.3, 1) both;
-  --animate-page-in: page-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+  --animate-page-in: page-in 250ms cubic-bezier(0.23, 1, 0.32, 1) both;
   --animate-shake: shake 0.4s ease-in-out;
   --animate-step-in: step-in 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
   --animate-auth-slide-left: auth-slide-left 0.4s cubic-bezier(0.16, 1, 0.3, 1) both;
@@ -338,7 +338,7 @@
 @keyframes page-in {
   from {
     opacity: 0;
-    transform: translateY(8px);
+    transform: translateY(24px);
   }
   to {
     opacity: 1;
