@@ -6,7 +6,9 @@ For real agencies this is the one place that decision is made: open Command
 Staff screens get the records over the live socket ("casualty_detected") and
 show them as they are, so the queue is the same on every screen and
 survives a page being closed. Records keep the web app's shape and id scheme
-(src/features/media/useLiveDetections.ts toDetection; "api-track-<id>").
+(src/features/media/useLiveDetections.ts toDetection), with ids
+"api-track-<run>-<id>": track numbers start at 0 again each time the API starts,
+so without the run a new person could be taken for an old record.
 
 A sighting is the same casualty as one already pending review when:
 
@@ -20,8 +22,13 @@ A sighting is the same casualty as one already pending review when:
 
 Otherwise it is a new casualty, up to MAX_PENDING_CASUALTIES pending per
 agency (3; it used to be 1, which hid a second real casualty until the first
-was decided). Past that, new ones wait - logged - rather than flood the queue.
+was decided). Only casualties seen in the last RECENT_S count, towards the limit
+and for merging by place or feed: ones left undecided for weeks used to fill the
+queue for good and hide every new casualty. They stay in Detection Review. Past that, new ones wait - logged - rather than flood the queue.
 A record a commander already verified or rejected is never reopened.
+
+While a casualty stays in view its record follows it: at once for a surer
+sighting, otherwise every REFRESH_S.
 
 Only casualties the detector is >= CASUALTY_REVIEW_CONFIDENCE sure of are
 considered. Only real agencies (numeric ids) are saved; demo agencies' open
@@ -32,8 +39,9 @@ from __future__ import annotations
 import logging
 import math
 import os
+import secrets
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
 from services import live_hub, supabase_db
@@ -44,6 +52,11 @@ CASUALTY_REVIEW_CONFIDENCE = float(os.getenv("CASUALTY_REVIEW_CONFIDENCE", "0.75
 MAX_PENDING_CASUALTIES = int(os.getenv("MAX_PENDING_CASUALTIES", "3"))
 SAME_CASUALTY_RADIUS_M = float(os.getenv("SAME_CASUALTY_RADIUS_M", "120"))
 REACQUIRE_S = float(os.getenv("REACQUIRE_S", "15"))
+# The pop-up uses the same 10 minutes (src/components/detections/currentCasualty.ts).
+RECENT_S = float(os.getenv("CASUALTY_RECENT_S", "600"))
+REFRESH_S = float(os.getenv("CASUALTY_REFRESH_S", "5"))
+
+RUN_ID = secrets.token_hex(3)
 
 
 @dataclass
@@ -54,11 +67,15 @@ class _Pending:
     last_seen: float = 0.0
     lat: float | None = None
     lng: float | None = None
+    seen_at: float = 0.0            # wall clock, so it still means something after a restart
+    saved_at: float = 0.0           # monotonic
+    first_detected_at: str | None = None
+    position: dict = field(default_factory=dict)   # the record's location fields, kept if a later sighting has none
 
 
 # agency id -> {record id: what is known of that pending casualty}
 _pending: dict[str, dict[str, _Pending]] = {}
-# agency id -> {"api-track-<n>": record id} - later tracks merged into a record
+# agency id -> {track key: record id} - later tracks merged into a record
 _alias: dict[str, dict[str, str]] = {}
 
 
@@ -71,9 +88,13 @@ def reset() -> None:
     _damage_seen.clear()
 
 
+def track_key(track_id) -> str:
+    return f"api-track-{RUN_ID}-{track_id}"
+
+
 def record_id(det: dict) -> str:
     tid = det.get("track_id")
-    return f"api-track-{tid}" if tid is not None else f"api-one-{det.get('id')}"
+    return track_key(tid) if tid is not None else f"api-one-{det.get('id')}"
 
 
 def _distance_m(a_lat, a_lng, b_lat, b_lng) -> float:
@@ -126,9 +147,30 @@ async def _load(agency_id: str) -> dict[str, _Pending]:
             if data.get("category") != "CASUALTY":
                 continue
             loc = data.get("location") or {}
-            _pending[agency_id][r["id"]] = _Pending(confidence=float(data.get("confidence") or 0),
-                                                    lat=loc.get("lat"), lng=loc.get("lng"))
+            _pending[agency_id][r["id"]] = _Pending(
+                confidence=float(data.get("confidence") or 0), lat=loc.get("lat"), lng=loc.get("lng"),
+                seen_at=_wall_time(data.get("detectedAt") or r.get("detectedAt")),
+                first_detected_at=data.get("firstDetectedAt") or data.get("detectedAt"), position=_position(data))
     return _pending[agency_id]
+
+
+def _wall_time(iso: str | None) -> float:
+    try:
+        return datetime.fromisoformat((iso or "").replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
+
+
+def _position(detection: dict) -> dict:
+    if not detection.get("location"):
+        return {}
+    return {k: detection.get(k) for k in ("location", "locationSource", "locationAccuracyM")}
+
+
+def _recent(pending: dict[str, _Pending]) -> dict[str, _Pending]:
+    """The pending casualties seen lately; older ones still await review but no longer hold up new ones."""
+    cutoff = time.time() - RECENT_S
+    return {rid: p for rid, p in pending.items() if p.seen_at >= cutoff}
 
 
 def _active_tracks(feed_id: str) -> set[str]:
@@ -136,7 +178,7 @@ def _active_tracks(feed_id: str) -> set[str]:
     try:
         from routers.detect import _streams
         stream = _streams.get(feed_id)
-        return {f"api-track-{t.id}" for t in stream.tracker._tracks} if stream else set()
+        return {track_key(t.id) for t in stream.tracker._tracks} if stream else set()
     except Exception:  # noqa: BLE001 - no tracker means nothing is still being followed
         return set()
 
@@ -146,6 +188,7 @@ def match(pending: dict[str, _Pending], key: str, det: dict, feed_id: str, now: 
     for rid, p in pending.items():
         if p.track_key == key or rid == key:
             return rid
+    pending = _recent(pending)
     lat, lng = det.get("lat"), det.get("lng")
     if lat is not None and lng is not None:
         for rid, p in pending.items():
@@ -192,31 +235,53 @@ async def _one(det: dict, result: dict, feed, agency: str) -> None:
             aliases.pop(key, None)
             return
         aliases[key] = rid
-        p.feed_id, p.track_key, p.last_seen = feed.id, key, now
-        if (detection["confidence"] or 0) <= p.confidence:
-            return                       # the record under review is at least as good
-        detection["id"] = rid
+        p.feed_id, p.track_key, p.last_seen, p.seen_at = feed.id, key, now, time.time()
+        if (detection["confidence"] or 0) > p.confidence or now - p.saved_at >= REFRESH_S:
+            await _refresh(p, rid, detection, agency, now)
+        return
     else:
-        if len(pending) >= MAX_PENDING_CASUALTIES:
-            logger.info(f"[detect-persist] agency {agency}: {len(pending)} casualties already await review; "
+        waiting = len(_recent(pending))
+        if waiting >= MAX_PENDING_CASUALTIES:
+            logger.info(f"[detect-persist] agency {agency}: {waiting} casualties already await review; "
                         f"{key} waits")
             return
         existing = await supabase_db.select("review_detection", id=key)
         if existing and existing[0].get("validationStatus") != "PENDING":
             return                       # already decided by a commander
         rid = key
+    detection["firstDetectedAt"] = detection["detectedAt"]
     await supabase_db.upsert("review_detection", {
         "id": rid, "agencyId": int(agency), "validationStatus": "PENDING",
         "detectedAt": detection["detectedAt"], "data": detection, "mediaAsset": media,
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     })
     loc = detection.get("location") or {}
-    is_new = rid not in pending
     pending[rid] = _Pending(confidence=float(detection["confidence"] or 0), feed_id=feed.id, track_key=key,
-                            last_seen=now, lat=loc.get("lat"), lng=loc.get("lng"))
-    if is_new:
-        logger.info(f"[detect-persist] agency {agency}: casualty {rid} queued for review "
-                    f"({detection['confidence']:.0%}) from {feed.id}")
+                            last_seen=now, lat=loc.get("lat"), lng=loc.get("lng"), seen_at=time.time(), saved_at=now,
+                            first_detected_at=detection["firstDetectedAt"], position=_position(detection))
+    logger.info(f"[detect-persist] agency {agency}: casualty {rid} queued for review "
+                f"({detection['confidence']:.0%}) from {feed.id}")
+    await live_hub.broadcast({"type": "casualty_detected", "detection": detection}, agency)
+
+
+async def _refresh(p: _Pending, rid: str, detection: dict, agency: str, now: float) -> None:
+    """Brings a pending record up to its latest sighting."""
+    detection["id"] = rid
+    detection["firstDetectedAt"] = p.first_detected_at or detection["detectedAt"]
+    if not detection.get("location"):
+        detection.update(p.position)
+    p.saved_at = now                     # before the write: a failing database is retried later, not every pass
+    # Only while still pending: a commander may be deciding on it at this moment.
+    saved = await supabase_db.update_if("review_detection", rid, {
+        "detectedAt": detection["detectedAt"], "data": detection,
+        "updatedAt": datetime.now(timezone.utc).isoformat(),
+    }, validationStatus="PENDING")
+    if saved is None:
+        reviewed(agency, rid)
+        return
+    loc = detection.get("location") or {}
+    p.confidence = float(detection["confidence"] or 0)
+    p.lat, p.lng, p.position = loc.get("lat"), loc.get("lng"), _position(detection)
     await live_hub.broadcast({"type": "casualty_detected", "detection": detection}, agency)
 
 
@@ -240,7 +305,10 @@ def screen_saved(agency_id: str, record_id_: str, detection: dict) -> None:
         return
     loc = detection.get("location") or {}
     pending[record_id_] = _Pending(confidence=float(detection.get("confidence") or 0),
-                                   lat=loc.get("lat"), lng=loc.get("lng"))
+                                   lat=loc.get("lat"), lng=loc.get("lng"),
+                                   seen_at=_wall_time(detection.get("detectedAt")),
+                                   first_detected_at=detection.get("firstDetectedAt") or detection.get("detectedAt"),
+                                   position=_position(detection))
 
 
 # ── Damage ──────────────────────────────────────────────────────────────────

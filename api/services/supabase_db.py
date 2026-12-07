@@ -71,6 +71,13 @@ async def update(table: str, row_id: int, patch: dict) -> dict | None:
     return rows[0] if rows else None
 
 
+async def update_if(table: str, row_id: int | str, patch: dict, **conditions: Any) -> dict | None:
+    """`update`, but only while the row still has these column values; None when it no longer does."""
+    params = {"id": f"eq.{row_id}", **{column: f"eq.{value}" for column, value in conditions.items()}}
+    rows = await _request("PATCH", table, params=params, json=patch, prefer="return=representation")
+    return rows[0] if rows else None
+
+
 async def select_raw(table: str, params: dict[str, Any]) -> list[dict]:
     """A GET with PostgREST query params as given, for filters `select` can't express (ilike, or, ...)."""
     return await _request("GET", table, params=params)

@@ -1,21 +1,22 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { AlertTriangle, ChevronUp, Minus, X } from 'lucide-react'
 import { Button } from '../ui'
 import { useCommandStaffData } from '../../features/command-staff'
 import { useToast } from '../../features/toast'
 import { ROUTES } from '../../routes/paths'
-import { CASUALTY_REVIEW_CONFIDENCE } from '../../features/media/useLiveDetections'
 import { PossibleCasualtyCard } from './PossibleCasualtyCard'
+import { currentCasualty } from './currentCasualty'
 import { cn } from '../../lib/cn'
 import type { Detection } from '../../types/detection'
 
-/** Detector confidence at which a pending casualty interrupts the operator: the same bar as entering review. */
-export const CASUALTY_POPUP_CONFIDENCE = CASUALTY_REVIEW_CONFIDENCE
+/** How often an open pop-up checks whether its casualty is still recent. */
+const RECHECK_MS = 15_000
 
 /**
  * Pops up on every Command Staff page the moment a pending casualty reaches
- * 75% confidence. It used to be a card at the bottom of Live Monitoring, under
+ * 75% confidence, if it was seen in the last 10 minutes (currentCasualty.ts).
+ * A newer casualty takes the card over. It used to be a card at the bottom of Live Monitoring, under
  * the feeds: easy to miss, and invisible from any other page.
  *
  * Not a modal: it sits in a corner so the feed behind it stays watchable, and
@@ -36,19 +37,15 @@ export function CasualtyAlertPopup() {
   // Minimised per casualty: a new casualty always arrives full-size.
   const [minimizedId, setMinimizedId] = useState<string | null>(null)
 
-  const casualty = useMemo(
-    () =>
-      detections
-        .filter(
-          (d) =>
-            d.category === 'CASUALTY' &&
-            d.validationStatus === 'PENDING' &&
-            d.confidence >= CASUALTY_POPUP_CONFIDENCE &&
-            !dismissed.has(d.id),
-        )
-        .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt))[0] ?? null,
-    [detections, dismissed],
-  )
+  // Time alone can make a casualty too old to show, with no data change to re-render for.
+  const [, recheck] = useState(0)
+  const casualty = currentCasualty(detections, dismissed)
+  const casualtyId = casualty?.id
+  useEffect(() => {
+    if (!casualtyId) return
+    const timer = window.setInterval(() => recheck((n) => n + 1), RECHECK_MS)
+    return () => window.clearInterval(timer)
+  }, [casualtyId])
   // Stable, so the card's fade-out timer is not restarted by every data refresh.
   const dismiss = useCallback(
     (id: string) =>

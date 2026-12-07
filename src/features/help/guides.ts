@@ -107,6 +107,7 @@ const COMMAND_STAFF: RoleHelp = {
         'Press – (minimise) if it is covering something you need. It shrinks to a small pill in the corner; click the pill to open it again.',
       ],
       notes: [
+        'It only shows casualties seen in the last 10 minutes, newest first. Older ones stay in Detection Review until you verify or reject them.',
         'The card fades away after 15 seconds. Hovering over it pauses the countdown. A casualty whose card faded is never lost; it waits in Detection Review.',
       ],
     },

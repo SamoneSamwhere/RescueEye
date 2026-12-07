@@ -256,7 +256,9 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
       }
       // A decision already made is never reopened by a later sighting.
       if (known.validationStatus !== 'PENDING') return
-      updateDetection(detection.id, {
+      // The server has saved this already. Saving it from here as well would let a
+      // late copy from one screen overwrite a newer sighting.
+      storeUpdateDetection(detection.id, {
         confidence: detection.confidence,
         boundingBox: detection.boundingBox,
         location: detection.location ?? known.location,
@@ -269,7 +271,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
         locationAccuracyM: detection.locationAccuracyM,
       })
     })
-  }, [realAccount, onServerCasualty, storeAddDetection, updateDetection])
+  }, [realAccount, onServerCasualty, storeAddDetection, storeUpdateDetection])
 
   // Fire-and-forget: the hook pushes into the detection store, which every
   // screen already reads. Its reachability state isn't surfaced yet — worth

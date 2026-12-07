@@ -81,6 +81,8 @@ export const AGENCY_REGISTRATION_STATUS_TONE: Record<AgencyRegistrationStatus, '
 export const CASUALTY_REASON_LABEL: Record<string, string> = {
   posture_from_pose: 'Lying down (side view)',
   posture_from_pose_nadir: 'Lying down (overhead)',
+  posture_from_model: 'Lying down (AI posture check)',
+  partly_buried: 'Partly buried',
   posture_from_bbox: 'Shape only — weak signal',
   posture_foreshortened: 'Posture unreadable at this angle',
   posture_no_torso: 'Torso not visible',
@@ -93,6 +95,11 @@ export const CASUALTY_REASON_LABEL: Record<string, string> = {
   stillness_window_short: 'Still measuring movement',
   stillness_camera_unknown: 'Camera motion unknown',
   stillness_untracked: 'Not tracked across frames',
+  not_moving: 'Not moving',
+  moving: 'Moving',
+  moved_over_window: 'Moved recently',
+  awaiting_second_sighting: 'Seen only once so far',
+  casualty_holding: 'Confirming',
   known_responder: 'Matched a known responder',
   responder_veto_unavailable_no_subject_position: 'No subject position for responder check',
   no_qualifying_signal: 'No qualifying evidence',
@@ -103,5 +110,7 @@ export const CASUALTY_REASON_LABEL: Record<string, string> = {
 export const SUPPORTING_CASUALTY_REASONS = new Set([
   'posture_from_pose',
   'posture_from_pose_nadir',
+  'posture_from_model',
+  'partly_buried',
   'stillness_measured',
 ])

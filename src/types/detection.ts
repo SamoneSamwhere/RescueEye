@@ -53,7 +53,10 @@ export interface Detection {
    * mapped or dispatched to until a position is known.
    */
   location?: DetectionLocation
+  /** When the subject was last seen: a pending casualty's record is refreshed while it stays in view. */
   detectedAt: string
+  /** When it was first found. Only on casualties queued by the server. */
+  firstDetectedAt?: string
   validationStatus: DetectionValidationStatus
   /**
    * Absolute URL of a JPEG crop of what the model saw. Only present on
