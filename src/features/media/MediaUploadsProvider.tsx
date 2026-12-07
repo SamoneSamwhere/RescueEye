@@ -85,7 +85,11 @@ export function MediaUploadsProvider({ children }: { children: ReactNode }) {
         }
         update(id, { status: 'done', progress: 100, message })
       } catch (err) {
-        if (signal.aborted) return
+        if (signal.aborted) {
+          // Cancelled uploads are already off the list; this is for one cut short by a development reload.
+          update(id, { status: 'failed', message: 'The upload was interrupted.' })
+          return
+        }
         update(id, {
           status: 'failed',
           // A direct upload's own errors say what to change; the general text would hide that.

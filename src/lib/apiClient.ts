@@ -125,6 +125,8 @@ export function uploadWithProgress<T>(
   onProgress?: (percent: number) => void,
   /** Another address of the same API (see lib/directUpload.ts). */
   baseUrl: string = API_BASE_URL,
+  /** Fail after this long, so a connection that hangs without an error can be retried. 0: wait forever. */
+  timeoutMs = 0,
 ): { promise: Promise<T>; abort: () => void } {
   const xhr = new XMLHttpRequest()
   const promise = new Promise<T>((resolve, reject) => {
@@ -157,6 +159,8 @@ export function uploadWithProgress<T>(
     xhr.addEventListener('error', () =>
       reject(new ApiError(`Cannot reach the detection API at ${baseUrl}. Check that it is running, and that this page’s origin (${window.location.origin}) is in the API’s ALLOWED_ORIGINS.`, 0)),
     )
+    xhr.timeout = timeoutMs
+    xhr.addEventListener('timeout', () => reject(new ApiError('The upload stopped getting through.', 0)))
     xhr.addEventListener('abort', () => reject(new ApiError('Upload cancelled.', 0)))
     xhr.send(formData)
   })

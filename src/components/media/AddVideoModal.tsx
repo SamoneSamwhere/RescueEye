@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Film, FileText, Upload, X } from 'lucide-react'
 import { Modal, Button } from '../ui'
-import { API_IS_REMOTE, TUNNEL_MAX_BYTES, readDirectUpload, saveDirectUpload } from '../../lib/directUpload'
+import { API_IS_REMOTE, readDirectUpload, saveDirectUpload } from '../../lib/directUpload'
 import type { Drone } from '../../types/drone'
 
 export interface AddVideoUpload {
@@ -25,6 +25,9 @@ export interface AddVideoModalProps {
   /** Hands the upload over; it runs in the background (features/media/MediaUploadsProvider). */
   onUpload: (upload: AddVideoUpload) => void
 }
+
+/** From about this size an upload over the internet takes long enough to mention. */
+const SLOW_UPLOAD_BYTES = 50_000_000
 
 const FIELD_LABEL = 'text-xs font-semibold uppercase tracking-wide text-foreground-secondary'
 const SELECT =
@@ -57,7 +60,7 @@ export function AddVideoModal({
   const [direct, setDirect] = useState(() => initial?.direct ?? (API_IS_REMOTE && readDirectUpload()))
 
   const isDuplicate = file ? existingClips.some((c) => c.name === file.name && c.sizeBytes === file.size) : false
-  const slowUpload = API_IS_REMOTE && !direct && !!file && file.size > TUNNEL_MAX_BYTES
+  const slowUpload = API_IS_REMOTE && !direct && !!file && file.size > SLOW_UPLOAD_BYTES
   const ready = !!file && !!droneId
 
   return (

@@ -2,7 +2,7 @@
  * Sends a large video to the API in parts.
  *
  * The online site reaches the API through a Cloudflare tunnel, which refuses a
- * request over 100 MB. Each part is a small request of its own, sent again if
+ * request over 100 MB or longer than about two minutes. Each part is a small request of its own, sent again if
  * the connection drops, and the API puts them together
  * (api/services/upload_parts.py).
  */
@@ -10,6 +10,9 @@ import { ApiError, api, uploadWithProgress } from './apiClient'
 
 /** Waits before each retry of a part: about half a minute in all. */
 const RETRY_DELAYS_MS = [1_000, 3_000, 8_000, 20_000]
+
+/** Cloudflare has given up on a request by now, so one still open is never going to finish. */
+const PART_TIMEOUT_MS = 130_000
 
 const cancelled = () => new ApiError('Upload cancelled.', 0)
 
@@ -42,7 +45,7 @@ async function sendPart(
     const form = new FormData()
     form.append('offset', String(offset))
     form.append('part', part, 'part')
-    const { promise, abort } = uploadWithProgress<{ received: number }>(path, form, onProgress)
+    const { promise, abort } = uploadWithProgress<{ received: number }>(path, form, onProgress, undefined, PART_TIMEOUT_MS)
     signal.addEventListener('abort', abort, { once: true })
     try {
       await promise
@@ -67,7 +70,7 @@ export async function sendInParts(
     started = await api.post('/media/uploads', { name: file.name, size: file.size, contentType: file.type })
   } catch (err) {
     if (err instanceof ApiError && (err.status === 404 || err.status === 405)) {
-      throw new ApiError('The RescueEye server needs to be updated before it can take videos over 100 MB.', err.status)
+      throw new ApiError('The RescueEye server needs to be updated before it can take large videos.', err.status)
     }
     throw err
   }

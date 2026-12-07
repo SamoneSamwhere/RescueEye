@@ -15,10 +15,12 @@ const PREFERENCE_KEY = 'rescueeye.directUpload'
 const LOCAL_TIMEOUT_MS = 30_000
 
 /**
- * Cloudflare's 100 MB request limit, less a little for the rest of the form.
- * Anything larger is sent in parts (lib/partedUpload.ts).
+ * Largest video sent through the tunnel as one request; anything larger goes in
+ * parts (lib/partedUpload.ts). Cloudflare's 100 MB limit is not what matters
+ * here: it also gives up on a request after about two minutes (error 524), which
+ * at a measured 0.65 MB/s ended an 84 MB upload just before it finished.
  */
-export const TUNNEL_MAX_BYTES = 99_000_000
+export const TUNNEL_MAX_BYTES = 8_000_000
 
 /** True when the API is reached over the internet, so a direct upload could help. */
 export const API_IS_REMOTE = (() => {
