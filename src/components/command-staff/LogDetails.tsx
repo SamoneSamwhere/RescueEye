@@ -25,40 +25,43 @@ interface LogDetailsProps {
 /** The detection behind a log entry: the picture, what the AI saw, and what was decided. */
 export function LogDetails({ detection, incident, reviewerName, isLiveFeed }: LogDetailsProps) {
   return (
-    <div className="flex flex-col gap-4">
+    <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
       <DetectionMediaPreview
         category={detection.category}
         confidence={detection.confidence}
         boundingBox={detection.boundingBox}
         isLiveFeed={isLiveFeed}
         snapshotUrl={detection.snapshotUrl}
+        compact
       />
 
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto text-base font-semibold text-foreground">
-          {DETECTION_CATEGORY_LABEL[detection.category]}
-          {detection.damageClassification ? ` — ${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]}` : ''}
-        </span>
-        {incident ? <PriorityBadge priority={incident.priority} /> : null}
-        <DetectionStatusBadge status={detection.validationStatus} />
-      </div>
+      <div className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="mr-auto text-base font-semibold text-foreground">
+            {DETECTION_CATEGORY_LABEL[detection.category]}
+            {detection.damageClassification ? ` — ${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]}` : ''}
+          </span>
+          {incident ? <PriorityBadge priority={incident.priority} /> : null}
+          <DetectionStatusBadge status={detection.validationStatus} />
+        </div>
 
-      <dl className="flex flex-col divide-y divide-border border-y border-border">
-        <Row label="AI confidence">{Math.round(detection.confidence * 100)}%</Row>
-        <Row label="Seen">{formatDateTime(detection.detectedAt)}</Row>
-        <Row label="Location">
-          {detection.location
-            ? `${detection.location.lat.toFixed(4)}, ${detection.location.lng.toFixed(4)}`
-            : 'Not known'}
-        </Row>
-        {detection.reviewedAt ? (
-          <Row label="Reviewed">
-            {reviewerName ? `${reviewerName}, ` : ''}
-            {formatDateTime(detection.reviewedAt)}
+        <dl className="flex flex-col divide-y divide-border border-y border-border">
+          <Row label="AI confidence">{Math.round(detection.confidence * 100)}%</Row>
+          <Row label="Seen">{formatDateTime(detection.detectedAt)}</Row>
+          <Row label="Location">
+            {detection.location
+              ? `${detection.location.lat.toFixed(4)}, ${detection.location.lng.toFixed(4)}`
+              : 'Not known'}
           </Row>
-        ) : null}
-        {detection.reviewerNotes ? <Row label="Notes">{detection.reviewerNotes}</Row> : null}
-      </dl>
+          {detection.reviewedAt ? (
+            <Row label="Reviewed">
+              {reviewerName ? `${reviewerName}, ` : ''}
+              {formatDateTime(detection.reviewedAt)}
+            </Row>
+          ) : null}
+          {detection.reviewerNotes ? <Row label="Notes">{detection.reviewerNotes}</Row> : null}
+        </dl>
+      </div>
     </div>
   )
 }

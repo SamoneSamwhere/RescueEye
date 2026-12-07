@@ -35,7 +35,7 @@ export function CommandStaffLogsPage() {
         open={selected !== null}
         onClose={close}
         title={selected?.label ?? ''}
-        className="max-w-lg"
+        className="max-w-5xl"
         footer={
           <>
             <Button variant="outline" onClick={close}>

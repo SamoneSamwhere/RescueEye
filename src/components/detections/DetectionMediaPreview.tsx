@@ -13,6 +13,7 @@ interface DetectionMediaPreviewProps {
   isLiveFeed: boolean
   /** Real frame crop from the API; absent on mock detections. */
   snapshotUrl?: string
+  compact?: boolean
 }
 
 /**
@@ -31,6 +32,7 @@ export function DetectionMediaPreview({
   boundingBox,
   isLiveFeed,
   snapshotUrl,
+  compact = false,
 }: DetectionMediaPreviewProps) {
   const [imageFailed, setImageFailed] = useState(false)
   const [zoomOpen, setZoomOpen] = useState(false)
@@ -42,6 +44,7 @@ export function DetectionMediaPreview({
 
   const label = showCrop ? 'Detected Frame' : isLiveFeed ? 'Live Feed Frame (mock)' : 'Recorded Frame (mock)'
   const title = `${DETECTION_CATEGORY_LABEL[category]} · ${Math.round(confidence * 100)}% — ${label}`
+  const frameSize = compact ? 'h-48 lg:h-56' : 'h-64 xl:h-auto xl:min-h-32 xl:flex-1'
 
   const boxOverlay = showCrop ? null : (
     <div
@@ -62,7 +65,7 @@ export function DetectionMediaPreview({
 
   if (unavailable) {
     return (
-      <div className="flex h-64 w-full flex-col items-center justify-center gap-2 rounded-md border border-border bg-surface-inverse text-sm text-foreground-muted xl:h-auto xl:min-h-32 xl:flex-1">
+      <div className={`flex ${frameSize} w-full flex-col items-center justify-center gap-2 rounded-md border border-border bg-surface-inverse text-sm text-foreground-muted`}>
         <ImageOff className="size-6" />
         No picture was kept for this detection
       </div>
@@ -75,7 +78,7 @@ export function DetectionMediaPreview({
         type="button"
         onClick={() => setZoomOpen(true)}
         aria-label={`Zoom in on ${title}`}
-        className="group relative h-64 w-full cursor-zoom-in overflow-hidden rounded-md border border-border bg-surface-inverse text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus xl:h-auto xl:min-h-32 xl:flex-1"
+        className={`group relative ${frameSize} w-full cursor-zoom-in overflow-hidden rounded-md border border-border bg-surface-inverse text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus`}
       >
         {showCrop ? (
           <img
