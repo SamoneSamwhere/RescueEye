@@ -16,8 +16,8 @@ export interface FeedSession {
   startedAt: string
   endedAt: string | null
   durationS: number | null
-  /** Drone streams only: 'recording' while live, then 'saving', 'saved' or 'failed'. */
-  recording: 'recording' | 'saving' | 'saved' | 'failed' | null
+  /** Drone streams only: 'recording' while live, then 'saving', 'saved' or 'failed'; 'removed' once deleted from the library. */
+  recording: 'recording' | 'saving' | 'saved' | 'failed' | 'removed' | null
   mediaId: string | null
   live: boolean
 }
@@ -45,6 +45,7 @@ const RECORDING_TEXT: Record<NonNullable<FeedSession['recording']>, string> = {
   saving: 'Saving to library…',
   saved: 'Saved',
   failed: 'Not saved',
+  removed: 'Removed',
 }
 
 /**

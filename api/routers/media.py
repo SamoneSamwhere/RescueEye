@@ -34,7 +34,7 @@ from starlette.concurrency import run_in_threadpool
 from routers.deps import current_user, require_roles
 from services import auth
 from services import feed_registry as registry
-from services import media_store, upload_parts, video_location
+from services import feed_history, media_store, upload_parts, video_location
 from services.responder_registry import haversine_m
 from services.feed_registry import FeedLimitReached
 from services.media_store import MediaInUse, MediaNotFound, MediaTooLarge, UnsupportedMedia
@@ -452,9 +452,12 @@ async def delete_media(media_id: str, user: auth.Principal = MEDIA_MANAGER):
         pass          # no file to release; delete_media below reports the 404
 
     try:
-        media_store.delete_media(media_id)
+        # Off the event loop: it waits for a locked file to be let go, and a
+        # playback response can only let go of it while the loop is running.
+        await run_in_threadpool(media_store.delete_media, media_id)
     except MediaNotFound as exc:
         raise HTTPException(404, str(exc))
     except MediaInUse as exc:
         raise HTTPException(409, str(exc))
+    feed_history.recording_removed(media_id)
     return {"ok": True, "removed": media_id}

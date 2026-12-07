@@ -70,6 +70,17 @@ def _save(session: dict) -> None:
         _write(sessions)
 
 
+def recording_removed(media_id: str) -> None:
+    """A clip was deleted from the Media Library: its session stays, without a link to it."""
+    with _lock:
+        sessions = _read()
+        gone = [s for s in sessions if s.get("mediaId") == media_id]
+        for s in gone:
+            s["mediaId"], s["recording"] = None, "removed"
+        if gone:
+            _write(sessions)
+
+
 def _source_name(feed) -> str:
     if feed.ingest_path:
         return "Drone live stream"
