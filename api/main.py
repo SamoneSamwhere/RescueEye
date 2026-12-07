@@ -1,5 +1,6 @@
 import logging
 import os
+import secrets
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
@@ -158,6 +159,11 @@ app.include_router(sms_inbound_router.router, prefix="/sms", tags=["sms"])  # pr
 app.include_router(reports_router.router,    prefix="/reports",    tags=["reports"], dependencies=[SIGNED_IN])
 
 
+# Random per run. The online site compares it with the API on its own computer
+# to know they are the same server before uploading to it directly.
+INSTANCE_ID = secrets.token_hex(8)
+
+
 @app.get("/health", tags=["system"])
 async def health():
     # stream_active/stream_source describe the primary feed, preserving the
@@ -166,6 +172,7 @@ async def health():
     return {
         "status":        "ok",
         "service":       "rescueeye-api",
+        "instance":      INSTANCE_ID,
         "version":       "0.3.0",
         "phase":         "3-custom-models",
         "models":        model_info(),

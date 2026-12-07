@@ -157,7 +157,7 @@ export function CommandStaffMediaLibraryPage() {
    * Deliberately does NOT call captureMedia: that fabricates a PENDING
    * detection per upload. Detections come from the AI actually watching it.
    */
-  function handleAddVideo({ file, droneId, incident, captions, simulateLocation }: AddVideoUpload) {
+  function handleAddVideo({ file, droneId, incident, captions, simulateLocation, direct }: AddVideoUpload) {
     upload.mutate(
       {
         file,
@@ -168,6 +168,7 @@ export function CommandStaffMediaLibraryPage() {
         incidentLng: incident?.location.lng,
         captions,
         simulateLocation,
+        direct,
         uploadedBy: session?.id,
         uploadedByName: session?.name,
       },

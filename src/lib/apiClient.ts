@@ -123,10 +123,12 @@ export function uploadWithProgress<T>(
   path: string,
   formData: FormData,
   onProgress?: (percent: number) => void,
+  /** Another address of the same API (see lib/directUpload.ts). */
+  baseUrl: string = API_BASE_URL,
 ): { promise: Promise<T>; abort: () => void } {
   const xhr = new XMLHttpRequest()
   const promise = new Promise<T>((resolve, reject) => {
-    xhr.open('POST', apiUrl(path))
+    xhr.open('POST', `${baseUrl}${path}`)
     const token = getApiToken()
     if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
     xhr.upload.addEventListener('progress', (event) => {
@@ -153,7 +155,7 @@ export function uploadWithProgress<T>(
       reject(new ApiError(detail, xhr.status))
     })
     xhr.addEventListener('error', () =>
-      reject(new ApiError(`Cannot reach the detection API at ${API_BASE_URL}. Check that it is running, and that this page’s origin (${window.location.origin}) is in the API’s ALLOWED_ORIGINS.`, 0)),
+      reject(new ApiError(`Cannot reach the detection API at ${baseUrl}. Check that it is running, and that this page’s origin (${window.location.origin}) is in the API’s ALLOWED_ORIGINS.`, 0)),
     )
     xhr.addEventListener('abort', () => reject(new ApiError('Upload cancelled.', 0)))
     xhr.send(formData)

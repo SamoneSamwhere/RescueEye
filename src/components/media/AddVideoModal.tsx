@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { Film, FileText, MapPin, Upload, X } from 'lucide-react'
 import { Modal, Button } from '../ui'
+import { API_IS_REMOTE, TUNNEL_MAX_BYTES, readDirectUpload, saveDirectUpload } from '../../lib/directUpload'
 import type { Drone } from '../../types/drone'
 import type { GeoPoint } from '../../types/geo'
 
@@ -18,6 +19,8 @@ export interface AddVideoUpload {
   incident?: IncidentOption
   captions?: File
   simulateLocation: boolean
+  /** This computer runs the API: skip the internet. */
+  direct: boolean
 }
 
 export interface AddVideoModalProps {
@@ -68,10 +71,12 @@ export function AddVideoModal({
   const [droneId, setDroneId] = useState<string>('')
   const [incidentId, setIncidentId] = useState<string>('')
   const [simulate, setSimulate] = useState(false)
+  const [direct, setDirect] = useState(() => API_IS_REMOTE && readDirectUpload())
 
   const incident = incidents.find((i) => i.id === incidentId)
   const isDuplicate = file ? existingClips.some((c) => c.name === file.name && c.sizeBytes === file.size) : false
-  const ready = !!file && !!droneId && !uploading
+  const tooLargeForInternet = API_IS_REMOTE && !direct && !!file && file.size > TUNNEL_MAX_BYTES
+  const ready = !!file && !!droneId && !uploading && !tooLargeForInternet
 
   function handleClose() {
     if (uploading) return
@@ -195,6 +200,35 @@ export function AddVideoModal({
         </label>
         ) : null}
 
+        {API_IS_REMOTE ? (
+          <label className="flex items-start gap-2 text-sm text-foreground">
+            <input
+              type="checkbox"
+              checked={direct}
+              onChange={(e) => {
+                setDirect(e.target.checked)
+                saveDirectUpload(e.target.checked)
+              }}
+              disabled={uploading}
+              className="mt-0.5"
+            />
+            <span>
+              This computer runs the RescueEye server
+              <span className="block text-xs text-foreground-muted">
+                Uploads much faster, without using the internet. If the browser asks to access your local network,
+                choose Allow.
+              </span>
+            </span>
+          </label>
+        ) : null}
+
+        {tooLargeForInternet && file ? (
+          <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
+            This video is {Math.round(file.size / 1_000_000)} MB. Videos over 100 MB can only be uploaded from the
+            computer that runs the RescueEye server. Use a smaller copy, or tick the box above if this is that computer.
+          </p>
+        ) : null}
+
         {isDuplicate && !uploading ? (
           <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
             A clip with this name and size is already in the library. Uploading it again will store a second copy.
@@ -239,6 +273,7 @@ export function AddVideoModal({
                 incident,
                 captions: captions ?? undefined,
                 simulateLocation: !!incident && simulate,
+                direct,
               })
             }
           >
