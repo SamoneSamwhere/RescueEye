@@ -27,6 +27,9 @@ export function Sidebar({ navItems, open, onClose, onLogout }: SidebarProps) {
   const { session } = useAuth()
   const settingsRoute = settingsRouteFor(session?.role)
 
+  // Help opens from Settings, so it keeps Settings lit.
+  const inSettings = location.pathname === settingsRoute || location.pathname.endsWith('/help')
+
   const linkClass = (isActive: boolean) =>
     cn(
       'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium motion-safe:transition-colors motion-safe:duration-150',
@@ -127,8 +130,8 @@ export function Sidebar({ navItems, open, onClose, onLogout }: SidebarProps) {
             <Link
               to={settingsRoute}
               onClick={onClose}
-              aria-current={location.pathname === settingsRoute ? 'page' : undefined}
-              className={linkClass(location.pathname === settingsRoute)}
+              aria-current={inSettings ? 'page' : undefined}
+              className={linkClass(inSettings)}
             >
               <Settings className="size-4 shrink-0" />
               <span className="flex-1 truncate whitespace-nowrap">Settings</span>

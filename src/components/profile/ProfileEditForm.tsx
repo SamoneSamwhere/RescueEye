@@ -141,7 +141,7 @@ export function ProfileEditForm({ user, isRealAccount }: { user: ProfileUser; is
           label="Email"
           htmlFor="email"
           error={errors.email}
-          hint={emailChanged ? 'Next time, sign in with this new email.' : 'You sign in with this email.'}
+          hint={emailChanged ? 'Next time, sign in with this new email.' : undefined}
         >
           <Input
             id="email"
@@ -159,7 +159,7 @@ export function ProfileEditForm({ user, isRealAccount }: { user: ProfileUser; is
           label={phoneRequired ? 'Mobile number' : 'Mobile number (optional)'}
           htmlFor="phone"
           error={errors.phone}
-          hint={phoneRequired ? 'Mission alerts are texted to this number.' : 'A Philippine mobile number.'}
+          hint={phoneRequired ? 'Mission alerts are texted here.' : undefined}
         >
           <Input
             id="phone"

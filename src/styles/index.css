@@ -33,7 +33,9 @@
 
   body {
     margin: 0;
-    background-color: var(--color-background);
+    /* The dark --color-background. The dark tokens start below body (RootLayout), and this
+       colour fills the strip kept for the scrollbar, which was white beside a dark page. */
+    background-color: #0b1220;
     color: var(--color-foreground);
     overflow-x: hidden;
     font-synthesis: none;

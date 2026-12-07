@@ -1,12 +1,17 @@
 import { PageHeader } from '../components/layout'
-import { AccountSettings } from '../components/profile'
+import { AccountSettings, HelpSettingsLink, SettingsSection } from '../components/profile'
+import { ROUTES } from '../routes/paths'
 
 export function AgencyAdminSettingsPage() {
   return (
     <>
-      <PageHeader title="Settings" description="Manage your account and security" />
+      <PageHeader title="Settings" />
       <div className="px-4 py-6">
-        <AccountSettings />
+        <AccountSettings>
+          <SettingsSection title="Support">
+            <HelpSettingsLink to={ROUTES.agencyAdminHelp} />
+          </SettingsSection>
+        </AccountSettings>
       </div>
     </>
   )

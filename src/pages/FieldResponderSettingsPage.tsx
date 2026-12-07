@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ChevronRight, CircleHelp } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { MobileShell } from '../components/layout'
-import { AccountSettings, SettingsSection } from '../components/profile'
+import { AccountSettings, HelpSettingsLink, SettingsSection } from '../components/profile'
 import { useAuth } from '../features/auth'
 import { FIELD_RESPONDER_NAV_ITEMS } from '../features/field-responder'
 import { notificationsFor } from '../lib/notifications'
@@ -30,19 +30,7 @@ export function FieldResponderSettingsPage() {
 
         <AccountSettings touch>
           <SettingsSection title="Support">
-            <Link
-              to={ROUTES.fieldResponderHelp}
-              className="flex items-center gap-3 p-4 transition-colors hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
-            >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-foreground-secondary">
-                <CircleHelp className="size-4" />
-              </span>
-              <span className="flex-1">
-                <span className="block text-sm font-medium text-foreground">Help &amp; guides</span>
-                <span className="block text-xs text-foreground-secondary">Mission instructions and app guidance</span>
-              </span>
-              <ChevronRight className="size-4 text-foreground-muted" />
-            </Link>
+            <HelpSettingsLink to={ROUTES.fieldResponderHelp} />
           </SettingsSection>
         </AccountSettings>
       </div>

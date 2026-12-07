@@ -1,4 +1,6 @@
+import { useLayoutEffect } from 'react'
 import type { ReactNode } from 'react'
+import { useLocation } from 'react-router-dom'
 import { useAuth } from '../../features/auth'
 import { useAlerts } from '../../features/alerts'
 import { isDbId } from '../../lib/incidentClassification'
@@ -25,6 +27,12 @@ interface MobileShellProps {
  * two roles have different interaction models, not just different widths.
  */
 export function MobileShell({ navItems, notifications = [], children }: MobileShellProps) {
+  // Every page starts at its top, not where the last one was scrolled to.
+  const { pathname } = useLocation()
+  useLayoutEffect(() => {
+    if (!window.location.hash) window.scrollTo(0, 0)
+  }, [pathname])
+
   // The responder's in-app (DASHBOARD) alerts lead the bell; the full list is the history page.
   const { session } = useAuth()
   const { data: alerts = [] } = useAlerts(session && isDbId(session.id) ? { recipientId: Number(session.id) } : null)

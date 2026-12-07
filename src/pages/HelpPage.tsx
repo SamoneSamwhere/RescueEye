@@ -1,133 +1,154 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import { ArrowLeft, BookOpen, ChevronDown, LifeBuoy, ListOrdered } from 'lucide-react'
-import { PageHeader } from '../components/layout'
-import { Reveal } from '../components/landing/Reveal'
-import { EmptyState, Panel } from '../components/ui'
-import { GuideBody } from '../components/help/GuideCard'
+import { ArrowLeft, Lightbulb } from 'lucide-react'
+import { Card } from '../components/ui'
+import { AccordionItem } from '../components/help/Accordion'
 import { useAuth } from '../features/auth'
 import { HELP_BY_ROLE } from '../features/help/guides'
-import { ROUTES } from '../routes/paths'
+import type { RoleHelp } from '../features/help/guides'
+import { settingsRouteFor } from '../routes/paths'
+import { cn } from '../lib/cn'
+
+type Tab = 'guides' | 'problems' | 'words'
+
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'guides', label: 'How to' },
+  { id: 'problems', label: 'Fix a problem' },
+  { id: 'words', label: 'Words' },
+]
 
 /**
- * Instructions for the signed-in role: the usual order of things, a guide per
- * task, the words RescueEye uses, and what to do when something goes wrong.
+ * Help for the signed-in role. Shows titles first and one answer at a time,
+ * so there is never a page of text to read through.
  * A guide opens from a link like #detection-review.
  */
 export function HelpPage() {
   const { session } = useAuth()
   const { hash } = useLocation()
-  const help = session ? HELP_BY_ROLE[session.role] : undefined
-  const isFieldResponder = session?.role === 'FIELD_RESPONDER'
-  const openId = hash.replace('#', '')
+  const [tab, setTab] = useState<Tab>('guides')
+  const [openId, setOpenId] = useState<string | null>(hash.slice(1) || null)
 
   useEffect(() => {
-    if (openId) document.getElementById(`guide-${openId}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [openId])
+    if (hash) document.getElementById(`guide-${hash.slice(1)}`)?.scrollIntoView({ block: 'start' })
+  }, [hash])
 
-  if (!help) {
-    return (
-      <div className="px-4 py-4">
-        <EmptyState icon={BookOpen} title="No instructions for this account" description="Sign in to see the guide for your role." />
-      </div>
-    )
-  }
+  if (!session) return null
+  const help = HELP_BY_ROLE[session.role]
+  const tabs = TABS.filter(({ id }) => help[id].length > 0)
+  const toggle = (id: string) => setOpenId((current) => (current === id ? null : id))
 
   return (
     <>
-      {isFieldResponder ? (
-        <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
-          <div className="flex items-center gap-1">
-            <Link
-              to={ROUTES.fieldResponderSettings}
-              aria-label="Back to settings"
-              className="-ml-3 flex size-11 items-center justify-center rounded-md text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-            >
-              <ArrowLeft className="size-5" />
-            </Link>
-            <h1 className="text-xl font-semibold tracking-tight text-foreground">Help &amp; guides</h1>
+      <div className="flex items-center gap-1 border-b border-border px-4 py-2">
+        <Link
+          to={settingsRouteFor(session.role) ?? '/'}
+          aria-label="Back to settings"
+          className="-ml-3 flex size-11 items-center justify-center rounded-md text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <ArrowLeft className="size-5" />
+        </Link>
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Help</h1>
+      </div>
+
+      <div className="flex w-full max-w-3xl flex-col gap-6 px-4 py-6">
+        <Flow steps={help.flow} />
+
+        <div className="flex flex-col gap-3">
+          <div role="group" aria-label="Help topics" className="flex gap-1 self-start rounded-lg border border-border bg-surface p-1">
+            {tabs.map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                aria-pressed={tab === id}
+                onClick={() => {
+                  setTab(id)
+                  setOpenId(null)
+                }}
+                className={cn(
+                  'min-h-9 cursor-pointer rounded-md px-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus',
+                  tab === id
+                    ? 'bg-accent text-foreground-inverse'
+                    : 'text-foreground-secondary hover:bg-surface-secondary hover:text-foreground',
+                )}
+              >
+                {label}
+              </button>
+            ))}
           </div>
-          <p className="text-sm text-foreground-secondary">{help.intro}</p>
-        </div>
-      ) : (
-        <PageHeader title="How to use RescueEye" description={help.intro} />
-      )}
 
-      <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-4">
-        <Reveal>
-          <Panel title="Getting started">
-            <ol className="flex flex-col gap-2.5 text-sm">
-              {help.quickStart.map((step, i) => (
-                <li key={i} className="flex gap-3">
-                  <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-accent text-xs font-semibold text-foreground-inverse">
-                    {i + 1}
-                  </span>
-                  <span className="pt-0.5 text-foreground">{step}</span>
-                </li>
-              ))}
-            </ol>
-          </Panel>
-        </Reveal>
-
-        <Reveal delayMs={80}>
-          <Panel title="Step-by-step guides">
-            <div className="flex flex-col divide-y divide-border">
-              {help.guides.map((guide) => (
-                <details
-                  key={guide.id}
-                  id={`guide-${guide.id}`}
-                  open={guide.id === openId}
-                  className="group scroll-mt-20 py-1"
-                >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-md px-1 py-2.5 hover:bg-surface-secondary [&::-webkit-details-marker]:hidden">
-                    <span className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                      <ListOrdered className="size-4 text-accent" />
-                      {guide.title}
-                    </span>
-                    <ChevronDown className="size-4 text-foreground-muted transition-transform group-open:rotate-180" />
-                  </summary>
-                  <div className="px-1 pb-3 pt-1">
-                    <GuideBody guide={guide} />
-                  </div>
-                </details>
-              ))}
-            </div>
-          </Panel>
-        </Reveal>
-
-        {help.glossary.length && !isFieldResponder ? (
-          <Reveal delayMs={160}>
-            <Panel title="Words RescueEye uses">
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
-                {help.glossary.map((entry) => (
-                  <div key={entry.term}>
-                    <dt className="font-semibold text-foreground">{entry.term}</dt>
+          <Card className="overflow-hidden">
+            {tab === 'guides' ? (
+              <ul className="divide-y divide-border">
+                {help.guides.map((guide) => (
+                  <AccordionItem
+                    key={guide.id}
+                    id={`guide-${guide.id}`}
+                    title={guide.title}
+                    icon={guide.icon}
+                    open={openId === guide.id}
+                    onToggle={() => toggle(guide.id)}
+                  >
+                    <ol className="flex list-decimal flex-col gap-1.5 pl-4 text-sm text-foreground-secondary marker:text-foreground-muted">
+                      {guide.steps.map((step) => (
+                        <li key={step} className="pl-1">
+                          {step}
+                        </li>
+                      ))}
+                    </ol>
+                    {guide.tip ? (
+                      <p className="mt-3 flex items-start gap-2 text-sm text-foreground">
+                        <Lightbulb className="mt-px size-4 shrink-0 text-warning" />
+                        {guide.tip}
+                      </p>
+                    ) : null}
+                  </AccordionItem>
+                ))}
+              </ul>
+            ) : tab === 'problems' ? (
+              <ul className="divide-y divide-border">
+                {help.problems.map((entry) => (
+                  <AccordionItem
+                    key={entry.term}
+                    title={entry.term}
+                    open={openId === entry.term}
+                    onToggle={() => toggle(entry.term)}
+                  >
+                    <p className="text-sm text-foreground-secondary">{entry.meaning}</p>
+                  </AccordionItem>
+                ))}
+              </ul>
+            ) : (
+              <dl className="divide-y divide-border text-sm">
+                {help.words.map((entry) => (
+                  <div key={entry.term} className="grid gap-x-4 gap-y-0.5 px-4 py-3 sm:grid-cols-[11rem_1fr]">
+                    <dt className="font-medium text-foreground">{entry.term}</dt>
                     <dd className="text-foreground-secondary">{entry.meaning}</dd>
                   </div>
                 ))}
               </dl>
-            </Panel>
-          </Reveal>
-        ) : null}
-
-        {help.troubleshooting.length ? (
-          <Reveal delayMs={240}>
-            <Panel title="If something goes wrong">
-              <ul className="flex flex-col gap-3 text-sm">
-                {help.troubleshooting.map((entry) => (
-                  <li key={entry.term} className="flex gap-2.5">
-                    <LifeBuoy className="mt-0.5 size-4 shrink-0 text-warning" />
-                    <div>
-                      <p className="font-semibold text-foreground">{entry.term}</p>
-                      <p className="text-foreground-secondary">{entry.meaning}</p>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-            </Panel>
-          </Reveal>
-        ) : null}
+            )}
+          </Card>
+        </div>
       </div>
     </>
+  )
+}
+
+/** The whole job at a glance: an icon and a couple of words per step, joined by a line. */
+function Flow({ steps }: { steps: RoleHelp['flow'] }) {
+  return (
+    <ol aria-label="How it works" className="flex">
+      {steps.map(({ label, icon: Icon }, i) => (
+        <li key={label} className="relative flex min-w-0 flex-1 flex-col items-center gap-2 px-1 text-center">
+          {i > 0 ? (
+            <span aria-hidden="true" className="absolute right-[calc(50%+1.75rem)] top-5 h-px w-[calc(100%-3.5rem)] bg-border-strong" />
+          ) : null}
+          <span className="flex size-10 items-center justify-center rounded-full border border-accent-border bg-accent-subtle text-blue-400">
+            <Icon className="size-4" />
+          </span>
+          <span className="text-xs font-medium text-foreground">{label}</span>
+        </li>
+      ))}
+    </ol>
   )
 }

@@ -17,8 +17,13 @@ const EMPTY = { current: '', next: '', confirm: '' }
 type Values = typeof EMPTY
 type Errors = Partial<Record<keyof Values | 'form', string>>
 
+interface ChangePasswordFormProps {
+  user: Pick<ProfileUser, 'id' | 'email' | 'password'>
+  isRealAccount: boolean
+}
+
 /** Closed until asked for: a password is changed rarely, and three empty boxes look like something to fill in. */
-export function ChangePasswordForm({ user, isRealAccount }: { user: ProfileUser; isRealAccount: boolean }) {
+export function ChangePasswordForm({ user, isRealAccount }: ChangePasswordFormProps) {
   const { updateUser } = useUserStore()
   const { changePassword } = useProfileDatabase()
   const toast = useToast()
