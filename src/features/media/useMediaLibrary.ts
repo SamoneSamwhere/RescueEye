@@ -150,8 +150,11 @@ export function useDeleteMedia() {
   const queryClient = useQueryClient()
   return useMutation({
     mutationFn: (mediaId: string) => api.delete<{ ok: boolean }>(`/media/${mediaId}`),
-    onSuccess: () => {
+    // Settled, not success: the API closes the clip's feed even if the delete then fails.
+    onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: [MEDIA_KEY] })
+      void queryClient.invalidateQueries({ queryKey: ['feeds'] })
+      void queryClient.invalidateQueries({ queryKey: ['feed-history'] })
     },
   })
 }

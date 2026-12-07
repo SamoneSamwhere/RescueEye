@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { PageHeader } from '../components/layout'
 import { Reveal } from '../components/landing/Reveal'
-import { Button } from '../components/ui'
+import { Button, Modal } from '../components/ui'
 import {
   StoredMediaTable,
   AddVideoModal,
@@ -17,7 +17,7 @@ import { useAuth } from '../features/auth'
 import { useCommandStaffData } from '../features/command-staff'
 import { useToast } from '../features/toast'
 import { mockUsers } from '../data/mockUsers'
-import { useFileUnderIncident, useMediaLibrary, useUploadMedia } from '../features/media'
+import { useDeleteMedia, useFileUnderIncident, useMediaLibrary, useUploadMedia } from '../features/media'
 import { useMonitorMedia } from '../features/media/useFeeds'
 import { PageHelpButton } from '../components/help/PageHelpButton'
 import { VIDEO_GEO_METHOD_LABEL } from '../types/media'
@@ -44,6 +44,8 @@ export function CommandStaffMediaLibraryPage() {
   const upload = useUploadMedia()
   const fileUnder = useFileUnderIncident()
   const monitorMedia = useMonitorMedia()
+  const deleteMedia = useDeleteMedia()
+  const [removingClip, setRemovingClip] = useState<StoredMedia | null>(null)
   // Recorded clips play here, in their own section — Live Monitoring is live feeds only.
   const uploadedFeedsRef = useRef<HTMLDivElement>(null)
   const showUploadedFeeds = () => uploadedFeedsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -194,6 +196,25 @@ export function CommandStaffMediaLibraryPage() {
     monitorMedia.mutate(media.id, { onSuccess: showUploadedFeeds })
   }
 
+  function openRemove(media: StoredMedia) {
+    deleteMedia.reset()
+    setRemovingClip(media)
+  }
+
+  function closeRemove() {
+    if (!deleteMedia.isPending) setRemovingClip(null)
+  }
+
+  function confirmRemove() {
+    if (!removingClip) return
+    deleteMedia.mutate(removingClip.id, {
+      onSuccess: () => {
+        toast.success(`${removingClip.original_name} was removed from the library.`, 'Clip removed')
+        setRemovingClip(null)
+      },
+    })
+  }
+
   if (!session) return null
 
   const uploadError = upload.error instanceof Error ? upload.error.message : null
@@ -226,6 +247,7 @@ export function CommandStaffMediaLibraryPage() {
             droneNameById={droneNameById}
             onMonitor={handleMonitor}
             monitoringId={monitorMedia.isPending ? (monitorMedia.variables ?? null) : null}
+            onRemove={openRemove}
             onRetry={() => void library.refetch()}
             missionLabelFor={(media) => {
               const missionId = missionByStoredMediaId.get(media.id)
@@ -289,6 +311,43 @@ export function CommandStaffMediaLibraryPage() {
         onCancelUpload={upload.abort ?? undefined}
       />
 
+      <Modal
+        open={!!removingClip}
+        onClose={closeRemove}
+        title="Remove Clip"
+        footer={
+          <>
+            <Button variant="outline" onClick={closeRemove} disabled={deleteMedia.isPending}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={confirmRemove} disabled={deleteMedia.isPending}>
+              {deleteMedia.isPending ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Removing…
+                </>
+              ) : (
+                'Remove Clip'
+              )}
+            </Button>
+          </>
+        }
+      >
+        {removingClip ? (
+          <div className="flex flex-col gap-3">
+            <p>
+              Remove <strong className="break-all">{removingClip.original_name}</strong> from the library? The video
+              and any frames captured from it are deleted, and it stops playing if it is being monitored. Detections
+              the AI already recorded are kept. This can't be undone.
+            </p>
+            {deleteMedia.error instanceof Error ? (
+              <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg" role="alert">
+                {deleteMedia.error.message}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </>
   )
 }

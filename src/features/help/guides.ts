@@ -146,6 +146,7 @@ const COMMAND_STAFF: RoleHelp = {
         'A video with no GPS is refused unless you tick "simulate it at the incident". Simulated clips are clearly marked.',
         'Large videos can take several minutes to upload on the online site. Keep the page open until it finishes. On the computer that runs the RescueEye server, tick "This computer runs the RescueEye server" to upload much faster.',
         'The Filmed at column shows where each clip was recorded. Click it to see the spot on a map.',
+        'To delete a clip, press the bin icon at the end of its row and confirm. This cannot be undone.',
       ],
     },
     {
