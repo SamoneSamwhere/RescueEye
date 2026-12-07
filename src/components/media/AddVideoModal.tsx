@@ -123,8 +123,8 @@ export function AddVideoModal({
             </Button>
           )}
           <span className="text-xs text-foreground-muted">
-            The location is read from the video's GPS. If the video has none, add the .SRT file DJI saves next to it
-            (turn on Video Captions in DJI Fly).
+            The location is read from the video's GPS. Original DJI Neo and Neo 2 videos already have it. If yours has
+            none, add the .SRT file DJI saves next to it (turn on Video Captions in DJI Fly).
           </span>
         </div>
 

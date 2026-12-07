@@ -137,13 +137,14 @@ const COMMAND_STAFF: RoleHelp = {
       steps: [
         'Open Media Library and press Add Video.',
         'Choose the video file and the drone that recorded it.',
-        'Optional: add the .SRT file DJI saves beside the video (turn on Video Captions in DJI Fly). It holds the drone\'s GPS.',
+        'Original DJI Neo and Neo 2 videos already hold the drone\'s GPS. For other DJI drones, you can add the .SRT file saved beside the video (turn on Video Captions in DJI Fly).',
         'Press Upload. Its progress shows in the corner of the screen while you carry on working. RescueEye then reads where the video was filmed and starts the AI on it straight away.',
         'Casualties it finds appear in Detection Review, placed where the drone was at that moment of the video.',
       ],
       notes: [
         'To file a clip under an open incident, use "File under…" in its Mission column after it has uploaded.',
         'Footage filmed more than 1 km from the incident is refused, so a clip from somewhere else cannot be filed under it.',
+        'Use the original file from the drone. Converting, trimming or sending a video through a chat app usually removes its GPS.',
         'A video with no GPS is still analysed, but its location is unknown. Enter the location by hand when you verify a casualty found in it.',
         'Large videos can take several minutes to upload on the online site. They upload in the background, so you can close the dialog and use other pages. Just don\'t close or reload the tab, or sign out, until it finishes. On the computer that runs the RescueEye server, tick "This computer runs the RescueEye server" to upload much faster.',
         'The Filmed at column shows where each clip was recorded. Click it to see the spot on a map.',

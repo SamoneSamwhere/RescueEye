@@ -80,7 +80,7 @@ export interface VideoGeo {
   lat: number
   lng: number
   source: 'video_metadata' | 'simulated'
-  method: 'dji_srt' | 'srt_file' | 'iso6709' | 'simulated'
+  method: 'dji_srt' | 'srt_file' | 'dji_meta' | 'iso6709' | 'simulated'
   accuracy_m: number
   /** [tSec, lat, lng, altitudeM], one per second, when the clip carries a drone track. */
   track: Array<[number, number, number, number | null]>
@@ -89,6 +89,7 @@ export interface VideoGeo {
 export const VIDEO_GEO_METHOD_LABEL: Record<VideoGeo['method'], string> = {
   dji_srt: "Drone's GPS (flight log in the video)",
   srt_file: "Drone's GPS (DJI .SRT file)",
+  dji_meta: "Drone's GPS (flight log in the video)",
   iso6709: "Camera's GPS tag",
   simulated: 'Simulated at the incident',
 }
