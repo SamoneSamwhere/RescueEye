@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { getIncidentsByIds } from '../db/incidents'
+import { getDamageIncidents, getIncidentsByIds } from '../db/incidents'
 import type { IncidentRow } from '../db/incidents'
 import { detectionCategoryFor, isDbId } from '../lib/incidentClassification'
 import { useIncidentStore } from '../state/IncidentStore'
@@ -26,8 +26,11 @@ const utc = (value: string) => (/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${
  * account are rows in the database; this loads any such incident a mission
  * points at and adds it (with the detection fields the mission screens read:
  * category and location) to the local stores.
+ *
+ * With `damageAgencyId`, that agency's damage incidents are loaded too: they
+ * have no missions to be found through.
  */
-export function useDbIncidentHydration(missions: Mission[]) {
+export function useDbIncidentHydration(missions: Mission[], damageAgencyId?: string) {
   const { incidents, addIncident } = useIncidentStore()
   const { detections, addDetection } = useDetectionStore()
 
@@ -36,20 +39,27 @@ export function useDbIncidentHydration(missions: Mission[]) {
     return [...new Set(missions.map((m) => m.incidentId))].filter((id) => isDbId(id) && !known.has(id)).sort()
   }, [missions, incidents])
 
-  const { data: rows } = useQuery({
+  const { data: missionRows } = useQuery({
     queryKey: ['dbIncidents', missingIds],
     queryFn: () => getIncidentsByIds(missingIds.map(Number)),
     enabled: missingIds.length > 0,
     staleTime: Infinity,
   })
+  const { data: damageRows } = useQuery({
+    queryKey: ['dbDamageIncidents', damageAgencyId],
+    queryFn: () => getDamageIncidents(Number(damageAgencyId)),
+    enabled: !!damageAgencyId,
+    staleTime: Infinity,
+  })
+  const rows = useMemo(() => [...(missionRows ?? []), ...(damageRows ?? [])], [missionRows, damageRows])
 
   useEffect(() => {
-    if (!rows) return
     const knownIncidents = new Set(incidents.map((i) => i.id))
     const knownDetections = new Set(detections.map((d) => d.id))
     for (const row of rows) {
       const incidentId = String(row.id)
       if (knownIncidents.has(incidentId)) continue
+      knownIncidents.add(incidentId)
       const detectionId = `db-incident-${row.id}`
       if (!knownDetections.has(detectionId)) {
         const detection: Detection = {

@@ -10,7 +10,7 @@ and what they contain.
   PATCH /records/drones/{id}               edit it                (same)
   DELETE /records/drones/{id}              remove it              (same)
   POST  /records/incidents                 record a verified incident (Command Staff, own agency)
-  PATCH /records/incidents/{id}            change its priority or damage type (same)
+  PATCH /records/incidents/{id}            change its priority or damage type, or close it (same)
 """
 from __future__ import annotations
 
@@ -277,11 +277,12 @@ class IncidentUpdate(BaseModel):
     severity: str | None = Field(default=None, pattern=r"^(LOW|MEDIUM|HIGH|CRITICAL)$")
     # Command Staff correcting what the damage classifier called it.
     incidentType: str | None = Field(default=None, pattern=r"^(FLOOD|FIRE|STRUCTURAL|UNKNOWN)$")
+    status: str | None = Field(default=None, pattern=r"^RESOLVED$")      # closing it; nothing reopens one
 
 
 @router.patch("/incidents/{incident_id}")
 async def update_incident(incident_id: int, body: IncidentUpdate, user: auth.Principal = COMMAND) -> dict:
-    """Re-prioritise an incident (from the map or its detail page), or correct its damage type."""
+    """Re-prioritise an incident (from the map or its detail page), correct its damage type, or close it."""
     agency = _own_agency(user)
     rows = await _run(supabase_db.select("incident", id=incident_id))
     if not rows or rows[0].get("agencyId") != agency:
@@ -294,9 +295,11 @@ async def update_incident(incident_id: int, body: IncidentUpdate, user: auth.Pri
         if row.get("incidentType") == "VICTIM_DETECTED":
             raise HTTPException(422, "A casualty incident has no damage type to correct.")
         patch["incidentType"] = body.incidentType
+    if body.status is not None:
+        patch["status"] = body.status
     if not patch:
-        raise HTTPException(422, "Nothing to change: send severity and/or incidentType.")
-    if row.get("status") == "CLOSED":
+        raise HTTPException(422, "Nothing to change: send severity, incidentType and/or status.")
+    if row.get("status") in ("RESOLVED", "CLOSED"):
         raise HTTPException(409, "This incident is closed.")
     patch["updatedAt"] = _now()
     updated = await _run(supabase_db.update("incident", incident_id, patch))

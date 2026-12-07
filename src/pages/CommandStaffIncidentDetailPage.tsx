@@ -13,6 +13,7 @@ import { useIncidentTimeline } from '../hooks/useIncidentTimeline'
 import { mockDrones } from '../data/mockDrones'
 import { mockUsers } from '../data/mockUsers'
 import { sourceLabelFor } from '../lib/sourceLabel'
+import { cn } from '../lib/cn'
 import { formatDateTime } from '../lib/formatDateTime'
 import {
   DAMAGE_CLASSIFICATION_LABEL,
@@ -100,8 +101,12 @@ export function CommandStaffIncidentDetailPage() {
 
   // The responders alerted for this incident form its response team. It can
   // be closed once the team is done: someone finished, and nobody is still out.
+  // Damage gets no team (older ones may have one), so it only waits for anyone still out.
+  const isDamage = detection.category === 'DAMAGE'
   const team = responseTeamFor(missions, incident.id)
-  const canClose = team?.status === 'COMPLETED'
+  const canClose = isDamage ? team?.status !== 'ACTIVE' : team?.status === 'COMPLETED'
+
+  const showTeam = !isDamage || !!team
 
   function handleCloseIncident() {
     if (!incident) return
@@ -196,7 +201,8 @@ export function CommandStaffIncidentDetailPage() {
         {/* Side by side on a wide screen: who's on the team on the left, what
             has happened so far on the right. Stacked on a narrow one. Alerting
             responders happens on Detection Review, not here. */}
-        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <div className={cn('grid grid-cols-1 items-start gap-4', showTeam && 'lg:grid-cols-2')}>
+          {showTeam ? (
           <Reveal delayMs={200}>
             <Panel title="Response Team">
               {team ? (
@@ -242,12 +248,12 @@ export function CommandStaffIncidentDetailPage() {
                         .join(', ')}
                     </p>
                   ) : null}
-                  {team.status === 'NEEDS_RESPONDERS' ? (
+                  {team.status === 'NEEDS_RESPONDERS' && !isDamage ? (
                     <p className="text-xs text-foreground-muted">
                       Everyone alerted declined — alert more responders from Detection Review.
                     </p>
                   ) : null}
-                  {incident.status !== 'CLOSED' ? (
+                  {incident.status !== 'CLOSED' && !isDamage ? (
                     <Link
                       to={ROUTES.commandStaffDetections}
                       state={{ selectDetectionId: incident.detectionId }}
@@ -277,6 +283,7 @@ export function CommandStaffIncidentDetailPage() {
               )}
             </Panel>
           </Reveal>
+          ) : null}
 
           <Reveal delayMs={300}>
             <Panel

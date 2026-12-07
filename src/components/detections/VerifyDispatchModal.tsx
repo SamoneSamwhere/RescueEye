@@ -72,7 +72,10 @@ interface VerifyDispatchModalProps {
   hasTeam: boolean
   /** The detection has no position (the drone sent no GPS): ask where the casualty is. */
   needsLocation?: boolean
-  /** Damage only: what the classifier called it. Shows the damage-type choice, set to this. */
+  /**
+   * Damage only: what the classifier called it. Shows the damage-type choice, set to this, and no
+   * responders: damage is verified and prioritised, only casualties are dispatched to.
+   */
   aiDamageLabel?: SceneDamageLabel
   onSubmit: (input: VerifyDispatchSubmit) => void
 }
@@ -130,13 +133,16 @@ export function VerifyDispatchModal({
 
   const selectedCount = candidates.filter((c) => c.isAvailable && selectedIds.includes(c.id)).length
   const isVerify = mode === 'verify'
+  const isDamage = aiDamageLabel !== undefined
 
   function toggle(id: string) {
     setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
   }
 
   function submit() {
-    const responderIds = candidates.filter((c) => c.isAvailable && selectedIds.includes(c.id)).map((c) => c.id)
+    const responderIds = isDamage
+      ? []
+      : candidates.filter((c) => c.isAvailable && selectedIds.includes(c.id)).map((c) => c.id)
     onSubmit({
       priority,
       notes,
@@ -147,7 +153,9 @@ export function VerifyDispatchModal({
     })
   }
 
-  const submitLabel = isVerify
+  const submitLabel = isDamage
+    ? 'Verify Damage'
+    : isVerify
     ? selectedCount > 0
       ? `Verify & Alert ${selectedCount} ${selectedCount === 1 ? 'Responder' : 'Responders'}`
       : 'Verify Without Alerting'
@@ -157,7 +165,7 @@ export function VerifyDispatchModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={isVerify ? 'Verify & Dispatch' : 'Alert Responders'}
+      title={isDamage ? 'Verify Damage' : isVerify ? 'Verify & Dispatch' : 'Alert Responders'}
       className="max-w-2xl"
       footer={
         <>
@@ -188,14 +196,14 @@ export function VerifyDispatchModal({
                   value={notes}
                   onChange={(event) => setNotes(event.target.value)}
                   rows={2}
-                  placeholder="What did you see? Anything responders should know?"
+                  placeholder={isDamage ? 'What did you see?' : 'What did you see? Anything responders should know?'}
                   className="w-full resize-none rounded-md border border-border-strong bg-surface-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 />
               </div>
 
               {askLocation ? (
                 <fieldset>
-                  <legend className="mb-1 text-sm font-medium text-foreground">Where is the casualty?</legend>
+                  <legend className="mb-1 text-sm font-medium text-foreground">Where is the {isDamage ? 'damage' : 'casualty'}?</legend>
                   <p className="mb-1.5 text-xs text-foreground-secondary">
                     The drone sent no GPS for this detection. Enter the location (from the pilot, radio, or the map) to
                     create the incident.
@@ -285,6 +293,7 @@ export function VerifyDispatchModal({
           </section>
         ) : null}
 
+        {isDamage ? null : (
         <div className="flex shrink-0 flex-col gap-2">
           {myTeam ? (
             <TeamSummary team={myTeam} candidates={candidates} selectedIds={selectedIds} suggestedTeam={suggestedTeam} />
@@ -318,6 +327,7 @@ export function VerifyDispatchModal({
             <ResponderSelectionPanel candidates={candidates} selectedIds={selectedIds} onToggle={toggle} hasTeam={hasTeam} />
           ) : null}
         </div>
+        )}
       </div>
     </Modal>
   )

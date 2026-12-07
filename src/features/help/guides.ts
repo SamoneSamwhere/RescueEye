@@ -117,16 +117,17 @@ const COMMAND_STAFF: RoleHelp = {
       steps: [
         'Open Detection Review and pick a detection from the queue on the right.',
         'Check the photo and the AI output: confidence, location, suggested priority and suggested team.',
-        'If it is real, press Verify & Dispatch. Add notes and check the priority. The nearest team is already chosen: its available members will be alerted.',
+        'If a casualty is real, press Verify & Dispatch. Add notes and check the priority. The nearest team is already chosen: its available members will be alerted.',
         'If the casualty needs more people than the team has, the nearest free responders are added as backup. They join the team.',
         'Press the confirm button. To alert different people, open "Change who is alerted" first.',
+        'If damage is real, press Verify Damage. Confirm the damage type and the priority. No one is dispatched: responders are only sent to casualties.',
         'If it is wrong, press Reject and say why. This helps improve the AI.',
       ],
       notes: [
         'No team near the casualty? Tick responders by hand. Teams appear on their own once 3 available responders are close together.',
         'Suggested Team estimates how many responders this casualty needs (for example 4 or more when someone is partly buried). It comes from the Jev AI model, or from simple rules when there is no internet. It is only a suggestion; you decide.',
         'A detection with no location cannot be verified. Fix the drone\'s position first (see "I\'m flying it").',
-        'You can verify without alerting anyone and alert responders later from the same screen.',
+        'You can verify a casualty without alerting anyone and alert responders later from the same screen.',
       ],
     },
     {

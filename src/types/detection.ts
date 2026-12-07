@@ -82,6 +82,8 @@ export interface Detection {
   reviewedByUserId?: string
   reviewedAt?: string
   reviewerNotes?: string
+  /** The incident it became when verified, so the two find each other again after a reload. */
+  incidentId?: string
   /** Damage only: what the classifier said, kept when Command Staff corrected it at review. */
   aiDamageLabel?: SceneDamageLabel
   /**

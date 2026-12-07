@@ -193,22 +193,34 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
   const { getDronesByAgency, createDrone, updateDrone: updateDbDrone, deleteDrone } = useDroneDatabase()
   const toast = useToast()
   // Incidents saved to the database are only in memory where they were verified;
-  // after a reload, missions (from the API) still point at them.
-  useDbIncidentHydration(allMissions)
+  // after a reload, missions (from the API) still point at them. Damage has no
+  // missions, so the agency's damage incidents are loaded by agency instead.
+  useDbIncidentHydration(allMissions, realAccount ? agencyId : undefined)
 
   const mediaAssets = useMemo(
     () => allMediaAssets.filter((m) => m.agencyId === agencyId),
     [allMediaAssets, agencyId],
   )
-  const detections = useMemo(
-    () =>
-      allDetections.filter((detection) => {
-        const media = mediaAssets.find((asset) => asset.id === detection.mediaAssetId)
-        return media?.agencyId === agencyId
-      }),
-    [allDetections, mediaAssets, agencyId],
-  )
-  const incidents = useMemo(() => allIncidents.filter((i) => i.agencyId === agencyId), [allIncidents, agencyId])
+  // An incident loaded from the database comes with a bare stand-in detection
+  // (useDbIncidentHydration); use the saved one it was verified from when there is one.
+  const incidents = useMemo(() => {
+    const verifiedFrom = new Map(allDetections.flatMap((d) => (d.incidentId ? [[d.incidentId, d.id] as const] : [])))
+    return allIncidents
+      .filter((i) => i.agencyId === agencyId)
+      .map((i) => {
+        const detectionId = verifiedFrom.get(i.id)
+        return detectionId && detectionId !== i.detectionId ? { ...i, detectionId } : i
+      })
+  }, [allIncidents, allDetections, agencyId])
+  const detections = useMemo(() => {
+    const behindIncidents = new Set(incidents.map((i) => i.detectionId))
+    return allDetections.filter((detection) => {
+      // A stand-in has no media asset; it belongs here through its incident.
+      if (behindIncidents.has(detection.id)) return true
+      const media = mediaAssets.find((asset) => asset.id === detection.mediaAssetId)
+      return media?.agencyId === agencyId
+    })
+  }, [allDetections, mediaAssets, incidents, agencyId])
 
   // ── Live detection ingest ───────────────────────────────────────────────────
   // Detections are scoped to an agency through their media asset, so real API
@@ -429,7 +441,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     // An incident is a place responders go. With no position there is nowhere
     // to send them, so the detection stays pending (it can still be rejected).
     if (!hasLocation(detection)) {
-      throw new Error('This detection has no location (the drone sent no GPS). Enter where the casualty is to verify it.')
+      throw new Error('This detection has no location (the drone sent no GPS). Enter where it is to verify it.')
     }
 
     // A real account records the incident in the database first, and uses its
@@ -458,6 +470,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
       reviewedByUserId: session.id,
       reviewedAt: nowIso,
       reviewerNotes: notes.trim() || undefined,
+      incidentId: newIncidentId,
     })
 
     const newIncident: Incident = {
@@ -533,6 +546,8 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
    * lib/responseTeams.ts): the first dispatch forms the team, and dispatching
    * more responders later adds them to it. Anyone already on an active mission
    * is skipped, so nobody is working two incidents at once.
+   *
+   * Casualties only: damage is verified and prioritised, never dispatched to.
    */
   function dispatchResponders(
     incidentId: string,
@@ -540,6 +555,10 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     detectionId?: string,
     team?: { id: string; name: string },
   ): Mission[] {
+    const sourceId = detectionId ?? allIncidents.find((i) => i.id === incidentId)?.detectionId
+    const sourceDetection = allDetections.find((d) => d.id === sourceId)
+    if (sourceDetection?.category === 'DAMAGE') return []
+
     const busy = new Set(
       allMissions.filter((m) => ACTIVE_MISSION_STATUSES.has(m.status)).map((m) => m.responderUserId),
     )
@@ -587,8 +606,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
 
     const recipients = toDispatch.filter(isDbId)
     if (realAlerts && session && recipients.length > 0) {
-      const sourceId = detectionId ?? allIncidents.find((i) => i.id === incidentId)?.detectionId
-      const sourceDetection = allDetections.find((d) => d.id === sourceId)
       dispatchAlerts({
         incidentId: Number(incidentId),
         recipientIds: recipients.map(Number),
@@ -608,10 +625,15 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     return newMissions
   }
 
-  /** Mission completed -> Command Staff confirms the incident is resolved -> Close incident. Never deletes the record. */
+  /** Command Staff confirm the incident is resolved (for a casualty, once its missions are done). Never deletes the record. */
   function closeIncident(incidentId: string) {
     if (!session) return
     updateIncident(incidentId, { status: 'CLOSED', closedByUserId: session.id, closedAt: now().toISOString() })
+    if (isDbId(incidentId) && realAccount) {
+      updateIncidentRecord(Number(incidentId), { status: 'RESOLVED' }).catch(() => {
+        toast.error('It is closed on this screen but could not be saved, so it will be open again after a refresh.', 'Not saved')
+      })
+    }
   }
 
   /** Another of the agency's drones already uses this serial (case-insensitive). */

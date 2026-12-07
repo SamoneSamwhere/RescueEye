@@ -90,6 +90,14 @@ def test_priority_rules(db, hub, client):
     assert client.patch("/records/incidents/504", json={"incidentType": "FLOOD"}, headers=headers()).status_code == 422
 
 
+def test_closing_an_incident_is_saved_and_final(db, hub, client):
+    _incident(db)
+    assert client.patch("/records/incidents/501", json={"status": "OPEN"}, headers=headers()).status_code == 422
+    assert client.patch("/records/incidents/501", json={"status": "RESOLVED"}, headers=headers()).status_code == 200
+    assert db.tables["incident"][0]["status"] == "RESOLVED"
+    assert client.patch("/records/incidents/501", json={"severity": "LOW"}, headers=headers()).status_code == 409
+
+
 # ── Damage review ────────────────────────────────────────────────────────────
 
 class _Feed:
