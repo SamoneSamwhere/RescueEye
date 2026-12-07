@@ -12,7 +12,7 @@ import {
 } from '../components/media'
 import { UploadedFeedsSection } from '../components/media/UploadedFeedsSection'
 import { FeedHistoryPanel } from '../components/media/FeedHistoryPanel'
-import type { AddVideoUpload, IncidentOption, MediaFilters } from '../components/media'
+import type { AddVideoUpload, MediaFilters } from '../components/media'
 import { useAuth } from '../features/auth'
 import { useCommandStaffData } from '../features/command-staff'
 import { useToast } from '../features/toast'
@@ -110,7 +110,7 @@ export function CommandStaffMediaLibraryPage() {
    * Open incidents footage can be filed under. The location is the verified
    * detection's: the API checks the video was filmed near it.
    */
-  const incidentOptions = useMemo<IncidentOption[]>(
+  const incidentOptions = useMemo(
     () =>
       incidents
         .filter((i) => i.status !== 'CLOSED')
@@ -283,7 +283,6 @@ export function CommandStaffMediaLibraryPage() {
           initial={uploads.editing?.request}
           error={uploads.editing?.message}
           drones={drones}
-          incidents={incidentOptions}
           existingClips={existingClips}
           onUpload={handleAddVideo}
         />
