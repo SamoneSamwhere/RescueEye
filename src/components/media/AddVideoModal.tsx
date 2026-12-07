@@ -75,8 +75,8 @@ export function AddVideoModal({
 
   const incident = incidents.find((i) => i.id === incidentId)
   const isDuplicate = file ? existingClips.some((c) => c.name === file.name && c.sizeBytes === file.size) : false
-  const tooLargeForInternet = API_IS_REMOTE && !direct && !!file && file.size > TUNNEL_MAX_BYTES
-  const ready = !!file && !!droneId && !uploading && !tooLargeForInternet
+  const slowUpload = API_IS_REMOTE && !direct && !!file && file.size > TUNNEL_MAX_BYTES
+  const ready = !!file && !!droneId && !uploading
 
   function handleClose() {
     if (uploading) return
@@ -215,17 +215,17 @@ export function AddVideoModal({
             <span>
               This computer runs the RescueEye server
               <span className="block text-xs text-foreground-muted">
-                Uploads much faster, without using the internet. If the browser asks to access your local network,
-                choose Allow.
+                Leave this unticked on any other computer. Uploads much faster, without using the internet. If the
+                browser asks to access your local network, choose Allow.
               </span>
             </span>
           </label>
         ) : null}
 
-        {tooLargeForInternet && file ? (
-          <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
-            This video is {Math.round(file.size / 1_000_000)} MB. Videos over 100 MB can only be uploaded from the
-            computer that runs the RescueEye server. Use a smaller copy, or tick the box above if this is that computer.
+        {slowUpload && file ? (
+          <p className="text-xs text-foreground-muted">
+            This video is {Math.round(file.size / 1_000_000)} MB, so uploading it may take several minutes. Keep this
+            page open until it finishes.
           </p>
         ) : null}
 
