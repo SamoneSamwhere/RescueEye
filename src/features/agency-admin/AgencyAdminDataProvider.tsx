@@ -56,7 +56,8 @@ interface AgencyAdminDataContextValue {
   incidentHistory: IncidentHistoryItem[]
   isLoading: boolean
   createUser: (input: CreateUserInput) => Promise<CreateUserResult>
-  setUserStatus: (userId: string, status: UserAccountStatus) => Promise<void>
+  /** False when it could not be saved. */
+  setUserStatus: (userId: string, status: UserAccountStatus) => Promise<boolean>
 }
 
 const AgencyAdminDataContext = createContext<AgencyAdminDataContextValue | undefined>(undefined)
@@ -174,8 +175,9 @@ export function AgencyAdminDataProvider({ children }: { children: ReactNode }) {
   }
 
   async function setUserStatus(userId: string, status: UserAccountStatus) {
-    await setStaffActive(Number(userId), status === 'ACTIVE')
-    await refresh()
+    const ok = await setStaffActive(Number(userId), status === 'ACTIVE')
+    if (ok) await refresh()
+    return ok
   }
 
   return (

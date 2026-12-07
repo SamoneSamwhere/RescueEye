@@ -14,12 +14,12 @@ interface AgencyDocumentCardProps {
 export function AgencyDocumentCard({ label, required, document, onView }: AgencyDocumentCardProps) {
   if (!document) {
     return (
-      <div className="flex flex-col gap-2 rounded-md border border-dashed border-danger-border bg-danger-bg/40 px-3 py-3">
+      <div className="flex flex-col gap-2 rounded-md border border-dashed border-danger/60 bg-danger/10 px-3 py-3">
         <div className="flex items-start justify-between gap-2">
           <p className="text-sm font-medium text-foreground">{label}</p>
           {required ? <Badge tone="danger">Missing</Badge> : <Badge tone="neutral">Not submitted</Badge>}
         </div>
-        <div className="flex flex-1 flex-col items-center justify-center gap-1 py-4 text-center text-danger-fg">
+        <div className="flex flex-1 flex-col items-center justify-center gap-1 py-4 text-center text-red-400">
           <AlertTriangle className="size-5" />
           <p className="text-xs">{required ? 'Required document not submitted' : 'Optional document not submitted'}</p>
         </div>

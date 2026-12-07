@@ -1,3 +1,4 @@
+import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import type { DroneRegistrationData } from './types'
 
 export const SERIAL_MIN_LENGTH = 4
@@ -26,22 +27,26 @@ export function serialNumberProblem(serial: string, existing: string[]): string 
   return null
 }
 
+/** Fields inside the collapsed "More details", so the form can open it when one has a problem. */
+export const MORE_DETAILS_FIELDS = ['registration-number', 'date-acquired']
+
 /**
- * Only the name (the drone's callsign and stream path) and serial number are
- * needed; everything else is for the record. `inMore` says the problem is in
- * the collapsed "More details" fields, so the form can open them.
+ * The problems with a drone's details, by field id. Only the name (the drone's
+ * callsign and stream path) and serial number are needed; everything else is
+ * for the record.
  */
 export function validateDetails(
   data: DroneRegistrationData,
   existingSerials: string[],
   existingRegNums: string[],
-): { message: string; inMore: boolean } | null {
-  if (!data.name.trim()) return { message: 'Drone name is required.', inMore: false }
+): FieldErrors {
+  const errors: FieldErrors = {}
+  if (!data.name.trim()) errors['drone-name'] = 'Drone name is required.'
   const serialProblem = serialNumberProblem(data.serialNumber, existingSerials)
-  if (serialProblem) return { message: serialProblem, inMore: false }
+  if (serialProblem) errors['serial-number'] = serialProblem
   if (data.registrationNumber && existingRegNums.includes(data.registrationNumber.trim())) {
-    return { message: 'This registration number is already in use.', inMore: true }
+    errors['registration-number'] = 'This registration number is already in use.'
   }
-  if (!data.dateAcquired) return { message: 'Date acquired is required.', inMore: true }
-  return null
+  if (!data.dateAcquired) errors['date-acquired'] = 'Date acquired is required.'
+  return errors
 }

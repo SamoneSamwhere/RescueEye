@@ -8,12 +8,26 @@ interface ModalProps {
   open: boolean
   onClose: () => void
   title: string
+  /** A small line under the title. */
+  description?: ReactNode
   children: ReactNode
+  /** Stays in place under the body, which scrolls when the window is too short for it. */
   footer?: ReactNode
+  /** Off while something layered on top (a document viewer) owns the Escape key. */
+  closeOnEscape?: boolean
   className?: string
 }
 
-export function Modal({ open, onClose, title, children, footer, className }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  description,
+  children,
+  footer,
+  closeOnEscape = true,
+  className,
+}: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
   // Read through a ref so a parent passing a fresh onClose each render does not
   // re-run the effect below — that re-run refocuses the dialog and, for a form
@@ -24,19 +38,22 @@ export function Modal({ open, onClose, title, children, footer, className }: Mod
   })
 
   useEffect(() => {
-    if (!open) return
+    if (!open || !closeOnEscape) return
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCloseRef.current()
     }
     document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [open, closeOnEscape])
 
+  useEffect(() => {
+    if (!open) return
     // Move keyboard focus into the dialog and stop the page from scrolling behind it.
     dialogRef.current?.focus()
     const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
 
     return () => {
-      document.removeEventListener('keydown', handleKeyDown)
       document.body.style.overflow = previousOverflow
     }
   }, [open])
@@ -59,14 +76,17 @@ export function Modal({ open, onClose, title, children, footer, className }: Mod
         aria-label={title}
         tabIndex={-1}
         className={cn(
-          'w-full rounded-lg border border-border bg-surface shadow-modal focus:outline-none motion-safe:animate-pop-in',
+          'flex max-h-full w-full flex-col rounded-lg border border-border bg-surface shadow-modal focus:outline-none motion-safe:animate-pop-in',
           // cn() does not resolve conflicting utilities, so the default width only applies when the caller gave none.
           !className?.includes('max-w-') && 'max-w-md',
           className,
         )}
       >
-        <div className="flex items-center justify-between border-b border-border px-4 py-3">
-          <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+            {description ? <div className="mt-0.5 text-xs text-foreground-muted">{description}</div> : null}
+          </div>
           <button
             type="button"
             onClick={onClose}
@@ -76,9 +96,9 @@ export function Modal({ open, onClose, title, children, footer, className }: Mod
             <X className="size-4" />
           </button>
         </div>
-        <div className="px-4 py-3 text-sm text-foreground">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-sm text-foreground">{children}</div>
         {footer ? (
-          <div className="flex items-center justify-end gap-2 border-t border-border px-4 py-3">{footer}</div>
+          <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-3">{footer}</div>
         ) : null}
       </div>
     </div>,

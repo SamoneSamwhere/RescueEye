@@ -88,6 +88,7 @@ export function DocumentUploadField({
 
   return (
     <div
+      data-field
       title={tooltip}
       className="rounded-lg has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-focus"
       onDragOver={(event) => {
@@ -137,8 +138,8 @@ export function DocumentUploadField({
                   : 'border-border-strong bg-surface-secondary hover:border-accent-border hover:bg-accent-subtle',
           )}
         >
-          {/* Required and still empty: a red tag the applicant cannot miss. */}
-          {required ? (
+          {/* Required and still empty: a red tag the applicant cannot miss. The message replaces it. */}
+          {required && !error ? (
             <span className="absolute left-1.5 top-1.5 rounded-sm bg-danger px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-white">
               Required
             </span>

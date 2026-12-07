@@ -1,13 +1,13 @@
 import { useState } from 'react'
 import { PageHeader } from '../components/layout'
 import { Reveal } from '../components/landing/Reveal'
-import { Drawer } from '../components/ui'
+import { Modal } from '../components/ui'
 import { AgencyReviewActions, AgencyReviewDetails, AgencyValidationList } from '../components/system-admin'
 import { useSystemAdminData } from '../features/system-admin'
 
 export function SystemAdminAgencyValidationPage() {
   const { agencies, resubmitAgency } = useSystemAdminData()
-  // The registration open in the side panel. Kept by id, so the panel shows
+  // The registration being reviewed. Kept by id, so the window shows
   // the agency's new status the moment a decision is recorded.
   const [openId, setOpenId] = useState<string | null>(null)
   const [viewerOpen, setViewerOpen] = useState(false)
@@ -41,16 +41,23 @@ export function SystemAdminAgencyValidationPage() {
         </Reveal>
       </div>
 
-      <Drawer
+      <Modal
         open={openAgency !== null}
         onClose={() => setOpenId(null)}
         closeOnEscape={!viewerOpen}
         title={openAgency?.name ?? ''}
         description={openAgency ? `Registration ID: ${openAgency.id}` : undefined}
-        footer={openAgency ? <AgencyReviewActions key={openAgency.id} agency={openAgency} onDone={() => setOpenId(null)} /> : null}
+        className="max-w-3xl"
+        footer={
+          openAgency ? (
+            <div className="w-full">
+              <AgencyReviewActions key={openAgency.id} agency={openAgency} onDone={() => setOpenId(null)} />
+            </div>
+          ) : null
+        }
       >
         {openAgency ? <AgencyReviewDetails agency={openAgency} compact onViewerOpenChange={setViewerOpen} /> : null}
-      </Drawer>
+      </Modal>
     </>
   )
 }

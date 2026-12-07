@@ -9,6 +9,7 @@ import {
   fetchBarangays,
 } from '../../lib/psgc'
 import { cn } from '../../lib/cn'
+import type { FieldErrors } from '../../hooks/useFieldErrors'
 
 export interface PhilippineAddressValue {
   regionCode: string
@@ -35,11 +36,13 @@ export const EMPTY_PHILIPPINE_ADDRESS: PhilippineAddressValue = {
 interface PhilippineAddressFieldsProps {
   value: PhilippineAddressValue
   onChange: (value: PhilippineAddressValue) => void
+  /** Keyed by the selects' ids: address-region, address-province, address-city, address-barangay. */
+  errors?: FieldErrors
   className?: string
 }
 
 const selectClasses =
-  'h-9 w-full rounded-md border border-border-strong bg-surface px-2 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60'
+  'h-9 w-full rounded-md border border-border-strong bg-surface px-2 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-60 aria-[invalid=true]:border-danger'
 
 /**
  * Region -> Province -> City/Municipality -> Barangay cascading picker backed
@@ -54,7 +57,7 @@ const selectClasses =
  * profile, agency, or any other address form — by giving it a value/onChange
  * pair, same as a controlled input.
  */
-export function PhilippineAddressFields({ value, onChange, className }: PhilippineAddressFieldsProps) {
+export function PhilippineAddressFields({ value, onChange, errors = {}, className }: PhilippineAddressFieldsProps) {
   const regions = usePsgcList('regions', fetchRegions)
 
   const provinces = usePsgcList(value.regionCode ? `provinces:${value.regionCode}` : null, () =>
@@ -122,9 +125,10 @@ export function PhilippineAddressFields({ value, onChange, className }: Philippi
 
   return (
     <div className={cn('grid grid-cols-1 gap-3 @sm:grid-cols-2', className)}>
-      <Field label="Region" htmlFor="address-region" error={regions.status === 'error' ? regions.error : undefined}>
+      <Field label="Region" htmlFor="address-region" error={(regions.status === 'error' ? regions.error : null) ?? errors['address-region']}>
         <LevelSelect
           id="address-region"
+          invalid={!!errors['address-region']}
           value={value.regionCode}
           onChange={handleRegionChange}
           state={regions}
@@ -136,7 +140,7 @@ export function PhilippineAddressFields({ value, onChange, className }: Philippi
       <Field
         label="Province"
         htmlFor="address-province"
-        error={provinces.status === 'error' ? provinces.error : undefined}
+        error={(provinces.status === 'error' ? provinces.error : null) ?? errors['address-province']}
         hint={
           !regions.error && value.regionCode && !hasProvinceLevel
             ? 'This region has no provinces — pick the city/municipality directly.'
@@ -148,6 +152,7 @@ export function PhilippineAddressFields({ value, onChange, className }: Philippi
         ) : (
           <LevelSelect
             id="address-province"
+            invalid={!!errors['address-province']}
             value={value.provinceCode}
             onChange={handleProvinceChange}
             state={provinces}
@@ -158,9 +163,10 @@ export function PhilippineAddressFields({ value, onChange, className }: Philippi
         )}
       </Field>
 
-      <Field label="City / Municipality" htmlFor="address-city" error={cities.status === 'error' ? cities.error : undefined}>
+      <Field label="City / Municipality" htmlFor="address-city" error={(cities.status === 'error' ? cities.error : null) ?? errors['address-city']}>
         <LevelSelect
           id="address-city"
+          invalid={!!errors['address-city']}
           value={value.cityCode}
           onChange={handleCityChange}
           state={cities}
@@ -170,9 +176,10 @@ export function PhilippineAddressFields({ value, onChange, className }: Philippi
         />
       </Field>
 
-      <Field label="Barangay" htmlFor="address-barangay" error={barangays.status === 'error' ? barangays.error : undefined}>
+      <Field label="Barangay" htmlFor="address-barangay" error={(barangays.status === 'error' ? barangays.error : null) ?? errors['address-barangay']}>
         <LevelSelect
           id="address-barangay"
+          invalid={!!errors['address-barangay']}
           value={value.barangayCode}
           onChange={handleBarangayChange}
           state={barangays}
@@ -196,14 +203,16 @@ interface LevelSelectProps {
   onChange: (code: string) => void
   state: { status: 'idle' | 'loading' | 'error' | 'ready'; items: LevelOption[]; error: string | null }
   placeholder: string
+  invalid?: boolean
   disabled?: boolean
   onRetry: () => void
 }
 
-function LevelSelect({ id, value, onChange, state, placeholder, disabled, onRetry }: LevelSelectProps) {
+function LevelSelect({ id, value, onChange, state, placeholder, invalid = false, disabled, onRetry }: LevelSelectProps) {
   if (state.status === 'error') {
     return (
       <button
+        id={id}
         type="button"
         onClick={onRetry}
         className="flex h-9 w-full items-center gap-1.5 rounded-md border border-danger-border bg-danger-bg px-2 text-sm text-danger-fg transition-colors hover:bg-danger-bg/80"
@@ -220,6 +229,7 @@ function LevelSelect({ id, value, onChange, state, placeholder, disabled, onRetr
     <div className="relative">
       <select
         id={id}
+        aria-invalid={invalid}
         value={value}
         onChange={(event) => onChange(event.target.value)}
         disabled={disabled || isLoading || state.items.length === 0}

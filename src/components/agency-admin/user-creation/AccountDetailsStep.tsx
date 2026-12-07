@@ -1,14 +1,16 @@
 import { KeyRound, Zap } from 'lucide-react'
 import { Field, Input } from '../../ui'
+import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import type { AccountValues } from './types'
 import { PASSWORD_HINT } from '../../../lib/password'
 
 interface AccountDetailsStepProps {
   values: AccountValues
+  errors: FieldErrors
   onChange: (patch: Partial<AccountValues>) => void
 }
 
-export function AccountDetailsStep({ values, onChange }: AccountDetailsStepProps) {
+export function AccountDetailsStep({ values, errors, onChange }: AccountDetailsStepProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-2.5 rounded-md border border-accent-border bg-accent-subtle px-3 py-2.5">
@@ -23,9 +25,10 @@ export function AccountDetailsStep({ values, onChange }: AccountDetailsStepProps
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Password" htmlFor="account-password" hint={PASSWORD_HINT}>
+        <Field label="Password" htmlFor="account-password" error={errors['account-password']} hint={PASSWORD_HINT}>
           <Input
             id="account-password"
+            invalid={!!errors['account-password']}
             type="password"
             autoComplete="new-password"
             value={values.password}
@@ -35,9 +38,10 @@ export function AccountDetailsStep({ values, onChange }: AccountDetailsStepProps
           />
         </Field>
 
-        <Field label="Confirm Password" htmlFor="account-confirm-password">
+        <Field label="Confirm Password" htmlFor="account-confirm-password" error={errors['account-confirm-password']}>
           <Input
             id="account-confirm-password"
+            invalid={!!errors['account-confirm-password']}
             type="password"
             autoComplete="new-password"
             value={values.confirmPassword}

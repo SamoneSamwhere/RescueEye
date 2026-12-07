@@ -1,14 +1,16 @@
 import { UserRound } from 'lucide-react'
 import { Field, Input } from '../../ui'
 import { formatPhPhone } from '../../../lib/phone'
+import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import type { PersonnelInfoValues } from './types'
 
 interface PersonnelInfoStepProps {
   values: PersonnelInfoValues
+  errors: FieldErrors
   onChange: (patch: Partial<PersonnelInfoValues>) => void
 }
 
-export function PersonnelInfoStep({ values, onChange }: PersonnelInfoStepProps) {
+export function PersonnelInfoStep({ values, errors, onChange }: PersonnelInfoStepProps) {
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-start gap-2.5 rounded-md border border-accent-border bg-accent-subtle px-3 py-2.5">
@@ -23,9 +25,10 @@ export function PersonnelInfoStep({ values, onChange }: PersonnelInfoStepProps) 
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="First Name" htmlFor="personnel-first-name">
+        <Field label="First Name" htmlFor="personnel-first-name" error={errors['personnel-first-name']}>
           <Input
             id="personnel-first-name"
+            invalid={!!errors['personnel-first-name']}
             autoComplete="given-name"
             value={values.firstName}
             onChange={(event) => onChange({ firstName: event.target.value })}
@@ -34,9 +37,10 @@ export function PersonnelInfoStep({ values, onChange }: PersonnelInfoStepProps) 
           />
         </Field>
 
-        <Field label="Last Name" htmlFor="personnel-last-name">
+        <Field label="Last Name" htmlFor="personnel-last-name" error={errors['personnel-last-name']}>
           <Input
             id="personnel-last-name"
+            invalid={!!errors['personnel-last-name']}
             autoComplete="family-name"
             value={values.lastName}
             onChange={(event) => onChange({ lastName: event.target.value })}
@@ -47,9 +51,10 @@ export function PersonnelInfoStep({ values, onChange }: PersonnelInfoStepProps) 
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Field label="Email" htmlFor="personnel-email" hint="Used to sign in to RescueEye.">
+        <Field label="Email" htmlFor="personnel-email" error={errors['personnel-email']} hint="Used to sign in to RescueEye.">
           <Input
             id="personnel-email"
+            invalid={!!errors['personnel-email']}
             type="email"
             autoComplete="email"
             value={values.email}
@@ -59,9 +64,10 @@ export function PersonnelInfoStep({ values, onChange }: PersonnelInfoStepProps) 
           />
         </Field>
 
-        <Field label="Mobile Number" htmlFor="personnel-phone" hint="PH mobile — mission alerts are sent by SMS.">
+        <Field label="Mobile Number" htmlFor="personnel-phone" error={errors['personnel-phone']} hint="PH mobile — mission alerts are sent by SMS.">
           <Input
             id="personnel-phone"
+            invalid={!!errors['personnel-phone']}
             type="tel"
             autoComplete="tel"
             value={values.phone}

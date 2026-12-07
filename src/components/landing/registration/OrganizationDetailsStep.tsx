@@ -4,13 +4,15 @@ import { formatPhPhone } from '../../../lib/phone'
 import { cn } from '../../../lib/cn'
 import { IconInput } from './IconInput'
 import { ORGANIZATION_TYPES } from './types'
+import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import type { AgencyInfoValues } from './types'
 
 const selectClasses =
-  'h-9 w-full rounded-md border border-border-strong bg-surface px-2 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus'
+  'h-9 w-full rounded-md border border-border-strong bg-surface px-2 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-danger'
 
 interface OrganizationDetailsStepProps {
   values: AgencyInfoValues
+  errors: FieldErrors
   onChange: (patch: Partial<AgencyInfoValues>) => void
 }
 
@@ -19,12 +21,13 @@ interface OrganizationDetailsStepProps {
  * own step (see AddressStep) so this one doesn't overwhelm the small card
  * with ten fields at once.
  */
-export function OrganizationDetailsStep({ values, onChange }: OrganizationDetailsStepProps) {
+export function OrganizationDetailsStep({ values, errors, onChange }: OrganizationDetailsStepProps) {
   return (
     <div className="grid grid-cols-1 gap-x-3 gap-y-5 @sm:grid-cols-2">
-      <Field label="Organization Name" htmlFor="agency-name">
+      <Field label="Organization Name" htmlFor="agency-name" error={errors['agency-name']}>
         <IconInput
           id="agency-name"
+          invalid={!!errors['agency-name']}
           icon={Building2}
           value={values.agencyName}
           onChange={(event) => onChange({ agencyName: event.target.value })}
@@ -33,9 +36,10 @@ export function OrganizationDetailsStep({ values, onChange }: OrganizationDetail
         />
       </Field>
 
-      <Field label="Organization Type" htmlFor="agency-type">
+      <Field label="Organization Type" htmlFor="agency-type" error={errors['agency-type']}>
         <select
           id="agency-type"
+          aria-invalid={!!errors['agency-type']}
           value={values.agencyType}
           onChange={(event) => onChange({ agencyType: event.target.value })}
           className={cn(selectClasses, 'truncate')}
@@ -52,9 +56,10 @@ export function OrganizationDetailsStep({ values, onChange }: OrganizationDetail
         </select>
       </Field>
 
-      <Field label="Contact Number" htmlFor="agency-phone" hint="PH mobile or landline.">
+      <Field label="Contact Number" htmlFor="agency-phone" error={errors['agency-phone']} hint="PH mobile or landline.">
         <IconInput
           id="agency-phone"
+          invalid={!!errors['agency-phone']}
           icon={Phone}
           type="tel"
           value={values.agencyPhone}
@@ -65,9 +70,10 @@ export function OrganizationDetailsStep({ values, onChange }: OrganizationDetail
         />
       </Field>
 
-      <Field label="Official Email" htmlFor="agency-email">
+      <Field label="Official Email" htmlFor="agency-email" error={errors['agency-email']}>
         <IconInput
           id="agency-email"
+          invalid={!!errors['agency-email']}
           icon={Mail}
           type="email"
           value={values.agencyEmail}

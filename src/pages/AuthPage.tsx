@@ -5,7 +5,7 @@ import { Building2, CheckCircle2, LogIn } from 'lucide-react'
 import { useAuth, ROLE_HOME_ROUTE } from '../features/auth'
 import { IS_RESPONDER_APP } from '../lib/appTarget'
 import { ServerAddressSetting } from '../components/field-responder/ServerAddressSetting'
-import { Field, Input, Button } from '../components/ui'
+import { Field, FormError, Input, Button } from '../components/ui'
 import { AuthPageShell, Reveal } from '../components/landing'
 import { AuthCardDecor } from '../components/landing/AuthCardDecor'
 import {
@@ -35,6 +35,8 @@ import { useAgencyDatabase } from '../db/useAgencyDatabase'
 import { now } from '../lib/now'
 import { formatPhPhone, parsePhPhone } from '../lib/phone'
 import { cn } from '../lib/cn'
+import { useFieldErrors } from '../hooks/useFieldErrors'
+import type { FieldErrors } from '../hooks/useFieldErrors'
 import { passwordProblem } from '../lib/password'
 
 type AuthMode = 'signin' | 'signup'
@@ -47,93 +49,76 @@ const NAME_PATTERN = /^[\p{L}][\p{L}\s.'-]*$/u
 /** Philippine ZIP codes are four digits. */
 const ZIP_PATTERN = /^\d{4}$/
 
-function validateOrganizationStep(values: AgencyInfoValues): string | null {
-  if (!values.agencyName.trim() || !values.agencyType || !values.agencyPhone.trim() || !values.agencyEmail.trim()) {
-    return 'Please fill in all required organization fields.'
-  }
-  const orgPhone = parsePhPhone(values.agencyPhone)
-  if (!orgPhone.ok) return orgPhone.error
-  if (!EMAIL_PATTERN.test(values.agencyEmail)) {
-    return 'Enter a valid official email address.'
-  }
-  return null
+// Each check returns its problems by field id, top to bottom, so the form can go to the first one.
+
+function validateOrganizationStep(values: AgencyInfoValues): FieldErrors {
+  const errors: FieldErrors = {}
+  if (!values.agencyName.trim()) errors['agency-name'] = 'Enter the organization name.'
+  if (!values.agencyType) errors['agency-type'] = 'Select a type.'
+  const phone = parsePhPhone(values.agencyPhone)
+  if (!phone.ok) errors['agency-phone'] = values.agencyPhone.trim() ? phone.error : 'Enter a contact number.'
+  if (!EMAIL_PATTERN.test(values.agencyEmail)) errors['agency-email'] = 'Enter a valid email address.'
+  return errors
 }
 
-function validateAddressStep(values: AgencyInfoValues): string | null {
-  // City and barangay are only selectable once their parents (region, and
-  // province where applicable) are chosen, so having both codes set already
-  // guarantees the whole chain above them was picked too.
-  if (!values.addressCityCode || !values.addressBarangayCode) {
-    return 'Please select your region, province, city/municipality, and barangay.'
-  }
-  if (!values.addressZip.trim()) {
-    return 'Please enter a ZIP code.'
-  }
-  if (!ZIP_PATTERN.test(values.addressZip.trim())) {
-    return 'ZIP code must be 4 digits (e.g. 6000 for Cebu City).'
-  }
-  return null
+function validateAddressStep(values: AgencyInfoValues): FieldErrors {
+  const errors: FieldErrors = {}
+  // Each level is only selectable once the one above it is chosen, so only the
+  // next one is asked for. Regions like NCR have no province, and no such select.
+  if (!values.addressRegionCode) errors['address-region'] = 'Select a region.'
+  else if (!values.addressCityCode) {
+    if (!values.addressProvinceCode && document.getElementById('address-province')) {
+      errors['address-province'] = 'Select a province.'
+    } else errors['address-city'] = 'Select a city or municipality.'
+  } else if (!values.addressBarangayCode) errors['address-barangay'] = 'Select a barangay.'
+  if (!ZIP_PATTERN.test(values.addressZip.trim())) errors['address-zip'] = 'Enter 4 digits.'
+  return errors
 }
 
-function validateAdminStep(values: AdminInfoValues): string | null {
-  if (
-    !values.firstName.trim() ||
-    !values.lastName.trim() ||
-    !values.position ||
-    !values.email.trim() ||
-    !values.phone.trim() ||
-    !values.password ||
-    !values.confirmPassword
-  ) {
-    return 'Please fill in all required admin fields.'
-  }
-  for (const [label, value] of [
-    ['First name', values.firstName],
-    ['Last name', values.lastName],
-  ] as const) {
-    if (!NAME_PATTERN.test(value.trim())) return `${label} can only contain letters, spaces, hyphens, and apostrophes.`
-  }
-  if (values.middleName.trim() && !NAME_PATTERN.test(values.middleName.trim())) {
-    return 'Middle name can only contain letters, spaces, hyphens, and apostrophes.'
-  }
+function validateAdminStep(values: AdminInfoValues): FieldErrors {
+  const errors: FieldErrors = {}
+  const badName = 'Use only letters, spaces, hyphens, and apostrophes.'
+  const [first, middle, last] = [values.firstName.trim(), values.middleName.trim(), values.lastName.trim()]
+  if (!first) errors['admin-first-name'] = 'Enter your first name.'
+  else if (!NAME_PATTERN.test(first)) errors['admin-first-name'] = badName
+  if (middle && !NAME_PATTERN.test(middle)) errors['admin-middle-name'] = badName
+  if (!last) errors['admin-last-name'] = 'Enter your last name.'
+  else if (!NAME_PATTERN.test(last)) errors['admin-last-name'] = badName
+  if (!values.position) errors['admin-position'] = 'Select your position.'
   if (values.position === OTHER_POSITION && !values.positionOther.trim()) {
-    return 'Enter your position.'
+    errors['admin-position-other'] = 'Enter your position.'
   }
-  if (!EMAIL_PATTERN.test(values.email)) {
-    return 'Enter a valid email address.'
-  }
-  const adminPhone = parsePhPhone(values.phone, ['mobile'])
-  if (!adminPhone.ok) return adminPhone.error
+  if (!EMAIL_PATTERN.test(values.email)) errors['admin-email'] = 'Enter a valid email address.'
+  const phone = parsePhPhone(values.phone, ['mobile'])
+  if (!phone.ok) errors['admin-phone'] = values.phone.trim() ? phone.error : 'Enter your mobile number.'
   const weak = passwordProblem(values.password, values.email)
-  if (weak) return weak
-  if (values.password !== values.confirmPassword) {
-    return 'Passwords do not match.'
-  }
-  return null
+  if (weak) errors['admin-password'] = values.password ? weak : 'Set a password.'
+  if (!values.confirmPassword) errors['admin-confirm-password'] = 'Type the password again.'
+  else if (values.password !== values.confirmPassword) errors['admin-confirm-password'] = 'Passwords do not match.'
+  return errors
 }
 
 function validateDocumentsStep(
   category: OrganizationCategory,
   files: DocumentFiles,
-  errors: DocumentErrors,
+  fileErrors: DocumentErrors,
   agreedToTerms: boolean,
-): string | null {
+): FieldErrors {
+  const errors: FieldErrors = {}
   const docs = documentsFor(category)
-  const missing = docs.filter((doc) => doc.requirement === 'required' && !files[doc.id])
-  if (missing.length > 0) {
-    return `Please upload: ${missing.map((doc) => DOCUMENT_CATALOGUE[doc.id].label).join(', ')}.`
-  }
   const oneOf = docs.filter((doc) => doc.requirement === 'oneOf')
-  if (oneOf.length > 0 && !oneOf.some((doc) => files[doc.id])) {
-    return 'Upload at least one supporting document — any of the ones listed is enough.'
+  const needsOneOf = oneOf.length > 0 && !oneOf.some((doc) => files[doc.id])
+  // In the order the step shows them.
+  for (const requirement of ['required', 'oneOf', 'optional'] as const) {
+    for (const { id } of docs.filter((doc) => doc.requirement === requirement)) {
+      const fileError = fileErrors[id]
+      if (fileError) errors[`doc-${id}`] = fileError
+      else if (requirement === 'required' && !files[id]) errors[`doc-${id}`] = 'Not uploaded yet'
+      else if (needsOneOf && id === oneOf[0].id) errors[`doc-${id}`] = 'Add at least one'
+    }
   }
-  if (docs.some((doc) => errors[doc.id])) {
-    return 'Resolve the file errors above before continuing.'
-  }
-  if (!agreedToTerms) {
-    return 'You must agree to the Terms of Service to continue.'
-  }
-  return null
+  if (!agreedToTerms) errors.terms = 'Tick this box to continue.'
+  return errors
 }
 
 const MOBILE_QUERY = '(max-width: 1023px)'
@@ -196,7 +181,7 @@ export function AuthPage() {
   const [documentErrors, setDocumentErrors] = useState<DocumentErrors>(() => emptyDocumentRecord<string | null>(null))
   const category = categoryForType(agency.agencyType)
   const [agreedToTerms, setAgreedToTerms] = useState(false)
-  const [signupError, setSignupError] = useState<string | null>(null)
+  const { errors, showErrors, clearErrors, clearOnChange } = useFieldErrors()
   const [submitted, setSubmitted] = useState(false)
   // Set once the organization is created, so a failed document upload can be
   // retried without registering it a second time.
@@ -250,36 +235,31 @@ export function AuthPage() {
   function handleDocumentChange(id: DocumentId, file: File | null, docError: string | null) {
     setDocuments((prev) => ({ ...prev, [id]: file }))
     setDocumentErrors((prev) => ({ ...prev, [id]: docError }))
+    const docs = documentsFor(category)
+    const oneOf = docs.filter((doc) => doc.requirement === 'oneOf')
+    // Any of the "at least one" documents settles the message on the first of them.
+    clearErrors(`doc-${id}`, ...(file && oneOf.some((doc) => doc.id === id) ? [`doc-${oneOf[0].id}`] : []))
   }
 
   function goToNextStep() {
-    const stepError =
+    const stepErrors =
       currentStep === 0
         ? validateOrganizationStep(agency)
         : currentStep === 1
           ? validateAddressStep(agency)
           : validateAdminStep(admin)
-    if (stepError) {
-      setSignupError(stepError)
-      return
-    }
-    setSignupError(null)
+    if (showErrors(stepErrors)) return
     setCurrentStep((step) => step + 1)
   }
 
   function goToPreviousStep() {
-    setSignupError(null)
+    showErrors({})
     setCurrentStep((step) => Math.max(0, step - 1))
   }
 
   async function handleSignupSubmit(event: FormEvent) {
     event.preventDefault()
-    const stepError = validateDocumentsStep(category, documents, documentErrors, agreedToTerms)
-    if (stepError) {
-      setSignupError(stepError)
-      return
-    }
-    setSignupError(null)
+    if (showErrors(validateDocumentsStep(category, documents, documentErrors, agreedToTerms))) return
 
     const address = formatAddress(agency)
     const position = resolvedPosition(admin)
@@ -311,15 +291,16 @@ export function AuthPage() {
         // createAgency reports its own failures; this catches anything it didn't
         // (a crash in password hashing, say) so the form never fails silently.
         console.error('Registration failed unexpectedly:', err)
-        setSignupError('Registration could not be submitted. Please try again.')
+        showErrors({ 'signup-error': 'Registration could not be submitted. Please try again.' })
         return
       }
 
       if (!result.success) {
-        setSignupError(result.error || 'Failed to register your organization. Please try again.')
+        const message = result.error || 'Failed to register your organization. Please try again.'
         // The email lives on the Admin step; land the user where they can fix it
         // instead of leaving them on Documents with nothing to change.
         if (result.field === 'adminEmail') setCurrentStep(2)
+        showErrors({ [result.field === 'adminEmail' ? 'admin-email' : 'signup-error']: message })
         return
       }
       created = { agencyId: result.agencyId, uploadToken: result.documentUploadToken }
@@ -337,9 +318,9 @@ export function AuthPage() {
     }
     setIsUploadingDocuments(false)
     if (failures.length > 0) {
-      setSignupError(
-        `Your organization was registered, but ${failures.length === 1 ? 'a document' : 'some documents'} could not be sent — ${failures.join('; ')}. Fix ${failures.length === 1 ? 'it' : 'them'} and press Submit again.`,
-      )
+      showErrors({
+        'signup-error': `Your organization was registered, but ${failures.length === 1 ? 'a document' : 'some documents'} could not be sent — ${failures.join('; ')}. Fix ${failures.length === 1 ? 'it' : 'them'} and press Submit again.`,
+      })
       return
     }
 
@@ -498,7 +479,12 @@ export function AuthPage() {
                   <h2 className="mb-4 text-center text-2xl font-semibold text-foreground">{STEP_LABELS[currentStep]} Information</h2>
                   <RegistrationStepper steps={STEP_LABELS} currentStep={currentStep} />
 
-                  <form className="flex flex-1 flex-col gap-3" onSubmit={handleSignupSubmit}>
+                  <form
+                    className="flex flex-1 flex-col gap-3"
+                    onSubmit={handleSignupSubmit}
+                    onChange={clearOnChange}
+                    noValidate
+                  >
                     <div
                       key={currentStep}
                       className={cn(
@@ -509,19 +495,25 @@ export function AuthPage() {
                       {currentStep === 0 ? (
                         <OrganizationDetailsStep
                           values={agency}
+                          errors={errors}
                           onChange={(patch) => setAgency((prev) => ({ ...prev, ...patch }))}
                         />
                       ) : null}
                       {currentStep === 1 ? (
                         <AddressStep
                           values={agency}
+                          errors={errors}
                           onChange={(patch) => setAgency((prev) => ({ ...prev, ...patch }))}
                         />
                       ) : null}
                       {currentStep === 2 ? (
                         <AdminInfoStep
                           values={admin}
-                          onChange={(patch) => setAdmin((prev) => ({ ...prev, ...patch }))}
+                          errors={errors}
+                          onChange={(patch) => {
+                            setAdmin((prev) => ({ ...prev, ...patch }))
+                            if ('password' in patch) clearErrors('admin-confirm-password')
+                          }}
                         />
                       ) : null}
                       {currentStep === 3 ? (
@@ -529,6 +521,7 @@ export function AuthPage() {
                           category={category}
                           files={documents}
                           errors={documentErrors}
+                          fieldErrors={errors}
                           onDocumentChange={handleDocumentChange}
                           agreedToTerms={agreedToTerms}
                           onTermsChange={setAgreedToTerms}
@@ -537,14 +530,7 @@ export function AuthPage() {
                     </div>
 
                     <div className="mt-auto flex shrink-0 flex-col gap-3 pt-1">
-                      {signupError ? (
-                        <p
-                          role="alert"
-                          className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg motion-safe:animate-shake"
-                        >
-                          {signupError}
-                        </p>
-                      ) : null}
+                      {errors['signup-error'] ? <FormError id="signup-error" message={errors['signup-error']} /> : null}
 
                       <div className="grid grid-cols-[7rem_9rem] justify-end gap-3">
                         {currentStep > 0 ? (

@@ -1,8 +1,10 @@
 import { useState } from 'react'
 import { CheckCircle2, Loader2 } from 'lucide-react'
-import { Modal, Button } from '../ui'
+import { Modal, Button, FormError } from '../ui'
+import { useFieldErrors } from '../../hooks/useFieldErrors'
 import {
   DroneDetailsStep,
+  MORE_DETAILS_FIELDS,
   emptyRegistrationData,
   normalizeSerialNumber,
   registrationDataFromDrone,
@@ -44,7 +46,7 @@ export function DroneFormModal({
   const [data, setData] = useState<DroneRegistrationData>(() =>
     drone ? registrationDataFromDrone(drone) : emptyRegistrationData(),
   )
-  const [error, setError] = useState<string | null>(null)
+  const { errors, showErrors, clearOnChange } = useFieldErrors()
   const [showMore, setShowMore] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -68,13 +70,9 @@ export function DroneFormModal({
   }
 
   function requestSubmit() {
-    const problem = validateDetails(data, existingSerialNumbers, existingRegistrationNumbers)
-    if (problem) {
-      setError(problem.message)
-      if (problem.inMore) setShowMore(true)
-      return
-    }
-    setError(null)
+    const problems = validateDetails(data, existingSerialNumbers, existingRegistrationNumbers)
+    if (MORE_DETAILS_FIELDS.some((id) => id in problems)) setShowMore(true)
+    if (showErrors(problems)) return
     if (editing) void submit()
     else setConfirming(true)
   }
@@ -89,7 +87,11 @@ export function DroneFormModal({
     setSubmitting(false)
     setConfirming(false)
     if (!result.ok) {
-      setError(result.error || (editing ? 'Failed to save changes. Please try again.' : 'Failed to register drone. Please try again.'))
+      showErrors({
+        'drone-form-error':
+          result.error ||
+          (editing ? 'Failed to save changes. Please try again.' : 'Failed to register drone. Please try again.'),
+      })
       return
     }
     if (editing) {
@@ -145,9 +147,10 @@ export function DroneFormModal({
           </>
         }
       >
-        <div className="flex max-h-[70vh] flex-col gap-4 overflow-y-auto py-1">
+        <div className="flex flex-col gap-4 py-1" onChange={clearOnChange}>
           <DroneDetailsStep
             data={data}
+            errors={errors}
             onChange={patch}
             existingSerialNumbers={existingSerialNumbers}
             existingRegistrationNumbers={existingRegistrationNumbers}
@@ -156,10 +159,8 @@ export function DroneFormModal({
             intro={editing ? undefined : 'A name and serial number are all you need to register a drone.'}
           />
 
-          {error ? (
-            <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg" role="alert">
-              {error}
-            </div>
+          {errors['drone-form-error'] ? (
+            <FormError id="drone-form-error" message={errors['drone-form-error']} />
           ) : null}
         </div>
       </Modal>

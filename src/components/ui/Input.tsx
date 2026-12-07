@@ -16,7 +16,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           'h-9 w-full rounded-md border bg-surface-secondary px-2 text-sm text-foreground placeholder:text-foreground-muted transition-colors',
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1',
           invalid
-            ? 'border-danger-border focus-visible:ring-danger'
+            ? 'border-danger focus-visible:ring-danger'
             : 'border-border-strong focus-visible:ring-focus',
           'disabled:cursor-not-allowed disabled:opacity-50',
           className,

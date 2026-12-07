@@ -1,6 +1,7 @@
 import { Award, FilePen, FileStack, IdCard, Landmark, MapPinHouse, ScrollText } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '../../../lib/cn'
+import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import { DocumentUploadField } from './DocumentUploadField'
 import { DOCUMENT_CATALOGUE, documentsFor } from './types'
 import type { DocumentErrors, DocumentFiles, DocumentId, OrganizationCategory } from './types'
@@ -19,7 +20,10 @@ const DOCUMENT_ICONS: Record<DocumentId, LucideIcon> = {
 interface DocumentsStepProps {
   category: OrganizationCategory
   files: DocumentFiles
+  /** A chosen file that can't be used. */
   errors: DocumentErrors
+  /** What is still missing, by field id. */
+  fieldErrors: FieldErrors
   onDocumentChange: (id: DocumentId, file: File | null, error: string | null) => void
   agreedToTerms: boolean
   onTermsChange: (checked: boolean) => void
@@ -29,6 +33,7 @@ export function DocumentsStep({
   category,
   files,
   errors,
+  fieldErrors,
   onDocumentChange,
   agreedToTerms,
   onTermsChange,
@@ -62,7 +67,7 @@ export function DocumentsStep({
                   tooltip={`${doc.label} — ${doc.hint}`}
                   required
                   file={files[id]}
-                  error={errors[id]}
+                  error={errors[id] ?? fieldErrors[`doc-${id}`] ?? null}
                   onChange={(file, error) => onDocumentChange(id, file, error)}
                 />
               )
@@ -93,7 +98,7 @@ export function DocumentsStep({
                   label={doc.shortLabel}
                   tooltip={`${doc.label} — ${doc.hint}`}
                   file={files[id]}
-                  error={errors[id]}
+                  error={errors[id] ?? fieldErrors[`doc-${id}`] ?? null}
                   onChange={(file, error) => onDocumentChange(id, file, error)}
                 />
               )
@@ -124,7 +129,7 @@ export function DocumentsStep({
                   label={doc.shortLabel}
                   tooltip={`${doc.label} — ${doc.hint}`}
                   file={files[id]}
-                  error={errors[id]}
+                  error={errors[id] ?? fieldErrors[`doc-${id}`] ?? null}
                   onChange={(file, error) => onDocumentChange(id, file, error)}
                 />
               )
@@ -133,26 +138,34 @@ export function DocumentsStep({
         </section>
       ) : null}
 
-      <label htmlFor="terms" className="flex items-start gap-2 text-sm leading-relaxed text-foreground-secondary">
-        <input
-          id="terms"
-          type="checkbox"
-          checked={agreedToTerms}
-          onChange={(event) => onTermsChange(event.target.checked)}
-          className="mt-0.5 size-4 shrink-0 rounded border-border-strong [accent-color:var(--color-accent)]"
-        />
-        <span>
-          I certify that the information and documents provided are accurate, and I agree to the{' '}
-          <a href="#" className="font-medium text-accent hover:underline">
-            Terms of Service
-          </a>{' '}
-          and{' '}
-          <a href="#" className="font-medium text-accent hover:underline">
-            Privacy Policy
-          </a>
-          .
-        </span>
-      </label>
+      <div data-field className="flex flex-col gap-1">
+        <label htmlFor="terms" className="flex items-start gap-2 text-sm leading-relaxed text-foreground-secondary">
+          <input
+            id="terms"
+            aria-invalid={!!fieldErrors.terms}
+            type="checkbox"
+            checked={agreedToTerms}
+            onChange={(event) => onTermsChange(event.target.checked)}
+            className="mt-0.5 size-4 shrink-0 rounded border-border-strong [accent-color:var(--color-accent)]"
+          />
+          <span>
+            I certify that the information and documents provided are accurate, and I agree to the{' '}
+            <a href="#" className="font-medium text-accent hover:underline">
+              Terms of Service
+            </a>{' '}
+            and{' '}
+            <a href="#" className="font-medium text-accent hover:underline">
+              Privacy Policy
+            </a>
+            .
+          </span>
+        </label>
+        {fieldErrors.terms ? (
+          <p role="alert" className="text-xs text-red-400">
+            {fieldErrors.terms}
+          </p>
+        ) : null}
+      </div>
     </div>
   )
 }

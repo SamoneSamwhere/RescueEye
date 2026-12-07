@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { Button } from '../ui/Button'
 import { Field } from '../ui/Field'
@@ -9,7 +9,8 @@ import { useUserStore } from '../../state/UserStore'
 import { useProfileDatabase } from '../../db/useProfileDatabase'
 import type { ProfileUser } from '../../hooks/useCurrentProfileUser'
 import { formatPhPhone, parsePhPhone } from '../../lib/phone'
-import { FormError } from './FormError'
+import { FormError } from '../ui/FormError'
+import { goToField } from '../../lib/goToField'
 
 interface Values {
   firstName: string
@@ -46,7 +47,6 @@ export function ProfileEditForm({ user, isRealAccount }: { user: ProfileUser; is
   const { updateUser } = useUserStore()
   const { updateProfile } = useProfileDatabase()
   const toast = useToast()
-  const formRef = useRef<HTMLFormElement>(null)
   const [saved, setSaved] = useState(() => valuesOf(user))
   const [values, setValues] = useState(saved)
   const [errors, setErrors] = useState<Errors>({})
@@ -60,7 +60,7 @@ export function ProfileEditForm({ user, isRealAccount }: { user: ProfileUser; is
   const showErrors = (next: Errors) => {
     setErrors(next)
     const first = FIELD_ORDER.find((key) => next[key])
-    if (first) formRef.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
+    if (first) goToField(first)
   }
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -110,7 +110,7 @@ export function ProfileEditForm({ user, isRealAccount }: { user: ProfileUser; is
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} noValidate>
+    <form onSubmit={handleSubmit} noValidate>
       <div className="flex flex-col gap-4 p-4 @lg:p-5">
         <div className="grid grid-cols-1 gap-4 @sm:grid-cols-2">
           <Field label="First name" htmlFor="firstName" error={errors.firstName}>

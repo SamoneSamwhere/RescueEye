@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { CheckCircle2, ChevronDown, ShieldCheck, Send, UsersRound } from 'lucide-react'
 import { ROUTES } from '../../routes/paths'
-import { Modal, Button } from '../ui'
+import { Modal, Button, Field, Input } from '../ui'
+import { useFieldErrors } from '../../hooks/useFieldErrors'
+import type { FieldErrors } from '../../hooks/useFieldErrors'
 import { cn } from '../../lib/cn'
 import { INCIDENT_PRIORITY_LABEL, SCENE_DAMAGE_LABEL } from '../../lib/labels'
 import type { SceneDamageLabel } from '../../types/detection'
@@ -111,9 +113,7 @@ export function VerifyDispatchModal({
   const [lngText, setLngText] = useState('')
   const lat = Number(latText)
   const lng = Number(lngText)
-  const locationValid =
-    latText.trim() !== '' && lngText.trim() !== '' && Number.isFinite(lat) && Number.isFinite(lng) &&
-    Math.abs(lat) <= 90 && Math.abs(lng) <= 180
+  const { errors, showErrors, clearOnChange } = useFieldErrors()
   const askLocation = needsLocation && mode === 'verify'
   const [priority, setPriority] = useState<IncidentPriority>(suggestedPriority)
   const [notes, setNotes] = useState('')
@@ -140,6 +140,12 @@ export function VerifyDispatchModal({
   }
 
   function submit() {
+    const problems: FieldErrors = {}
+    if (askLocation) {
+      if (!latText.trim() || !(Math.abs(lat) <= 90)) problems['verify-lat'] = 'Enter a number from -90 to 90.'
+      if (!lngText.trim() || !(Math.abs(lng) <= 180)) problems['verify-lng'] = 'Enter a number from -180 to 180.'
+    }
+    if (showErrors(problems)) return
     const responderIds = isDamage
       ? []
       : candidates.filter((c) => c.isAvailable && selectedIds.includes(c.id)).map((c) => c.id)
@@ -148,7 +154,7 @@ export function VerifyDispatchModal({
       notes,
       responderIds,
       backupIds: myTeam ? responderIds.filter((id) => !myTeam.memberIds.includes(id)) : [],
-      location: askLocation && locationValid ? { lat, lng } : undefined,
+      location: askLocation ? { lat, lng } : undefined,
       damageLabel: aiDamageLabel && mode === 'verify' ? damageLabel : undefined,
     })
   }
@@ -172,14 +178,14 @@ export function VerifyDispatchModal({
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={submit} disabled={(!isVerify && selectedCount === 0) || (askLocation && !locationValid)}>
+          <Button onClick={submit} disabled={!isVerify && selectedCount === 0}>
             {isVerify ? <CheckCircle2 className="size-4" /> : <Send className="size-4" />}
             {submitLabel}
           </Button>
         </>
       }
     >
-      <div className="flex max-h-[80vh] flex-col gap-3 overflow-y-auto">
+      <div className="flex flex-col gap-3" onChange={clearOnChange}>
         {isVerify ? (
           <section className="shrink-0 overflow-hidden rounded-md border border-accent-border bg-surface">
             <header className="flex items-center gap-2 border-b border-accent-border bg-accent-subtle px-4 py-2.5 text-sm font-semibold text-accent">
@@ -209,22 +215,26 @@ export function VerifyDispatchModal({
                     create the incident.
                   </p>
                   <div className="grid grid-cols-2 gap-2">
-                    <input
-                      aria-label="Latitude"
-                      inputMode="decimal"
-                      placeholder="Latitude, e.g. 10.3157"
-                      value={latText}
-                      onChange={(event) => setLatText(event.target.value)}
-                      className="rounded-md border border-border-strong bg-surface-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                    />
-                    <input
-                      aria-label="Longitude"
-                      inputMode="decimal"
-                      placeholder="Longitude, e.g. 123.8854"
-                      value={lngText}
-                      onChange={(event) => setLngText(event.target.value)}
-                      className="rounded-md border border-border-strong bg-surface-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-                    />
+                    <Field label="Latitude" htmlFor="verify-lat" error={errors['verify-lat']}>
+                      <Input
+                        id="verify-lat"
+                        invalid={!!errors['verify-lat']}
+                        inputMode="decimal"
+                        placeholder="e.g. 10.3157"
+                        value={latText}
+                        onChange={(event) => setLatText(event.target.value)}
+                      />
+                    </Field>
+                    <Field label="Longitude" htmlFor="verify-lng" error={errors['verify-lng']}>
+                      <Input
+                        id="verify-lng"
+                        invalid={!!errors['verify-lng']}
+                        inputMode="decimal"
+                        placeholder="e.g. 123.8854"
+                        value={lngText}
+                        onChange={(event) => setLngText(event.target.value)}
+                      />
+                    </Field>
                   </div>
                 </fieldset>
               ) : null}

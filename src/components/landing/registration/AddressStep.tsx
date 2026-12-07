@@ -2,10 +2,12 @@ import { MapPinHouse } from 'lucide-react'
 import { Field, Input } from '../../ui'
 import { PhilippineAddressFields } from '../../address'
 import { IconInput } from './IconInput'
+import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import type { AgencyInfoValues } from './types'
 
 interface AddressStepProps {
   values: AgencyInfoValues
+  errors: FieldErrors
   onChange: (patch: Partial<AgencyInfoValues>) => void
 }
 
@@ -15,11 +17,12 @@ interface AddressStepProps {
  * PSGC via cascading dropdowns; street and ZIP stay free text since PSGC has
  * no data at that level.
  */
-export function AddressStep({ values, onChange }: AddressStepProps) {
+export function AddressStep({ values, errors, onChange }: AddressStepProps) {
   return (
     <div className="flex flex-col gap-y-5">
       <PhilippineAddressFields
         className="gap-y-5"
+        errors={errors}
         value={{
           regionCode: values.addressRegionCode,
           regionName: values.addressRegionName,
@@ -56,9 +59,10 @@ export function AddressStep({ values, onChange }: AddressStepProps) {
           />
         </Field>
 
-        <Field label="ZIP Code" htmlFor="address-zip">
+        <Field label="ZIP Code" htmlFor="address-zip" error={errors['address-zip']}>
           <Input
             id="address-zip"
+            invalid={!!errors['address-zip']}
             inputMode="numeric"
             autoComplete="postal-code"
             maxLength={4}

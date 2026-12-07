@@ -1,11 +1,14 @@
 import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { Field, Input } from '../../ui'
+import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import type { DroneRegistrationData } from './types'
 import { NAME_MAX_LENGTH, SERIAL_MAX_LENGTH, SERIAL_MIN_LENGTH, serialNumberProblem } from './validation'
 
 interface DroneDetailsStepProps {
   data: DroneRegistrationData
+  /** What stopped the last save, by field id. */
+  errors: FieldErrors
   onChange: (patch: Partial<DroneRegistrationData>) => void
   existingSerialNumbers: string[]
   existingRegistrationNumbers: string[]
@@ -39,6 +42,7 @@ const SELECT_CLASS =
  */
 export function DroneDetailsStep({
   data,
+  errors,
   onChange,
   existingSerialNumbers,
   existingRegistrationNumbers,
@@ -51,20 +55,28 @@ export function DroneDetailsStep({
   const [serialTouched, setSerialTouched] = useState(false)
   const serialProblem = data.serialNumber ? serialNumberProblem(data.serialNumber, existingSerialNumbers) : null
   const serialError =
-    serialProblem && (serialTouched || serialProblem.includes('already registered')) ? serialProblem : undefined
+    serialProblem && (serialTouched || serialProblem.includes('already registered'))
+      ? serialProblem
+      : errors['serial-number']
   const regNumberError =
     data.registrationNumber && existingRegistrationNumbers.includes(data.registrationNumber.trim())
       ? 'This registration number is already in use'
-      : undefined
+      : errors['registration-number']
 
   return (
     <div className="flex flex-col gap-5">
       {intro ? <p className="text-sm text-foreground-secondary">{intro}</p> : null}
 
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Drone Name" htmlFor="drone-name" hint="Shown on the drone list and live feed">
+        <Field
+          label="Drone Name"
+          htmlFor="drone-name"
+          error={errors['drone-name']}
+          hint="Shown on the drone list and live feed"
+        >
           <Input
             id="drone-name"
+            invalid={!!errors['drone-name']}
             value={data.name}
             onChange={(e) => onChange({ name: e.target.value })}
             placeholder="e.g., Sentinel-1"
@@ -170,9 +182,10 @@ export function DroneDetailsStep({
             />
           </Field>
 
-          <Field label="Date Acquired" htmlFor="date-acquired" hint="Defaults to today">
+          <Field label="Date Acquired" htmlFor="date-acquired" error={errors['date-acquired']} hint="Defaults to today">
             <Input
               id="date-acquired"
+              invalid={!!errors['date-acquired']}
               type="date"
               value={data.dateAcquired}
               onChange={(e) => onChange({ dateAcquired: e.target.value })}

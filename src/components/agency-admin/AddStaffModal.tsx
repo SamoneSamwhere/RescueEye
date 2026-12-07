@@ -1,12 +1,14 @@
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Loader2, UserPlus } from 'lucide-react'
-import { Button, Modal } from '../ui'
+import { Button, FormError, Modal } from '../ui'
 import { PersonnelInfoStep, RoleStep, AccountDetailsStep, ROLE_OPTIONS } from './user-creation'
 import type { PersonnelInfoValues, AccountValues } from './user-creation'
 import { useAgencyAdminData } from '../../features/agency-admin'
 import type { CreatableUserRole } from '../../features/agency-admin'
 import { useToast } from '../../features/toast'
+import { useFieldErrors } from '../../hooks/useFieldErrors'
+import type { FieldErrors } from '../../hooks/useFieldErrors'
 import { cn } from '../../lib/cn'
 import { formatPhPhone, parsePhPhone } from '../../lib/phone'
 import { passwordProblem } from '../../lib/password'
@@ -15,19 +17,19 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const EMPTY_PERSONNEL: PersonnelInfoValues = { firstName: '', lastName: '', email: '', phone: '' }
 const EMPTY_ACCOUNT: AccountValues = { password: '', confirmPassword: '' }
 
-function validate(personnel: PersonnelInfoValues, role: CreatableUserRole | null, account: AccountValues): string | null {
-  if (!personnel.firstName.trim() || !personnel.lastName.trim() || !personnel.email.trim() || !personnel.phone.trim()) {
-    return 'Please fill in all personnel fields.'
-  }
-  if (!EMAIL_PATTERN.test(personnel.email)) return 'Enter a valid email address.'
+function validate(personnel: PersonnelInfoValues, role: CreatableUserRole | null, account: AccountValues): FieldErrors {
+  const errors: FieldErrors = {}
+  if (!personnel.firstName.trim()) errors['personnel-first-name'] = 'Enter their first name.'
+  if (!personnel.lastName.trim()) errors['personnel-last-name'] = 'Enter their last name.'
+  if (!EMAIL_PATTERN.test(personnel.email.trim())) errors['personnel-email'] = 'Enter a valid email address.'
   const phone = parsePhPhone(personnel.phone, ['mobile'])
-  if (!phone.ok) return phone.error
-  if (!role) return 'Choose a role.'
-  if (!account.password || !account.confirmPassword) return 'Please set and confirm a password.'
+  if (!phone.ok) errors['personnel-phone'] = personnel.phone.trim() ? phone.error : 'Enter their mobile number.'
+  if (!role) errors['staff-role'] = 'Choose a role.'
   const weak = passwordProblem(account.password, personnel.email)
-  if (weak) return weak
-  if (account.password !== account.confirmPassword) return 'Passwords do not match.'
-  return null
+  if (weak) errors['account-password'] = account.password ? weak : 'Set a password.'
+  if (!account.confirmPassword) errors['account-confirm-password'] = 'Type the password again.'
+  else if (account.password !== account.confirmPassword) errors['account-confirm-password'] = 'Passwords do not match.'
+  return errors
 }
 
 interface AddStaffModalProps {
@@ -48,19 +50,14 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
   const [personnel, setPersonnel] = useState<PersonnelInfoValues>(EMPTY_PERSONNEL)
   const [role, setRole] = useState<CreatableUserRole | null>(null)
   const [account, setAccount] = useState<AccountValues>(EMPTY_ACCOUNT)
-  const [error, setError] = useState<string | null>(null)
+  const { errors, showErrors, clearErrors, clearOnChange } = useFieldErrors()
   const [submitting, setSubmitting] = useState(false)
-  const errorRef = useRef<HTMLParagraphElement>(null)
-  // The message sits under the last field; bring it into view in the scrolling form.
-  useEffect(() => {
-    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
-  }, [error])
 
   function reset() {
     setPersonnel(EMPTY_PERSONNEL)
     setRole(null)
     setAccount(EMPTY_ACCOUNT)
-    setError(null)
+    showErrors({})
   }
 
   function handleClose() {
@@ -71,12 +68,7 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
-    const problem = validate(personnel, role, account)
-    if (problem || !role) {
-      setError(problem)
-      return
-    }
-    setError(null)
+    if (submitting || showErrors(validate(personnel, role, account)) || !role) return
     setSubmitting(true)
     let result: Awaited<ReturnType<typeof createUser>>
     try {
@@ -90,13 +82,13 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
       })
     } catch (err) {
       console.error('Create user failed unexpectedly:', err)
-      setError('The user could not be created. Please try again.')
+      showErrors({ 'add-staff-error': 'The user could not be created. Please try again.' })
       return
     } finally {
       setSubmitting(false)
     }
     if (!result.ok) {
-      setError(result.error)
+      showErrors({ [result.field === 'email' ? 'personnel-email' : 'add-staff-error']: result.error })
       return
     }
     const name = `${personnel.firstName} ${personnel.lastName}`.trim()
@@ -137,20 +129,32 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
       <form
         id="add-staff-form"
         onSubmit={handleSubmit}
-        className="-mx-4 -my-3 flex max-h-[65vh] flex-col gap-5 overflow-y-auto px-4 py-3"
+        onChange={clearOnChange}
+        noValidate
+        className="flex flex-col gap-5"
       >
-        <PersonnelInfoStep values={personnel} onChange={(patch) => setPersonnel((prev) => ({ ...prev, ...patch }))} />
-        <RoleStep selectedRole={role} onSelect={setRole} />
-        <AccountDetailsStep values={account} onChange={(patch) => setAccount((prev) => ({ ...prev, ...patch }))} />
-        {error ? (
-          <p
-            ref={errorRef}
-            role="alert"
-            className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg motion-safe:animate-shake"
-          >
-            {error}
-          </p>
-        ) : null}
+        <PersonnelInfoStep
+          values={personnel}
+          errors={errors}
+          onChange={(patch) => setPersonnel((prev) => ({ ...prev, ...patch }))}
+        />
+        <RoleStep
+          selectedRole={role}
+          error={errors['staff-role']}
+          onSelect={(next) => {
+            setRole(next)
+            clearErrors('staff-role')
+          }}
+        />
+        <AccountDetailsStep
+          values={account}
+          errors={errors}
+          onChange={(patch) => {
+            setAccount((prev) => ({ ...prev, ...patch }))
+            clearErrors('account-confirm-password')
+          }}
+        />
+        {errors['add-staff-error'] ? <FormError id="add-staff-error" message={errors['add-staff-error']} /> : null}
       </form>
     </Modal>
   )

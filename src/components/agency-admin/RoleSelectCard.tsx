@@ -8,10 +8,12 @@ interface RoleSelectCardProps {
   description: string
   responsibilities: string[]
   selected: boolean
+  /** Red border: a role still has to be chosen. */
+  invalid?: boolean
   onSelect: () => void
 }
 
-export function RoleSelectCard({ icon: Icon, title, description, responsibilities, selected, onSelect }: RoleSelectCardProps) {
+export function RoleSelectCard({ icon: Icon, title, description, responsibilities, selected, invalid = false, onSelect }: RoleSelectCardProps) {
   return (
     <button
       type="button"
@@ -22,7 +24,7 @@ export function RoleSelectCard({ icon: Icon, title, description, responsibilitie
         'motion-safe:active:scale-[0.99]',
         selected
           ? 'border-accent bg-accent-subtle shadow-panel'
-          : 'border-border-strong bg-surface hover:border-border-strong hover:bg-surface-secondary',
+          : cn('bg-surface hover:bg-surface-secondary', invalid ? 'border-danger' : 'border-border-strong'),
       )}
     >
       {selected ? (

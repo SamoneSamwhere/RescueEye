@@ -25,7 +25,7 @@ interface AgencyValidationListProps {
   resubmissionRequiredAgencies: Agency[]
   rejectedAgencies: Agency[]
   onResubmit: (agencyId: string) => void
-  /** Opens the registration in the side panel. */
+  /** Opens the registration for review. */
   onOpen: (agencyId: string) => void
 }
 

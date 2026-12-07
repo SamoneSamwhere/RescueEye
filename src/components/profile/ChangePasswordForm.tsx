@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import type { ChangeEvent, FormEvent } from 'react'
 import { Check, Circle, KeyRound } from 'lucide-react'
 import { Button } from '../ui/Button'
@@ -9,7 +9,8 @@ import { useProfileDatabase } from '../../db/useProfileDatabase'
 import type { ProfileUser } from '../../hooks/useCurrentProfileUser'
 import { cn } from '../../lib/cn'
 import { PASSWORD_RULES, passwordProblem } from '../../lib/password'
-import { FormError } from './FormError'
+import { FormError } from '../ui/FormError'
+import { goToField } from '../../lib/goToField'
 import { PasswordInput } from './PasswordInput'
 
 const EMPTY = { current: '', next: '', confirm: '' }
@@ -27,7 +28,6 @@ export function ChangePasswordForm({ user, isRealAccount }: ChangePasswordFormPr
   const { updateUser } = useUserStore()
   const { changePassword } = useProfileDatabase()
   const toast = useToast()
-  const formRef = useRef<HTMLFormElement>(null)
   const [isOpen, setIsOpen] = useState(false)
   const [values, setValues] = useState<Values>(EMPTY)
   const [errors, setErrors] = useState<Errors>({})
@@ -42,7 +42,7 @@ export function ChangePasswordForm({ user, isRealAccount }: ChangePasswordFormPr
   const showErrors = (next: Errors) => {
     setErrors(next)
     const first = (['current', 'next', 'confirm'] as const).find((key) => next[key])
-    if (first) formRef.current?.querySelector<HTMLInputElement>(`[name="${first}"]`)?.focus()
+    if (first) goToField(first)
   }
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -99,7 +99,7 @@ export function ChangePasswordForm({ user, isRealAccount }: ChangePasswordFormPr
   }
 
   return (
-    <form ref={formRef} onSubmit={handleSubmit} noValidate className="motion-safe:animate-fade-in">
+    <form onSubmit={handleSubmit} noValidate className="motion-safe:animate-fade-in">
       <div className="flex flex-col gap-4 p-4 @lg:p-5">
         {/* Lets a password manager file the new password under the right account. */}
         <input type="text" name="username" autoComplete="username" value={user.email} readOnly hidden />

@@ -9,7 +9,7 @@ import { ROUTES } from '../routes/paths'
 
 /**
  * One registration on its own page, for a direct link. Day to day, Agency
- * Validation opens the same review in a side panel beside the list.
+ * Validation opens the same review in a window over the list.
  */
 export function SystemAdminAgencyValidationDetailPage() {
   const { agencyId } = useParams<{ agencyId: string }>()

@@ -23,7 +23,8 @@ interface SystemAdminDataContextValue {
   rejectAgency: (agencyId: string, reason: string) => Promise<void>
   requestResubmission: (agencyId: string, notes: string) => Promise<void>
   resubmitAgency: (agencyId: string) => Promise<void>
-  setAgencyAccountStatus: (agencyId: string, status: AgencyAccountStatus) => Promise<void>
+  /** False when it could not be saved. */
+  setAgencyAccountStatus: (agencyId: string, status: AgencyAccountStatus) => Promise<boolean>
 }
 
 const SystemAdminDataContext = createContext<SystemAdminDataContextValue | undefined>(undefined)
@@ -177,6 +178,7 @@ export function SystemAdminDataProvider({ children }: { children: ReactNode }) {
   async function setAgencyAccountStatus(agencyId: string, status: AgencyAccountStatus) {
     const ok = await db.setAgencyAccountStatus(Number(agencyId), status)
     if (ok) await refresh()
+    return ok
   }
 
   return (

@@ -29,16 +29,16 @@ const SECTION_TITLE = 'mb-2 text-xs font-semibold uppercase tracking-wide text-f
 
 interface AgencyReviewDetailsProps {
   agency: Agency
-  /** One column, for the side panel. */
+  /** Tighter, for the review window. */
   compact?: boolean
-  /** Told when the full-screen document viewer opens or closes, so a drawer can leave Escape to it. */
+  /** Told when the full-screen document viewer opens or closes, so the review window can leave Escape to it. */
   onViewerOpenChange?: (open: boolean) => void
 }
 
 /**
  * Everything a System Admin reads before deciding on a registration: status,
  * agency and admin details, documents, and earlier review notes. Shared by
- * the Agency Validation side panel and the full detail page.
+ * the Agency Validation window and the full detail page.
  */
 export function AgencyReviewDetails({ agency, compact = false, onViewerOpenChange }: AgencyReviewDetailsProps) {
   const [viewerStartIndex, setViewerStartIndex] = useState<number | null>(null)
@@ -86,7 +86,7 @@ export function AgencyReviewDetails({ agency, compact = false, onViewerOpenChang
             <p className="font-medium">
               {agency.registrationStatus === 'REJECTED' ? 'Rejection reason' : 'Corrections requested'}
             </p>
-            <p className="mt-1 text-foreground">{agency.reviewNotes}</p>
+            <p className="mt-1">{agency.reviewNotes}</p>
           </div>
         </div>
       ) : null}
@@ -176,7 +176,7 @@ const REASON_PLACEHOLDER: Partial<Record<Exclude<Pending, null>, string>> = {
 
 /**
  * Accept / Reject (and Request Resubmission, Reopen) for one registration.
- * The confirmation happens in place, so it works inside the side panel
+ * The confirmation happens in place, so it works inside the review window
  * without stacking a dialog on top of it.
  */
 export function AgencyReviewActions({ agency, onDone }: { agency: Agency; onDone?: () => void }) {
