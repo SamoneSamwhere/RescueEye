@@ -84,7 +84,6 @@ const COMMAND_STAFF: RoleHelp = {
       summary: 'Each drone feed plays full-size with the AI running over it.',
       steps: [
         'Open Live Monitoring. Each connected drone has its own panel.',
-        'Set Camera to Straight down or Angled to match the drone\'s camera. The AI judges casualties differently for each, so a wrong setting causes mistakes.',
         'Leave AI detection on (the button at the top) and read the boxes as they appear (see the colours below).',
         'Press Stop Feed when you are done with a drone.',
       ],
@@ -192,7 +191,7 @@ const COMMAND_STAFF: RoleHelp = {
   troubleshooting: [
     { term: 'The feed says "Stream unavailable"', meaning: 'Check the phone is still streaming and on the same Wi-Fi, then press Retry stream.' },
     { term: 'No boxes appear', meaning: 'Check AI detection is on. The AI only shows casualties in red and fine people in green; an empty scene shows nothing.' },
-    { term: 'Too many casualties on people walking', meaning: 'Set Camera to Angled if the drone camera is tilted forward.' },
+    { term: 'Too many casualties on people walking', meaning: 'The AI works out the camera angle by itself and can take a few seconds after the drone tilts its camera. Reject any wrong alarms in Detection Review.' },
     { term: 'A detection has no location', meaning: 'The drone sent no GPS. Have the pilot turn on "I\'m flying it" in the Field Responder app.' },
     { term: 'Upload refused', meaning: 'Read the message: the video was filmed too far from the incident, or has no GPS. Add the DJI .SRT file, or tick simulate for a demo.' },
   ],

@@ -45,6 +45,7 @@ _REL_ALT = re.compile(r"rel_alt\s*:\s*(-?\d+(?:\.\d+)?)", re.I)
 _ALT = re.compile(r"\[\s*altitude\s*:\s*(-?\d+(?:\.\d+)?)", re.I)
 # Older DJI captions: "GPS (123.9118, 10.3385, 19) ... H 30.0m" - longitude first.
 _GPS_TUPLE = re.compile(r"GPS\s*\(\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)", re.I)
+_GIMBAL_PITCH = re.compile(r"gb_pitch\s*:\s*(-?\d+(?:\.\d+)?)", re.I)
 _HEIGHT = re.compile(r"\bH\s*:?\s*(-?\d+(?:\.\d+)?)\s*m", re.I)
 
 
@@ -57,15 +58,24 @@ class VideoGeo:
     method: str                     # 'dji_srt' | 'srt_file' | 'dji_meta' | 'iso6709' | 'simulated'
     accuracy_m: float
     # [t_sec, lat, lng, altitude_m | None], one per second; empty for a single point.
+    # A fifth value is the camera's tilt in degrees (-90 = straight down), when the log has it.
     track: list[list] = field(default_factory=list)
 
     def at(self, t_sec: float) -> tuple[float, float, float | None]:
         """Where the camera was `t_sec` into the clip."""
         if not self.track:
             return self.lat, self.lng, None
-        i = bisect.bisect_right([p[0] for p in self.track], t_sec) - 1
-        p = self.track[max(i, 0)]
+        p = self._point(t_sec)
         return p[1], p[2], p[3]
+
+    def pitch_at(self, t_sec: float) -> float | None:
+        """How the camera was tilted `t_sec` into the clip, or None when the log does not say."""
+        p = self._point(t_sec) if self.track else []
+        return p[4] if len(p) > 4 else None
+
+    def _point(self, t_sec: float) -> list:
+        i = bisect.bisect_right([p[0] for p in self.track], t_sec) - 1
+        return self.track[max(i, 0)]
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -111,8 +121,10 @@ def parse_srt(text: str) -> list[list]:
             continue
         if track and t - track[-1][0] < 1.0:
             continue
+        pitch_m = _GIMBAL_PITCH.search(block)
         track.append([round(t, 2), round(lat, 7), round(lng, 7),
-                      round(float(alt_m.group(1)), 1) if alt_m else None])
+                      round(float(alt_m.group(1)), 1) if alt_m else None]
+                     + ([float(pitch_m.group(1))] if pitch_m else []))
     return track
 
 

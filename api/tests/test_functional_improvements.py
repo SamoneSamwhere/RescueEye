@@ -407,6 +407,54 @@ def test_6_ground_only_frames_change_nothing(no_feeds):
     assert feed.camera_view == "down"
 
 
+BOX = {"x": 100, "y": 100, "w": 60, "h": 160}
+
+
+def _person(torso, shoulders=30):
+    """Keypoints of someone head-up in the picture, with that torso length."""
+    kps = np.zeros((17, 3), dtype=np.float32)
+    for i, x, y in ((5, 130 - shoulders / 2, 130), (6, 130 + shoulders / 2, 130),
+                    (11, 122, 130 + torso), (12, 138, 130 + torso)):
+        kps[i] = (x, y, 0.9)
+    return kps
+
+
+def _see(feed, torso, motion):
+    ground = np.full((720, 1280, 3), (60, 120, 60), dtype=np.uint8)
+    for _ in range(camera_view_auto.NEEDED):
+        camera_view_auto.observe_person(feed, _person(torso), BOX, motion)
+    camera_view_auto.observe(feed, ground)
+    return feed.camera_view
+
+
+def test_6_people_walking_give_the_angle_away_both_ways(no_feeds):
+    camera_view_auto.reset()
+    feed = registry.add_feed(source="rtsp://10.0.0.1/live", label="Sentinel-4")
+    assert _see(feed, torso=45, motion=0.8) == "angled"
+    assert _see(feed, torso=15, motion=0.8) == "down"
+    assert _see(feed, torso=45, motion=0.8) == "angled"
+
+
+def test_6_someone_lying_still_never_changes_the_angle(no_feeds):
+    # Seen from overhead, a body lying along the picture looks like a standing person.
+    camera_view_auto.reset()
+    feed = registry.add_feed(source="rtsp://10.0.0.1/live", label="Sentinel-5")
+    assert _see(feed, torso=45, motion=0.3) == "down"
+    assert _see(feed, torso=45, motion=None) == "down"
+
+
+def test_6_angled_wears_off_without_any_sign_of_it(no_feeds, monkeypatch):
+    camera_view_auto.reset()
+    feed = registry.add_feed(source="rtsp://10.0.0.1/live", label="Sentinel-6")
+    assert _see(feed, torso=45, motion=0.8) == "angled"
+    ground = np.full((720, 1280, 3), (60, 120, 60), dtype=np.uint8)
+    camera_view_auto.observe(feed, ground)
+    assert feed.camera_view == "angled"
+    monkeypatch.setattr(camera_view_auto, "ANGLED_EXPIRES_S", -1.0)
+    camera_view_auto.observe(feed, ground)
+    assert feed.camera_view == "down"
+
+
 # ── 8: answering by SMS ──────────────────────────────────────────────────────
 
 @pytest.mark.parametrize("text, answer", [("1", "ACCEPTED"), ("Yes po", "ACCEPTED"), ("oo", "ACCEPTED"),

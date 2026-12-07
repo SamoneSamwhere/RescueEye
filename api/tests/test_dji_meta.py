@@ -30,11 +30,14 @@ def _nest(path, value):
     return value
 
 
-def _message(lat, lng, height_m, *, schema=None, status=0):
+def _message(lat, lng, height_m, *, schema=None, status=0, pitch=None):
     coords = _field(1, _field(2, lat) + _field(3, lng))
     gps = coords + (_field(3, status) if status else b"")
     height = _varint(1 << 3 | 5) + struct.pack("<f", height_m * 1000)
     body = _field(3, _field(4, _field(4, gps) + _field(5, height)))
+    if pitch is not None:
+        gimbal = _nest((5, 2), _field(1, round(pitch * 10) % (1 << 64)))
+        body = _field(3, _field(4, _field(4, gps) + _field(5, height)) + gimbal)
     return (_nest((1, 1, 1), schema.encode()) if schema else b"") + body
 
 
@@ -77,6 +80,19 @@ def test_neo2_degrees_one_point_a_second(tmp_path):
     msgs = [_message(10.3588 + i / 1e4, 123.9105, 6.3 + i, schema=NEO2 if i == 0 else None) for i in range(5)]
     assert dji_meta.read_track(_mp4(tmp_path / "a.mp4", msgs)) == [
         [0.0, 10.3588, 123.9105, 6.3], [1.0, 10.359, 123.9105, 8.3], [2.0, 10.3592, 123.9105, 10.3]]
+
+
+def test_neo2_camera_tilt_follows_the_clip(tmp_path):
+    msgs = [_message(10.3588, 123.9105, 6.0, schema=NEO2 if i == 0 else None, pitch=p)
+            for i, p in enumerate((-41.1, -56.9, -90.0))]
+    geo = video_location.read_location(_mp4(tmp_path / "a.mp4", msgs, fps=1))
+    assert [geo.pitch_at(t) for t in (0.5, 1.5, 9)] == [-41.1, -56.9, -90.0]
+    assert video_location.parse_srt(to_srt(geo.track)) == geo.track     # kept in the small copy
+
+
+def test_tilt_is_not_guessed_for_a_model_nobody_checked(tmp_path):
+    msgs = [_message(math.radians(10.3592), math.radians(123.91), 1.3, schema=NEO, pitch=-41.1)]
+    assert video_location.read_location(_mp4(tmp_path / "a.mp4", msgs)).pitch_at(0) is None
 
 
 def test_neo_radians_become_degrees(tmp_path):

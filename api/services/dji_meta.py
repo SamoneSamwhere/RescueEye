@@ -26,6 +26,11 @@ _SCHEMA = (1, 1, 1)
 _GPS = (3, 4, 4)            # .1 coordinates (.2 lat, .3 lng), .3 status
 _HEIGHT_MM = (3, 4, 5, 1)   # above the take-off point
 _GPS_INVALID = 1
+# Camera tilt in tenths of a degree, 0 = level, -900 = straight down. Worked out
+# from a Neo 2 clip only (-41.1, then -56.9 as the pilot tilted down; the yaw
+# beside it follows the aircraft's), so other models are not read.
+_GIMBAL_PITCH = (3, 5, 2, 1)
+_GIMBAL_MODELS = {"dvtm_neo2.proto"}
 
 _MAX_INDEX_BYTES = 64 * 1024 * 1024
 _MAX_MESSAGE_BYTES = 256 * 1024
@@ -201,8 +206,21 @@ def _position(msg: bytes) -> tuple[float, float, float | None] | None:
     return lat, lng, height / 1000 if isinstance(height, float) and math.isfinite(height) else None
 
 
+def _gimbal_pitch(msg: bytes) -> float | None:
+    """Camera tilt in degrees (-90 = straight down), or None."""
+    raw = _get(msg, _GIMBAL_PITCH)
+    if not isinstance(raw, int):
+        return None
+    if raw >= 1 << 63:          # a negative number, as protobuf writes it
+        raw -= 1 << 64
+    return raw / 10 if -950 <= raw <= 900 else None
+
+
 def read_track(video: Path) -> list[list]:
-    """[[t_sec, lat, lng, height_m], ...], one point per second; empty if there is no log."""
+    """
+    [[t_sec, lat, lng, height_m], ...], one point per second; empty if there is
+    no log. Where the camera's tilt is known it follows as a fifth value.
+    """
     try:
         with video.open("rb") as f:
             index = _read_index(f)
@@ -222,14 +240,17 @@ def read_track(video: Path) -> list[list]:
                 logger.info(f"[dji-meta] {video.name}: flight log format {name!r} is not one we can read")
                 return []
 
+            has_gimbal = name.lower() in _GIMBAL_MODELS
             track: list[list] = []
             for t, offset, size in samples:
                 if track and t - track[-1][0] < 1.0:
                     continue
-                here = _position(message(offset, size))
+                msg = message(offset, size)
+                here = _position(msg)
                 # 0,0 is what a drone writes before it has a GPS fix.
                 if here and not (abs(here[0]) < 1e-6 and abs(here[1]) < 1e-6):
-                    track.append([t, *here])
+                    pitch = _gimbal_pitch(msg) if has_gimbal else None
+                    track.append([t, *here] + ([] if pitch is None else [pitch]))
     except (OSError, ValueError, IndexError, struct.error) as exc:
         logger.warning(f"[dji-meta] could not read the flight log in {video.name}: {exc}")
         return []
@@ -240,5 +261,5 @@ def read_track(video: Path) -> list[list]:
     if all(abs(p[1]) <= math.pi / 2 and abs(p[2]) <= math.pi for p in track):
         for p in track:
             p[1], p[2] = math.degrees(p[1]), math.degrees(p[2])
-    return [[round(t, 2), round(lat, 7), round(lng, 7), None if h is None else round(h, 1)]
-            for t, lat, lng, h in track if abs(lat) <= 90 and abs(lng) <= 180]
+    return [[round(t, 2), round(lat, 7), round(lng, 7), None if h is None else round(h, 1), *pitch]
+            for t, lat, lng, h, *pitch in track if abs(lat) <= 90 and abs(lng) <= 180]

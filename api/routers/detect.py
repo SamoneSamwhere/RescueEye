@@ -43,7 +43,7 @@ from services.yolo_model import (
 from services import casualty as casualty_gate
 from services.detection_store import add_detections
 from services.egomotion import EgoMotionEstimator
-from services import drone_locations, feed_registry, georef
+from services import camera_view_auto, drone_locations, feed_registry, georef
 from routers.deps import current_user
 from services import auth
 
@@ -1041,9 +1041,9 @@ ANGLED_GIMBAL_PITCH_DEG = float(os.getenv("ANGLED_GIMBAL_PITCH_DEG", "-35"))
 
 def _camera_pitch(stream_key: str | None, location) -> float:
     """
-    Camera pitch for the casualty gate: the drone's own telemetry when it sends
-    one, else the operator's "down"/"angled" choice for the feed, else the
-    default. Getting this wrong is what made walkers casualties: oblique footage
+    Camera pitch for the casualty gate: the drone's own telemetry or the
+    recording's flight log when either has it, else the feed's "down"/"angled"
+    view, which services/camera_view_auto.py works out from the picture. Getting this wrong is what made walkers casualties: oblique footage
     judged with the straight-down rule reads a walker's full torso as a body
     lying flat.
     """
@@ -1080,6 +1080,7 @@ def _drone_location(stream_key: str | None) -> drone_locations.DroneLocation | N
                 drone_id=feed.media_drone_id or "", lat=lat, lng=lng,
                 accuracy_m=feed.geo.accuracy_m, source=feed.geo.source,
                 method=feed.geo.method, age_s=0.0, altitude_m=alt,
+                gimbal_pitch_deg=feed.geo.pitch_at(feed.playback_sec()),
             )
         drone_id = feed.drone_id if feed is not None else None
     return drone_locations.locate(drone_id or "")
@@ -1089,6 +1090,7 @@ def drop_stream(key: str) -> None:
     """Forget a closed feed's tracks, so a later feed never inherits them."""
     with _streams_lock:
         _streams.pop(key, None)
+    camera_view_auto.forget(key)
 
 
 # Inference runs off the event loop. Done inline, a ~150ms pass froze every
@@ -1198,12 +1200,13 @@ def _analyse(jpeg: bytes, stream: StreamState, want_annotation: bool,
         # happened — the responder veto below must not act on a position that
         # is really the aircraft's, or a drone hovering near one rescuer would
         # suppress every casualty in the frame.
-        # A horizon in view means the camera is tilted, whatever the feed was
-        # left set to (services/camera_view_auto.py). Telemetry still wins.
+        # No tilt reported: work out the view from the picture
+        # (services/camera_view_auto.py).
+        view_feed = None
         if stream.key and not (location and location.gimbal_pitch_deg is not None):
             try:
-                from services import camera_view_auto
-                camera_view_auto.observe(feed_registry.get_feed(stream.key), frame)
+                view_feed = feed_registry.get_feed(stream.key)
+                camera_view_auto.observe(view_feed, frame)
             except feed_registry.FeedNotFound:
                 pass
         pitch_deg = _camera_pitch(stream.key, location)
@@ -1247,8 +1250,14 @@ def _analyse(jpeg: bytes, stream: StreamState, want_annotation: bool,
                     if not det.get("partial"):
                         det["model_down"] = _model_down_for(det["bbox"], posture_boxes)
         for det in annotated:
-            verdict = casualty_gate.judge(det, _keypoints_for(det["bbox"], poses),
+            keypoints = _keypoints_for(det["bbox"], poses)
+            verdict = casualty_gate.judge(det, keypoints,
                                           frame.shape, pitch_deg, monitor=stream.stillness)
+            if view_feed is not None and keypoints is not None and det.get("track_id") is not None:
+                # Counts from the next pass: movement is only known once judged.
+                camera_view_auto.observe_person(
+                    view_feed, keypoints, det["bbox"],
+                    stream.stillness.recent_motion(int(det["track_id"])))
             det["class"] = "casualty" if verdict.is_casualty else "person"
             det.update(verdict.as_fields())
             det["camera_motion_known"] = camera_motion.ok

@@ -32,11 +32,12 @@ def _clock(t: float) -> str:
 def to_srt(track: list[list]) -> str:
     """A flight track as DJI-style captions (video_location.parse_srt reads them back)."""
     blocks = []
-    for i, (t, lat, lng, alt) in enumerate(track):
+    for i, (t, lat, lng, alt, *pitch) in enumerate(track):
         # The last one stays inside the final frame, or the copy would outlast its picture.
         end = track[i + 1][0] if i + 1 < len(track) else t + 0.01
         height = "" if alt is None else f" [rel_alt: {alt:.1f}]"
-        blocks.append(f"{i + 1}\n{_clock(t)} --> {_clock(end)}\n[latitude: {lat:.7f}] [longitude: {lng:.7f}]{height}\n")
+        tilt = f" [gb_pitch: {pitch[0]:.1f}]" if pitch else ""
+        blocks.append(f"{i + 1}\n{_clock(t)} --> {_clock(end)}\n[latitude: {lat:.7f}] [longitude: {lng:.7f}]{height}{tilt}\n")
     return "\n".join(blocks)
 
 

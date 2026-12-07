@@ -34,7 +34,7 @@ from starlette.concurrency import run_in_threadpool
 from routers.deps import current_user, require_roles
 from services import auth
 from services import feed_registry as registry
-from services import feed_history, media_store, upload_parts, video_location
+from services import dji_meta, feed_history, media_store, upload_parts, video_location
 from services.responder_registry import haversine_m
 from services.feed_registry import FeedLimitReached
 from services.media_store import MediaInUse, MediaNotFound, MediaTooLarge, UnsupportedMedia
@@ -432,6 +432,9 @@ async def monitor_media(media_id: str, user: auth.Principal = MEDIA_MANAGER):
     feed.media_id = media_id
     feed.media_drone_id = record.drone_id
     feed.geo = video_location.VideoGeo.from_dict(record.geo)
+    if feed.geo and feed.geo.method == "dji_meta" and feed.geo.pitch_at(0.0) is None:
+        # Stored before the camera's tilt was read from the flight log.
+        feed.geo.track = await run_in_threadpool(dji_meta.read_track, path) or feed.geo.track
     feed.duration_sec = record.duration_sec
     return {"feed": feed.to_dict(), "mediaId": media_id, "reused": False}
 
