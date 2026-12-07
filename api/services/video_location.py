@@ -1,7 +1,7 @@
 """
 Where a recorded video was filmed, read from the file itself.
 
-Two kinds of recording carry their position:
+Three kinds of recording carry their position:
 
   * Phones (Android, iPhone) write one GPS point into the MP4 header when the
     camera has location on: an ISO 6709 string such as "+10.3385+123.9118/",
@@ -10,11 +10,13 @@ Two kinds of recording carry their position:
     aircraft's latitude, longitude and height. Many models embed it in the MP4
     as a subtitle track; with "Video Captions" switched on in DJI Fly the same
     log is saved beside the video as an .SRT file, which can be uploaded with it.
+  * The DJI Neo and Neo 2 write it as a binary data track instead
+    (services/dji_meta.py).
 
 A drone track is kept as one point per second, so detections from a clip are
 placed where the drone was at that moment of the video, not just where it took
-off. Newer DJI models that only store the binary "djmd" stream are not read;
-for those the .SRT file (Video Captions on) is the way in.
+off. For a DJI model whose binary track is not one we can read, the .SRT file
+(Video Captions on) is the way in.
 """
 from __future__ import annotations
 
@@ -26,12 +28,14 @@ import subprocess
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from services import dji_meta
+
 logger = logging.getLogger("rescueeye.video_location")
 
 # How far off each kind of position may be. A drone's GPS says where the
 # aircraft is; what it films is up to ~50 m away from a typical survey height.
 # A phone's header point is where the phone was when recording started.
-ACCURACY_M = {"dji_srt": 30.0, "srt_file": 30.0, "iso6709": 20.0, "simulated": 0.0}
+ACCURACY_M = {"dji_srt": 30.0, "srt_file": 30.0, "dji_meta": 30.0, "iso6709": 20.0, "simulated": 0.0}
 
 _ISO6709 = re.compile(r"([+-]\d{1,2}(?:\.\d+)?)([+-]\d{1,3}(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?")
 _SRT_TIME = re.compile(r"(\d+):(\d{2}):(\d{2})[,.](\d{1,3})\s*-->")
@@ -50,7 +54,7 @@ class VideoGeo:
     lat: float
     lng: float
     source: str                     # 'video_metadata' | 'simulated'
-    method: str                     # 'dji_srt' | 'srt_file' | 'iso6709' | 'simulated'
+    method: str                     # 'dji_srt' | 'srt_file' | 'dji_meta' | 'iso6709' | 'simulated'
     accuracy_m: float
     # [t_sec, lat, lng, altitude_m | None], one per second; empty for a single point.
     track: list[list] = field(default_factory=list)
@@ -161,6 +165,10 @@ def read_location(video: Path, captions_text: str | None = None) -> VideoGeo | N
             track = parse_srt(_embedded_captions(video, int(stream["index"])))
             if track:
                 return _from_track(track, "dji_srt")
+
+    track = dji_meta.read_track(video)
+    if track:
+        return _from_track(track, "dji_meta")
 
     tags = {k.lower(): v for k, v in (info.get("format", {}).get("tags") or {}).items()}
     for stream in info.get("streams", []):
