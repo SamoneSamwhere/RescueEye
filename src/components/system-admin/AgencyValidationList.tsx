@@ -148,8 +148,8 @@ export function AgencyValidationList({
                 <TableHead>Registered</TableHead>
                 <TableHead>{tab === 'PENDING' ? 'Waiting' : 'Last Reviewed'}</TableHead>
                 <TableHead>Documents</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead className="text-right">Action</TableHead>
+                <TableHead className="text-center!">Status</TableHead>
+                <TableHead className="text-center!">Action</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -179,13 +179,13 @@ export function AgencyValidationList({
                       {agency.documents.length}
                     </span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="text-center">
                     <Badge tone={AGENCY_REGISTRATION_STATUS_TONE[agency.registrationStatus]}>
                       {AGENCY_REGISTRATION_STATUS_LABEL[agency.registrationStatus]}
                     </Badge>
                   </TableCell>
                   <TableCell>
-                    <div className="flex items-center justify-end gap-2">
+                    <div className="flex items-center justify-center gap-2">
                       <button
                         type="button"
                         onClick={() => onOpen(agency.id)}

@@ -7,7 +7,6 @@ import {
   Globe,
   Mail,
   MapPin,
-  MessageSquareWarning,
   Phone,
   RotateCcw,
   Tag,
@@ -25,7 +24,7 @@ import { AGENCY_REGISTRATION_STATUS_LABEL, AGENCY_REGISTRATION_STATUS_TONE } fro
 import { cn } from '../../lib/cn'
 import type { Agency } from '../../types/agency'
 
-const SECTION_TITLE = 'mb-2 text-xs font-semibold uppercase tracking-wide text-foreground-secondary'
+const SECTION_TITLE = 'mb-3 text-base font-semibold tracking-tight text-foreground'
 
 interface AgencyReviewDetailsProps {
   agency: Agency
@@ -37,8 +36,8 @@ interface AgencyReviewDetailsProps {
 
 /**
  * Everything a System Admin reads before deciding on a registration: status,
- * agency and admin details, documents, and earlier review notes. Shared by
- * the Agency Validation window and the full detail page.
+ * agency and admin details, and documents. Shared by the Agency Validation
+ * window and the full detail page.
  */
 export function AgencyReviewDetails({ agency, compact = false, onViewerOpenChange }: AgencyReviewDetailsProps) {
   const [viewerStartIndex, setViewerStartIndex] = useState<number | null>(null)
@@ -78,18 +77,6 @@ export function AgencyReviewDetails({ agency, compact = false, onViewerOpenChang
           </span>
         ) : null}
       </div>
-
-      {agency.reviewNotes ? (
-        <div className="flex items-start gap-2 rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
-          <MessageSquareWarning className="mt-0.5 size-4 shrink-0" />
-          <div>
-            <p className="font-medium">
-              {agency.registrationStatus === 'REJECTED' ? 'Rejection reason' : 'Corrections requested'}
-            </p>
-            <p className="mt-1">{agency.reviewNotes}</p>
-          </div>
-        </div>
-      ) : null}
 
       <section>
         <h3 className={SECTION_TITLE}>Agency information</h3>
