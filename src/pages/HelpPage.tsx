@@ -1,12 +1,13 @@
 import { useEffect } from 'react'
-import { useLocation } from 'react-router-dom'
-import { BookOpen, ChevronDown, LifeBuoy, ListOrdered } from 'lucide-react'
+import { Link, useLocation } from 'react-router-dom'
+import { ArrowLeft, BookOpen, ChevronDown, LifeBuoy, ListOrdered } from 'lucide-react'
 import { PageHeader } from '../components/layout'
 import { Reveal } from '../components/landing/Reveal'
 import { EmptyState, Panel } from '../components/ui'
 import { GuideBody } from '../components/help/GuideCard'
 import { useAuth } from '../features/auth'
 import { HELP_BY_ROLE } from '../features/help/guides'
+import { ROUTES } from '../routes/paths'
 
 /**
  * Instructions for the signed-in role: the usual order of things, a guide per
@@ -17,6 +18,7 @@ export function HelpPage() {
   const { session } = useAuth()
   const { hash } = useLocation()
   const help = session ? HELP_BY_ROLE[session.role] : undefined
+  const isFieldResponder = session?.role === 'FIELD_RESPONDER'
   const openId = hash.replace('#', '')
 
   useEffect(() => {
@@ -33,7 +35,23 @@ export function HelpPage() {
 
   return (
     <>
-      <PageHeader title="How to use RescueEye" description={help.intro} />
+      {isFieldResponder ? (
+        <div className="flex flex-col gap-2 border-b border-border px-4 py-3">
+          <div className="flex items-center gap-1">
+            <Link
+              to={ROUTES.fieldResponderSettings}
+              aria-label="Back to settings"
+              className="-ml-3 flex size-11 items-center justify-center rounded-md text-foreground-secondary transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <ArrowLeft className="size-5" />
+            </Link>
+            <h1 className="text-xl font-semibold tracking-tight text-foreground">Help &amp; guides</h1>
+          </div>
+          <p className="text-sm text-foreground-secondary">{help.intro}</p>
+        </div>
+      ) : (
+        <PageHeader title="How to use RescueEye" description={help.intro} />
+      )}
 
       <div className="mx-auto flex w-full max-w-4xl flex-col gap-4 px-4 py-4">
         <Reveal>
@@ -77,7 +95,7 @@ export function HelpPage() {
           </Panel>
         </Reveal>
 
-        {help.glossary.length ? (
+        {help.glossary.length && !isFieldResponder ? (
           <Reveal delayMs={160}>
             <Panel title="Words RescueEye uses">
               <dl className="grid grid-cols-1 gap-x-6 gap-y-3 text-sm sm:grid-cols-2">

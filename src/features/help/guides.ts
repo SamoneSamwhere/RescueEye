@@ -198,14 +198,11 @@ const COMMAND_STAFF: RoleHelp = {
 }
 
 const FIELD_RESPONDER: RoleHelp = {
-  intro:
-    'You go where you are needed. Command Staff alert you to a confirmed casualty; your phone guides you there, and you report your progress so the console always knows where the rescue stands.',
+  intro: 'Quick help for receiving and completing a mission.',
   quickStart: [
-    'Sign in on the RescueEye app and allow location and notifications.',
-    'Wait on Home: it says "Standing by for dispatch" until you are alerted.',
-    'When an alert arrives, press Accept (or Decline if you cannot go).',
-    'Press Start Navigation and follow the route.',
-    'Press Arrive On-Site when you get there, and Report Rescue Complete when it is done.',
+    'Allow location and notifications so dispatches can reach you.',
+    'When alerted, tap Accept or Decline. If accepted, tap Start Navigation.',
+    'Tap Arrive On-Site when you arrive, then Report Rescue Complete when done.',
   ],
   guides: [
     {
