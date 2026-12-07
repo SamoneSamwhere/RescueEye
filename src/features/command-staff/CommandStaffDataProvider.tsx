@@ -168,12 +168,10 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
             addMediaAsset(mediaAsset)
           }
           if (knownDetections.has(detection.id)) continue
-          // Saved by the server's own detection (api/services/detection_persist.py),
-          // which cannot put a session token in the crop's URL: build it here.
-          const fromServer = detection as Detection & { apiDetectionId?: string }
+          // The picture's URL needs this session's own token, so it is built here.
           storeAddDetection(
-            !fromServer.snapshotUrl && fromServer.apiDetectionId
-              ? { ...detection, snapshotUrl: detectionSnapshotUrl(fromServer.apiDetectionId) }
+            detection.apiDetectionId
+              ? { ...detection, snapshotUrl: detectionSnapshotUrl(detection.apiDetectionId) }
               : detection,
           )
         }
@@ -276,6 +274,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
         location: detection.location ?? known.location,
         detectedAt: detection.detectedAt,
         snapshotUrl: detection.snapshotUrl ?? known.snapshotUrl,
+        apiDetectionId: detection.apiDetectionId ?? known.apiDetectionId,
         casualtyScore: detection.casualtyScore,
         casualtyReasons: detection.casualtyReasons,
         sceneDamage: detection.sceneDamage,

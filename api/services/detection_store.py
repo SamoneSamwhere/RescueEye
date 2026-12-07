@@ -4,9 +4,11 @@ Shared across detect, classify, and the /detections/recent endpoint.
 Phase 3 will replace this with Firestore persistence.
 """
 import io
+import re
 from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Deque
 
 # Cebu City bounding box for simulated GPS coordinates
@@ -196,12 +198,37 @@ def add_frame(record_id: str, jpeg: bytes, agency_id: str) -> None:
         _frames.pop(next(iter(_frames)))
 
 
+# Pictures of verified detections, kept on disk as their incident's evidence:
+# everything above is in memory, and gone once newer detections push it out.
+EVIDENCE_DIR = Path(__file__).resolve().parent.parent / "data" / "evidence"
+
+
+def _evidence_path(detection_id: str, agency_id: str | None) -> Path | None:
+    # Both become part of a path, so nothing but plain ids.
+    if not re.fullmatch(r"[\w-]{1,100}", detection_id) or not re.fullmatch(r"\d+", str(agency_id)):
+        return None
+    return EVIDENCE_DIR / str(agency_id) / f"{detection_id}.jpg"
+
+
+def keep_snapshot(detection_id: str, agency_id: str) -> bool:
+    """Saves a detection's picture for good. False when there is none to save."""
+    path = _evidence_path(detection_id, agency_id)
+    jpeg = get_snapshot(detection_id, agency_id) if path else None
+    if path is None or jpeg is None:
+        return False
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(jpeg)
+    return True
+
+
 def get_snapshot(detection_id: str, agency_id: str | None = None, *, all_agencies: bool = False) -> bytes | None:
-    """JPEG crop for one of the agency's detections, or None once it has aged out (or is not theirs)."""
+    """JPEG crop for one of the agency's detections, or None once it has aged out unverified (or is not theirs)."""
     framed = _frames.get(detection_id)
     if framed is not None:
         return framed[1] if (all_agencies or framed[0] == str(agency_id)) else None
     for d in (*_demos, *_store):
         if d.id == detection_id:
             return d.snapshot if (all_agencies or _visible(d, agency_id)) else None
-    return None
+    path = _evidence_path(detection_id, agency_id)
+    return path.read_bytes() if path and path.is_file() else None

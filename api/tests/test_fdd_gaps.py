@@ -98,6 +98,22 @@ def test_closing_an_incident_is_saved_and_final(db, hub, client):
     assert client.patch("/records/incidents/501", json={"severity": "LOW"}, headers=headers()).status_code == 409
 
 
+def test_a_verified_detections_picture_outlives_the_buffer(db, hub, client):
+    def save(rid, status):
+        detection_store.add_frame(rid, b"jpeg of " + rid.encode(), "16")
+        body = {"detection": {"id": rid, "apiDetectionId": rid, "category": "DAMAGE", "validationStatus": status,
+                              "detectedAt": "2026-12-07T10:00:00Z"}}
+        assert client.put(f"/review/detections/{rid}", json=body, headers=headers()).json() == {"saved": True}
+    save("dmg-kept", "VERIFIED")
+    save("dmg-rejected", "REJECTED")
+    detection_store._frames.clear()         # pushed out by newer ones, or the server restarted
+    res = client.get("/detections/dmg-kept/snapshot", headers=headers())
+    assert (res.status_code, res.content) == (200, b"jpeg of dmg-kept")
+    assert client.get("/detections/dmg-rejected/snapshot", headers=headers()).status_code == 404
+    assert client.get("/detections/dmg-kept/snapshot", headers=headers(agency="17")).status_code == 404
+    assert detection_store.get_snapshot("../16/dmg-kept", "16") is None
+
+
 # ── Damage review ────────────────────────────────────────────────────────────
 
 class _Feed:

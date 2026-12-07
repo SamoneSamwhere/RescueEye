@@ -167,12 +167,17 @@ export function CommandStaffIncidentDetailPage() {
         <Reveal delayMs={100} className="grid grid-cols-1 gap-4 xl:grid-cols-2">
           <Panel title="Detection Evidence">
             <div className="flex flex-col gap-4">
-              <DetectionMediaPreview
-                category={detection.category}
-                confidence={detection.confidence}
-                boundingBox={detection.boundingBox}
-                isLiveFeed={sourceLabel.startsWith('Live Feed')}
-              />
+              {/* The preview fills its parent on a wide screen, so the parent sets the height. */}
+              <div className="flex h-72 flex-col">
+                <DetectionMediaPreview
+                  key={detection.id}
+                  category={detection.category}
+                  confidence={detection.confidence}
+                  boundingBox={detection.boundingBox}
+                  snapshotUrl={detection.snapshotUrl}
+                  isLiveFeed={sourceLabel.startsWith('Live Feed')}
+                />
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <DetailField icon={Tag} label="Detection Type" value={DETECTION_CATEGORY_LABEL[detection.category]} />
                 <DetailField icon={Gauge} label="Confidence Score" value={`${Math.round(detection.confidence * 100)}%`} />

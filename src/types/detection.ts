@@ -64,6 +64,8 @@ export interface Detection {
    * behind them, so the preview falls back to its placeholder.
    */
   snapshotUrl?: string
+  /** The API's id for that picture. Saved instead of the URL, which carries the viewer's session token. */
+  apiDetectionId?: string
   /**
    * How strongly the casualty gate believed this person was a casualty, 0-1,
    * and which signals it used. Only present on detections ingested from the
