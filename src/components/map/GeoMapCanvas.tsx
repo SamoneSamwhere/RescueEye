@@ -156,12 +156,13 @@ function ViewportController({ markers, extraPoints = [] }: { markers: MapMarker[
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [membershipKey])
 
-  // The mobile shell lays the map out inside a column that settles after the
-  // first paint; without this Leaflet keeps the stale height and renders a
-  // strip of grey where tiles should be.
+  // Leaflet only notices the window resizing. The map's own box also changes
+  // when the mobile shell settles after the first paint, or a list beside the
+  // map is hidden; without this it renders a strip of grey where tiles should be.
   useEffect(() => {
-    const frame = requestAnimationFrame(() => map.invalidateSize())
-    return () => cancelAnimationFrame(frame)
+    const observer = new ResizeObserver(() => map.invalidateSize())
+    observer.observe(map.getContainer())
+    return () => observer.disconnect()
   }, [map])
 
   return null
@@ -174,8 +175,24 @@ function SelectionFocus({ markers, selectedId }: { markers: MapMarker[]; selecte
   useEffect(() => {
     const marker = markers.find((m) => m.id === selectedId)
     if (!marker) return
-    // Zoom 17 is past the cluster radius, so the marker is a dot, not hidden in a count.
-    map.setView([marker.location.lat, marker.location.lng], Math.max(map.getZoom(), 17), { animate: true })
+    // Selecting can slide a panel in beside the map. Wait until the map has kept its
+    // size for a few frames, or the marker would end up centred in the old width.
+    const box = map.getContainer()
+    let [width, height, still, frame] = [box.offsetWidth, box.offsetHeight, 0, 0]
+    const check = () => {
+      still = box.offsetWidth === width && box.offsetHeight === height ? still + 1 : 0
+      width = box.offsetWidth
+      height = box.offsetHeight
+      if (still < 4) {
+        frame = requestAnimationFrame(check)
+        return
+      }
+      map.invalidateSize()
+      // Zoom 17 is past the cluster radius, so the marker is a dot, not hidden in a count.
+      map.setView([marker.location.lat, marker.location.lng], Math.max(map.getZoom(), 17), { animate: true })
+    }
+    frame = requestAnimationFrame(check)
+    return () => cancelAnimationFrame(frame)
     // Only a *change of selection* moves the map; re-filtering must not yank the view back.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId, map])

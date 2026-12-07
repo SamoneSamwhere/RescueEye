@@ -1,18 +1,20 @@
-import { useMemo, useRef, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { ArrowDown, X } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Button } from '../components/ui'
 import {
   EMPTY_MARKER_FILTERS,
   GeoMapCanvas,
   IncidentListPanel,
-  MapToolbar,
+  MapFilters,
   MarkerDetailPanel,
   applyMarkerFilters,
+  hasActiveMarkerFilters,
 } from '../components/map'
 import type { IncidentMapMarker, MapMarker, MarkerFilters } from '../components/map'
 import { useCommandStaffData, useDamageMapMarkers } from '../features/command-staff'
 import { useToast } from '../features/toast'
+import { cn } from '../lib/cn'
 import { INCIDENT_PRIORITY_LABEL } from '../lib/labels'
 import type { IncidentPriority } from '../types/incident'
 import { AgencyLayer } from '../components/map/AgencyLayer'
@@ -25,10 +27,12 @@ function countByKind(markers: MapMarker[]): Record<MapMarker['kind'], number> {
   return counts
 }
 
+type Tab = 'incidents' | 'nearby' | 'filters'
+
 export function CommandStaffMapPage() {
   const markers = useDamageMapMarkers()
-  const mapRef = useRef<HTMLElement>(null)
-  const listRef = useRef<HTMLDivElement>(null)
+  const [listOpen, setListOpen] = useState(true)
+  const [tab, setTab] = useState<Tab>('incidents')
   const { updateIncidentPriority } = useCommandStaffData()
   const toast = useToast()
   async function changePriority(incidentId: string, priority: IncidentPriority) {
@@ -68,40 +72,148 @@ export function CommandStaffMapPage() {
   // clears its detail panel rather than leaving a card for a dot that is gone.
   const selectedMarker = visibleMarkers.find((m) => m.id === selectedId) ?? null
 
-  function showOnMap(marker: MapMarker) {
-    setSelectedId(marker.id)
-    mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  // A marker picked on the map brings the panel in even when the list is hidden.
+  const panelOpen = listOpen || selectedMarker !== null
+  // The last marker stays in the details while they slide away.
+  const [lastId, setLastId] = useState<string | null>(null)
+  if (selectedMarker && selectedMarker.id !== lastId) setLastId(selectedMarker.id)
+  const detailMarker = selectedMarker ?? markers.find((m) => m.id === lastId) ?? null
+  // With the list hidden, the details ride in and out with the whole panel instead of over the list.
+  const detailsShown = selectedMarker !== null || (!listOpen && detailMarker !== null)
+
+  const filterCount = kinds.length + filters.categories.length + filters.priorities.length + filters.statuses.length
+  const filtering = kinds.length > 0 || hasActiveMarkerFilters(filters)
+  const tabs: { key: Tab; label: string; badge?: number }[] = [
+    { key: 'incidents', label: 'Incidents' },
+    { key: 'nearby', label: 'Organizations' },
+    { key: 'filters', label: 'Filters', badge: filterCount || undefined },
+  ]
+
+  function togglePanel() {
+    setListOpen(!panelOpen)
+    setSelectedId(null)
+    // Nothing selected: the list itself slides, not the details looked at before.
+    if (!selectedMarker) setLastId(null)
+  }
+
+  function clearFilters() {
+    setFilters(EMPTY_MARKER_FILTERS)
+    setKinds([])
   }
 
   return (
-    <div className="flex flex-col gap-4 p-4">
-      <h1 className="text-xl font-semibold tracking-tight text-foreground">Damage Map</h1>
+    // Fills the screen under the top bar, so nothing is below the fold.
+    <div className="flex h-[calc(100dvh-3.5rem)] min-h-[40rem] flex-col gap-4 p-4 lg:min-h-[30rem]">
+      <div className="flex shrink-0 items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold tracking-tight text-foreground">Damage Map</h1>
+        <Button variant="outline" aria-expanded={panelOpen} onClick={togglePanel}>
+          {panelOpen ? <PanelLeftClose className="size-4" /> : <PanelLeftOpen className="size-4" />}
+          {panelOpen ? 'Hide list' : 'Show list'}
+        </Button>
+      </div>
 
-      {/* The map fills the screen but for the top bar (3.5rem), the title and the edge of what is
-          below, so it is plain that the page scrolls. isolate keeps Leaflet's high z-indexes in here. */}
-      <section
-        ref={mapRef}
-        aria-label="Map"
-        className="isolate flex h-[calc(100vh-11rem)] min-h-[32rem] scroll-mt-4 flex-col overflow-hidden rounded-lg border border-border-strong bg-surface shadow-modal"
-      >
-        <MapToolbar
-          kinds={kinds}
-          onKindsChange={setKinds}
-          counts={counts}
-          filters={filters}
-          onFiltersChange={setFilters}
-          actions={
-            // The wheel zooms the map, so a full-width map needs another way down the page.
-            <Button
-              variant="outline"
-              onClick={() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+      <div className="flex min-h-0 flex-1 flex-col-reverse lg:flex-row">
+        {/* Beside the map, never over it. This box grows to make room while the card inside, held to
+            its inner edge, slides in from outside: from the left, or from below on a small screen. */}
+        <div
+          inert={!panelOpen}
+          className={cn(
+            'relative w-full shrink-0 overflow-clip motion-safe:transition-[width,height] motion-safe:duration-300 motion-safe:ease-out lg:h-full',
+            panelOpen ? 'h-80 lg:w-[21rem]' : 'h-0 lg:w-0',
+          )}
+        >
+          <aside
+            aria-label="Map panel"
+            className="absolute inset-x-0 top-4 flex h-[19rem] flex-col overflow-clip rounded-lg border border-border-strong bg-surface lg:inset-y-0 lg:left-auto lg:right-4 lg:h-auto lg:w-80"
+          >
+            <div inert={selectedMarker !== null} className="flex min-h-0 flex-1 flex-col">
+              <div role="tablist" aria-label="Map panel" className="flex shrink-0 border-b border-border px-1">
+                {tabs.map(({ key, label, badge }) => (
+                  <button
+                    key={key}
+                    type="button"
+                    role="tab"
+                    aria-selected={tab === key}
+                    onClick={() => setTab(key)}
+                    className={cn(
+                      '-mb-px flex flex-1 cursor-pointer items-center justify-center gap-1.5 border-b-2 px-2 py-3 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus',
+                      tab === key
+                        ? 'border-accent text-foreground'
+                        : 'border-transparent text-foreground-secondary hover:text-foreground',
+                    )}
+                  >
+                    {label}
+                    {badge ? (
+                      <span className="flex size-5 items-center justify-center rounded-full bg-accent text-xs text-foreground-inverse">
+                        {badge}
+                      </span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+
+              {filtering && tab !== 'nearby' ? (
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2 text-xs text-foreground-secondary">
+                  Showing {visibleIncidents.length} of {counts.INCIDENT} incidents
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="cursor-pointer rounded-sm font-medium text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    Clear filters
+                  </button>
+                </div>
+              ) : null}
+
+              <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+                {tab === 'incidents' ? (
+                  <IncidentListPanel
+                    incidents={visibleIncidents}
+                    selectedId={selectedId}
+                    onSelect={(marker) => setSelectedId(marker.id)}
+                    totalIncidents={counts.INCIDENT}
+                  />
+                ) : tab === 'nearby' ? (
+                  <AgencyLegendPanel data={nearby.data} demoCentre={firstOpenIncident} />
+                ) : (
+                  <MapFilters
+                    kinds={kinds}
+                    onKindsChange={setKinds}
+                    counts={counts}
+                    filters={filters}
+                    onFiltersChange={setFilters}
+                  />
+                )}
+              </div>
+            </div>
+
+            {/* Details take the list's place, sliding in from the same outer edge. */}
+            <div
+              inert={selectedMarker === null}
+              className={cn(
+                'absolute inset-0 overflow-y-auto bg-surface',
+                listOpen &&
+                  detailMarker &&
+                  'motion-safe:transition-[translate,visibility] motion-safe:duration-300 motion-safe:ease-out',
+                detailsShown ? 'visible translate-x-0' : 'invisible -translate-x-full',
+              )}
             >
-              <ArrowDown className="size-4" />
-              List
-            </Button>
-          }
-        />
-        <div className="relative min-h-0 flex-1">
+              {detailMarker ? (
+                <MarkerDetailPanel
+                  marker={detailMarker}
+                  onChangePriority={changePriority}
+                  onBack={() => setSelectedId(null)}
+                />
+              ) : null}
+            </div>
+          </aside>
+        </div>
+
+        {/* isolate keeps Leaflet's high z-indexes in here. */}
+        <section
+          aria-label="Map"
+          className="relative isolate min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border-strong"
+        >
           <GeoMapCanvas
             // Clustered here as on the phone: a whole survey area on screen
             // stacks the markers of one site into a pile nobody can click.
@@ -115,31 +227,7 @@ export function CommandStaffMapPage() {
           >
             <AgencyLayer agencies={agencies} />
           </GeoMapCanvas>
-
-          {selectedMarker ? (
-            <div className="absolute inset-x-3 bottom-3 z-[1050] max-h-[60%] overflow-y-auto rounded-md shadow-modal motion-safe:animate-fade-in md:bottom-auto md:left-auto md:top-3 md:max-h-[calc(100%-1.5rem)] md:w-80">
-              <MarkerDetailPanel marker={selectedMarker} onChangePriority={changePriority} />
-              <button
-                type="button"
-                onClick={() => setSelectedId(null)}
-                aria-label="Clear selection"
-                className="absolute right-1.5 top-1 cursor-pointer rounded-sm p-1.5 text-foreground-muted transition-colors hover:bg-surface-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-          ) : null}
-        </div>
-      </section>
-
-      <div ref={listRef} className="grid scroll-mt-4 items-start gap-4 lg:grid-cols-2">
-        <IncidentListPanel
-          incidents={visibleIncidents}
-          selectedId={selectedId}
-          onSelect={showOnMap}
-          totalIncidents={counts.INCIDENT}
-        />
-        <AgencyLegendPanel data={nearby.data} demoCentre={firstOpenIncident} />
+        </section>
       </div>
     </div>
   )

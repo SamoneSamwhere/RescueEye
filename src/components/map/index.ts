@@ -3,7 +3,7 @@ export { DamageMapCanvas } from './OperationalMapCanvas'
 export { GeoMapCanvas, MapLegend } from './GeoMapCanvas'
 export { GeoRouteMap } from './GeoRouteMap'
 export { MarkerDetailPanel } from './MarkerDetailPanel'
-export { MapToolbar } from './MapToolbar'
+export { MapFilters } from './MapFilters'
 export { IncidentListPanel } from './IncidentListPanel'
 export {
   EMPTY_MARKER_FILTERS,
