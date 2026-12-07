@@ -1,7 +1,8 @@
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ChevronRight, CircleHelp } from 'lucide-react'
 import { MobileShell } from '../components/layout'
 import { Button } from '../components/ui/Button'
+import { Card } from '../components/ui'
 import { useAuth } from '../features/auth'
 import { useCurrentProfileUser } from '../hooks/useCurrentProfileUser'
 import { ProfileEditForm, ChangePasswordForm } from '../components/profile'
@@ -45,6 +46,27 @@ export function FieldResponderSettingsPage() {
           <div className="flex flex-col gap-4">
             <ProfileEditForm user={currentUser} isRealAccount={isRealAccount} onSuccess={handleSuccess} />
             <ChangePasswordForm user={currentUser} isRealAccount={isRealAccount} onSuccess={handleSuccess} />
+            <section className="flex flex-col gap-2">
+              <h2 className="px-1 text-xs font-semibold uppercase tracking-wide text-foreground-secondary">Support</h2>
+              <Card className="overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => navigate(ROUTES.fieldResponderHelp)}
+                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-surface-secondary"
+                >
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-surface-secondary text-foreground-secondary">
+                    <CircleHelp className="size-4" />
+                  </span>
+                  <span className="flex-1">
+                    <span className="block text-sm font-medium text-foreground">Help &amp; guides</span>
+                    <span className="block text-xs text-foreground-secondary">
+                      Mission instructions and app guidance
+                    </span>
+                  </span>
+                  <ChevronRight className="size-4 text-foreground-muted" />
+                </button>
+              </Card>
+            </section>
           </div>
         </div>
       </div>
