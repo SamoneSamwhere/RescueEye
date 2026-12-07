@@ -1,8 +1,7 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { X } from 'lucide-react'
-import { PageHeader } from '../components/layout'
-import { Reveal } from '../components/landing/Reveal'
+import { ArrowDown, X } from 'lucide-react'
+import { Button } from '../components/ui'
 import {
   EMPTY_MARKER_FILTERS,
   GeoMapCanvas,
@@ -28,6 +27,8 @@ function countByKind(markers: MapMarker[]): Record<MapMarker['kind'], number> {
 
 export function CommandStaffMapPage() {
   const markers = useDamageMapMarkers()
+  const mapRef = useRef<HTMLElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   const { updateIncidentPriority } = useCommandStaffData()
   const toast = useToast()
   async function changePriority(incidentId: string, priority: IncidentPriority) {
@@ -67,24 +68,40 @@ export function CommandStaffMapPage() {
   // clears its detail panel rather than leaving a card for a dot that is gone.
   const selectedMarker = visibleMarkers.find((m) => m.id === selectedId) ?? null
 
-  return (
-    // At xl the page is pinned to the viewport (shell top bar is h-14): the map takes
-    // all the height that is left, and only the incident list scrolls, inside its panel.
-    <div className="flex flex-col xl:h-[calc(100vh-3.5rem)] xl:overflow-hidden">
-      <PageHeader
-        title="Damage Map"
-        description="Confirmed incidents, verified detections, Field Responders, drones, and other organizations working the area."
-      />
+  function showOnMap(marker: MapMarker) {
+    setSelectedId(marker.id)
+    mapRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
 
-      <Reveal className="grid grid-cols-1 gap-4 px-4 py-4 xl:min-h-0 xl:flex-1 xl:grid-cols-[minmax(0,1fr)_340px] xl:grid-rows-[minmax(0,1fr)]">
-        <div className="flex min-h-0 flex-col overflow-hidden rounded-md border border-border bg-surface shadow-panel">
-          <MapToolbar
-            kinds={kinds}
-            onKindsChange={setKinds}
-            counts={counts}
-            filters={filters}
-            onFiltersChange={setFilters}
-          />
+  return (
+    <div className="flex flex-col gap-4 p-4">
+      <h1 className="text-xl font-semibold tracking-tight text-foreground">Damage Map</h1>
+
+      {/* The map fills the screen but for the top bar (3.5rem), the title and the edge of what is
+          below, so it is plain that the page scrolls. isolate keeps Leaflet's high z-indexes in here. */}
+      <section
+        ref={mapRef}
+        aria-label="Map"
+        className="isolate flex h-[calc(100vh-11rem)] min-h-[32rem] scroll-mt-4 flex-col overflow-hidden rounded-lg border border-border-strong bg-surface shadow-modal"
+      >
+        <MapToolbar
+          kinds={kinds}
+          onKindsChange={setKinds}
+          counts={counts}
+          filters={filters}
+          onFiltersChange={setFilters}
+          actions={
+            // The wheel zooms the map, so a full-width map needs another way down the page.
+            <Button
+              variant="outline"
+              onClick={() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            >
+              <ArrowDown className="size-4" />
+              List
+            </Button>
+          }
+        />
+        <div className="relative min-h-0 flex-1">
           <GeoMapCanvas
             // Clustered here as on the phone: a whole survey area on screen
             // stacks the markers of one site into a pile nobody can click.
@@ -93,36 +110,37 @@ export function CommandStaffMapPage() {
             markers={visibleMarkers}
             selectedId={selectedId}
             onSelect={(marker) => setSelectedId(marker.id)}
-            className="h-[60vh] min-h-[24rem] rounded-none border-0 xl:h-auto xl:flex-1"
+            className="absolute inset-0 !rounded-none !border-0"
             extraPoints={agencyPoints}
           >
             <AgencyLayer agencies={agencies} />
           </GeoMapCanvas>
-        </div>
 
-        <div className="flex min-h-0 flex-col gap-4">
           {selectedMarker ? (
-            <div className="relative shrink-0">
+            <div className="absolute inset-x-3 bottom-3 z-[1050] max-h-[60%] overflow-y-auto rounded-md shadow-modal motion-safe:animate-fade-in md:bottom-auto md:left-auto md:top-3 md:max-h-[calc(100%-1.5rem)] md:w-80">
               <MarkerDetailPanel marker={selectedMarker} onChangePriority={changePriority} />
               <button
                 type="button"
                 onClick={() => setSelectedId(null)}
                 aria-label="Clear selection"
-                className="absolute right-2 top-1.5 rounded-sm p-1 text-foreground-muted transition-colors hover:bg-surface-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                className="absolute right-1.5 top-1 cursor-pointer rounded-sm p-1.5 text-foreground-muted transition-colors hover:bg-surface-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
               >
                 <X className="size-4" />
               </button>
             </div>
           ) : null}
-          <AgencyLegendPanel data={nearby.data} demoCentre={firstOpenIncident} />
-          <IncidentListPanel
-            incidents={visibleIncidents}
-            selectedId={selectedId}
-            onSelect={(marker) => setSelectedId(marker.id)}
-            totalIncidents={counts.INCIDENT}
-          />
         </div>
-      </Reveal>
+      </section>
+
+      <div ref={listRef} className="grid scroll-mt-4 items-start gap-4 lg:grid-cols-2">
+        <IncidentListPanel
+          incidents={visibleIncidents}
+          selectedId={selectedId}
+          onSelect={showOnMap}
+          totalIncidents={counts.INCIDENT}
+        />
+        <AgencyLegendPanel data={nearby.data} demoCentre={firstOpenIncident} />
+      </div>
     </div>
   )
 }
