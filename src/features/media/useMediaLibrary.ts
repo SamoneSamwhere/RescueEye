@@ -48,22 +48,6 @@ export function useCaptureFrame() {
   })
 }
 
-/** Files survey footage under the incident it turned out to show (PATCH /media/{id}/incident). */
-export function useFileUnderIncident() {
-  const queryClient = useQueryClient()
-  return useMutation({
-    mutationFn: (input: { mediaId: string; incidentId: string; lat: number; lng: number }) =>
-      api.patch<StoredMedia>(`/media/${input.mediaId}/incident`, {
-        incidentId: input.incidentId,
-        incidentLat: input.lat,
-        incidentLng: input.lng,
-      }),
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: [MEDIA_KEY] })
-    },
-  })
-}
-
 export function useDeleteMedia() {
   const queryClient = useQueryClient()
   return useMutation({

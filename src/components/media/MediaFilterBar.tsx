@@ -12,7 +12,6 @@ interface MediaFilterBarProps {
   filters: MediaFilters
   onChange: (next: MediaFilters) => void
   droneOptions: Option[]
-  missionOptions: Option[]
   shown: number
   total: number
 }
@@ -61,7 +60,6 @@ export function MediaFilterBar({
   filters,
   onChange,
   droneOptions,
-  missionOptions,
   shown,
   total,
 }: MediaFilterBarProps) {
@@ -75,13 +73,6 @@ export function MediaFilterBar({
         onChange={(droneId) => set({ droneId })}
         options={droneOptions}
         emptyLabel="No drones"
-      />
-      <Select
-        label="Mission"
-        value={filters.missionId}
-        onChange={(missionId) => set({ missionId })}
-        options={missionOptions}
-        emptyLabel="No linked missions"
       />
       <label className="flex flex-col gap-1">
         <span className="text-[10px] font-semibold uppercase tracking-wide text-foreground-secondary">From</span>

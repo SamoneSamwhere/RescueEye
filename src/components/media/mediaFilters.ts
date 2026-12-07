@@ -7,15 +7,14 @@
  */
 export interface MediaFilters {
   droneId: string
-  missionId: string
   /** Inclusive lower bound, `yyyy-mm-dd` from a native date input. Empty means unbounded. */
   from: string
   /** Inclusive upper bound, same shape. */
   to: string
 }
 
-export const EMPTY_MEDIA_FILTERS: MediaFilters = { droneId: '', missionId: '', from: '', to: '' }
+export const EMPTY_MEDIA_FILTERS: MediaFilters = { droneId: '', from: '', to: '' }
 
 export function hasActiveFilters(f: MediaFilters): boolean {
-  return !!(f.droneId || f.missionId || f.from || f.to)
+  return !!(f.droneId || f.from || f.to)
 }

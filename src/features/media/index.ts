@@ -3,7 +3,6 @@ export {
   useMediaStats,
   useCaptureFrame,
   useDeleteMedia,
-  useFileUnderIncident,
   mediaFileUrl,
   mediaThumbnailUrl,
   mediaFrameUrl,

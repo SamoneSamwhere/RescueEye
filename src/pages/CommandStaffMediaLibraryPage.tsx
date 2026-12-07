@@ -16,12 +16,9 @@ import type { AddVideoUpload, MediaFilters } from '../components/media'
 import { useAuth } from '../features/auth'
 import { useCommandStaffData } from '../features/command-staff'
 import { useToast } from '../features/toast'
-import { mockUsers } from '../data/mockUsers'
-import { useDeleteMedia, isUnfinished, useFileUnderIncident, useMediaLibrary, useMediaUploads } from '../features/media'
+import { useDeleteMedia, isUnfinished, useMediaLibrary, useMediaUploads } from '../features/media'
 import { useMonitorMedia } from '../features/media/useFeeds'
 import type { StoredMedia } from '../types/media'
-import { incidentDetection } from '../types/detection'
-import { formatDateTime } from '../lib/formatDateTime'
 
 /**
  * Media Library — recorded footage: upload it, play it, or monitor it with AI
@@ -30,7 +27,7 @@ import { formatDateTime } from '../lib/formatDateTime'
  */
 export function CommandStaffMediaLibraryPage() {
   const { session } = useAuth()
-  const { drones, mediaAssets, detections, incidents, missions } = useCommandStaffData()
+  const { drones } = useCommandStaffData()
 
   const agencyId = session?.agencyId
 
@@ -40,7 +37,6 @@ export function CommandStaffMediaLibraryPage() {
 
   const library = useMediaLibrary(agencyId)
   const uploads = useMediaUploads()
-  const fileUnder = useFileUnderIncident()
   const monitorMedia = useMonitorMedia()
   const deleteMedia = useDeleteMedia()
   const [removingClip, setRemovingClip] = useState<StoredMedia | null>(null)
@@ -60,73 +56,6 @@ export function CommandStaffMediaLibraryPage() {
     [storedMedia, uploads.jobs],
   )
 
-  /**
-   * Which mission each stored clip belongs to.
-   *
-   * Walks Mission -> Incident -> Detection -> MediaAsset and reads the
-   * storedMediaId the upload recorded. That last hop is the only link between
-   * the mock domain records and the API's media library, so a clip uploaded
-   * outside an incident workflow — an ad-hoc Add Video, say — correctly has no
-   * mission rather than being guessed at by filename or timestamp.
-   */
-  const missionByStoredMediaId = useMemo(() => {
-    const map = new Map<string, string>()
-    for (const mission of missions) {
-      const incident = incidents.find((i) => i.id === mission.incidentId)
-      if (!incident) continue
-      const detection = detections.find((d) => d.id === incident.detectionId)
-      if (!detection) continue
-      const asset = mediaAssets.find((m) => m.id === detection.mediaAssetId)
-      if (asset?.storedMediaId) map.set(asset.storedMediaId, mission.id)
-    }
-    return map
-  }, [missions, incidents, detections, mediaAssets])
-
-  const missionLabel = useCallback(
-    (missionId: string) => {
-      const mission = missions.find((m) => m.id === missionId)
-      if (!mission) return missionId
-      const incident = incidents.find((i) => i.id === mission.incidentId)
-      const responder = mockUsers.find((u) => u.id === mission.responderUserId)
-      const parts = [incident ? `${incident.priority} incident` : null, responder?.name].filter(Boolean)
-      return parts.length ? parts.join(' — ') : mission.id
-    },
-    [missions, incidents],
-  )
-
-  const missionOptions = useMemo(
-    // Only missions that actually have a clip: an option that can never match
-    // anything is worse than no option at all.
-    () =>
-      [...new Set(missionByStoredMediaId.values())].map((missionId) => ({
-        value: missionId,
-        label: missionLabel(missionId),
-      })),
-    [missionByStoredMediaId, missionLabel],
-  )
-
-  /**
-   * Open incidents footage can be filed under. The location is the verified
-   * detection's: the API checks the video was filmed near it.
-   */
-  const incidentOptions = useMemo(
-    () =>
-      incidents
-        .filter((i) => i.status !== 'CLOSED')
-        .flatMap((i) => {
-          const detection = incidentDetection(detections, i.detectionId)
-          if (!detection) return []
-          return [
-            {
-              id: i.id,
-              label: `${i.priority} incident · verified ${formatDateTime(i.verifiedAt)}`,
-              location: detection.location,
-            },
-          ]
-        }),
-    [incidents, detections],
-  )
-
   const droneOptions = useMemo(() => drones.map((d) => ({ value: d.id, label: d.name })), [drones])
 
   const filteredMedia = useMemo(() => {
@@ -137,7 +66,6 @@ export function CommandStaffMediaLibraryPage() {
 
     return storedMedia.filter((item) => {
       if (filters.droneId && item.drone_id !== filters.droneId) return false
-      if (filters.missionId && missionByStoredMediaId.get(item.id) !== filters.missionId) return false
       if (fromMs !== null || toMs !== null) {
         const at = new Date(item.uploaded_at).getTime()
         if (Number.isNaN(at)) return false
@@ -146,7 +74,7 @@ export function CommandStaffMediaLibraryPage() {
       }
       return true
     })
-  }, [storedMedia, filters, missionByStoredMediaId])
+  }, [storedMedia, filters])
 
   const droneNameById = useCallback(
     (droneId: string | null) => (droneId ? drones.find((d) => d.id === droneId)?.name : undefined),
@@ -227,23 +155,6 @@ export function CommandStaffMediaLibraryPage() {
             monitoringId={monitorMedia.isPending ? (monitorMedia.variables ?? null) : null}
             onRemove={openRemove}
             onRetry={() => void library.refetch()}
-            missionLabelFor={(media) => {
-              const missionId = missionByStoredMediaId.get(media.id)
-              return missionId ? missionLabel(missionId) : undefined
-            }}
-            incidentOptions={incidentOptions}
-            onFileUnderIncident={(media, incidentId) => {
-              const incident = incidentOptions.find((i) => i.id === incidentId)
-              if (!incident) return
-              fileUnder.mutate(
-                { mediaId: media.id, incidentId, lat: incident.location.lat, lng: incident.location.lng },
-                {
-                  onSuccess: () => toast.success(`Filed under ${incident.label}.`, media.original_name),
-                  onError: (err) =>
-                    toast.error(err instanceof Error ? err.message : 'Could not file it.', media.original_name),
-                },
-              )
-            }}
             filteredToNothing={storedMedia.length > 0 && filteredMedia.length === 0 && hasActiveFilters(filters)}
             onClearFilters={() => setFilters(EMPTY_MEDIA_FILTERS)}
             filterBar={
@@ -251,7 +162,6 @@ export function CommandStaffMediaLibraryPage() {
                 filters={filters}
                 onChange={setFilters}
                 droneOptions={droneOptions}
-                missionOptions={missionOptions}
                 shown={filteredMedia.length}
                 total={storedMedia.length}
               />
