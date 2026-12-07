@@ -100,7 +100,7 @@ export function StoredMediaTable({
   }
 
   return (
-    <Panel title="Media Storage & History" actions={actions}>
+    <Panel title="Media Storage" actions={actions}>
       {loading ? (
         <LoadingState label="Loading stored media…" />
       ) : error ? (
