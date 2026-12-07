@@ -1,6 +1,6 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Archive, Camera, ChevronDown, Film, MonitorPlay, Play, RefreshCw, ServerCrash, SearchX } from 'lucide-react'
+import { Archive, Camera, ChevronDown, Film, MonitorPlay, Play, RefreshCw, ServerCrash, SearchX, Trash2 } from 'lucide-react'
 import {
   Panel,
   Table,
@@ -29,6 +29,8 @@ export interface StoredMediaTableProps {
   droneNameById: (droneId: string | null) => string | undefined
   onMonitor: (media: StoredMedia) => void
   monitoringId: string | null
+  /** Asks to remove a clip; the page confirms before anything is deleted. */
+  onRemove: (media: StoredMedia) => void
   onRetry: () => void
   /** Rendered in the panel header — the page supplies its own Add Video action. */
   actions?: ReactNode
@@ -68,6 +70,7 @@ export function StoredMediaTable({
   droneNameById,
   onMonitor,
   monitoringId,
+  onRemove,
   onRetry,
   actions,
   filterBar,
@@ -81,10 +84,23 @@ export function StoredMediaTable({
   // decoding at once on a laptop already running detection is a real cost,
   // and nobody watches two clips simultaneously.
   const [playingId, setPlayingId] = useState<string | null>(null)
+  const videoRef = useRef<HTMLVideoElement>(null)
   const { pageItems, pagination } = usePagination(items)
 
+  function play(id: string | null) {
+    // A detached <video> can keep its download open, and on Windows the server
+    // cannot delete a file it is still sending. Dropping the source ends it.
+    const video = videoRef.current
+    if (video) {
+      video.pause()
+      video.removeAttribute('src')
+      video.load()
+    }
+    setPlayingId(id)
+  }
+
   return (
-    <Panel title="Media Storage & History" actions={actions}>
+    <Panel title="Media Storage" actions={actions}>
       {loading ? (
         <LoadingState label="Loading stored media…" />
       ) : error ? (
@@ -149,7 +165,7 @@ export function StoredMediaTable({
                   <div className="flex items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={() => setPlayingId(isPlaying ? null : item.id)}
+                      onClick={() => play(isPlaying ? null : item.id)}
                       aria-expanded={isPlaying}
                       aria-label={isPlaying ? `Stop ${item.original_name}` : `Play ${item.original_name}`}
                       className="group relative h-9 w-16 shrink-0 overflow-hidden rounded border border-border bg-black"
@@ -243,10 +259,23 @@ export function StoredMediaTable({
                     <Button
                       variant={isPlaying ? 'secondary' : 'outline'}
                       size="sm"
-                      onClick={() => setPlayingId(isPlaying ? null : item.id)}
+                      onClick={() => play(isPlaying ? null : item.id)}
                     >
                       {isPlaying ? <ChevronDown className="size-3.5" /> : <Play className="size-3.5" />}
                       {isPlaying ? 'Close' : 'Play'}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      aria-label={`Remove ${item.original_name}`}
+                      title="Remove"
+                      className="hover:!bg-danger-subtle hover:!text-danger-fg"
+                      onClick={() => {
+                        if (isPlaying) play(null)
+                        onRemove(item)
+                      }}
+                    >
+                      <Trash2 className="size-3.5" />
                     </Button>
                   </div>
                 </TableCell>
@@ -258,6 +287,7 @@ export function StoredMediaTable({
                       rather than being squeezed into the thumbnail column. */}
                   <TableCell colSpan={10} className={cn('bg-surface-secondary')}>
                     <video
+                      ref={videoRef}
                       src={mediaFileUrl(item.id)}
                       controls
                       autoPlay

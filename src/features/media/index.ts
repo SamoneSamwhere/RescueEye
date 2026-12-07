@@ -1,7 +1,6 @@
 export {
   useMediaLibrary,
   useMediaStats,
-  useUploadMedia,
   useCaptureFrame,
   useDeleteMedia,
   useFileUnderIncident,
@@ -9,7 +8,8 @@ export {
   mediaThumbnailUrl,
   mediaFrameUrl,
 } from './useMediaLibrary'
-export type { UploadMediaInput } from './useMediaLibrary'
+export { MediaUploadsProvider, useMediaUploads, isUnfinished } from './MediaUploadsProvider'
+export type { UploadJob } from './MediaUploadsProvider'
 export {
   useFeeds,
   useMonitorMedia,

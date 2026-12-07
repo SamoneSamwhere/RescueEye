@@ -35,6 +35,7 @@ import { AgencyAdminIncidentHistoryPage } from '../pages/AgencyAdminIncidentHist
 import { AgencyAdminSettingsPage } from '../pages/AgencyAdminSettingsPage'
 import { ProtectedRoute, RootRedirect } from '../features/auth'
 import { CommandStaffDataProvider } from '../features/command-staff'
+import { MediaUploadsProvider } from '../features/media'
 import { OperationsSync } from '../features/operations/OperationsSync'
 import { TeamAutoReplace } from '../features/teams/TeamAutoReplace'
 import { FieldResponderDataProvider } from '../features/field-responder'
@@ -50,6 +51,7 @@ import { SystemAdminLayout } from './layouts/SystemAdminLayout'
 import { AgencyAdminLayout } from './layouts/AgencyAdminLayout'
 import { CommandStaffLayout } from './layouts/CommandStaffLayout'
 import { CasualtyAlertPopup } from '../components/detections'
+import { UploadTray } from '../components/media'
 import { ServerNotices } from '../components/system/ServerNotices'
 
 const fieldResponderRoutes: RouteObject = {
@@ -154,7 +156,11 @@ const websiteRouter = () =>
         element: (
           <ProtectedRoute allowedRoles={['COMMAND_STAFF']}>
             <CommandStaffDataProvider>
-              <CommandStaffLayout />
+              {/* Around the pages, so an upload carries on when the operator leaves the Media Library. */}
+              <MediaUploadsProvider>
+                <CommandStaffLayout />
+                <UploadTray />
+              </MediaUploadsProvider>
               {/* Outside the pages, so a casualty pops up wherever the operator is. */}
               <CasualtyAlertPopup />
               <ServerNotices />

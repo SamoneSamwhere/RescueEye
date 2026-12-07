@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from auth_helpers import AUTH_HEADERS
 
 from routers import media as media_router
-from services import media_store, video_location
+from services import feed_history, media_store, video_location
 
 # UC Banilad, and a point about 2.6 km away in Cebu IT Park... far enough to refuse.
 INCIDENT = {"incidentId": "inc-1", "incidentLat": "10.3385", "incidentLng": "123.9118", "droneId": "alpha"}
@@ -243,6 +243,16 @@ def test_delete_removes_from_listing(client):
     assert client.get("/media").json()["count"] == 0
     assert client.get(f"/media/{mid}").status_code == 404
     assert client.delete(f"/media/{mid}").status_code == 404
+
+
+def test_delete_unlinks_the_recording_from_feed_history(client):
+    mid = _upload(client).json()["id"]
+    feed_history._save({"id": "s1", "agencyId": "16", "recording": "saved", "mediaId": mid})
+    feed_history._save({"id": "s2", "agencyId": "16", "recording": "saved", "mediaId": "other"})
+    assert client.delete(f"/media/{mid}").status_code == 200
+    by_id = {s["id"]: s for s in feed_history.list_for("16")}
+    assert (by_id["s1"]["recording"], by_id["s1"]["mediaId"]) == ("removed", None)
+    assert (by_id["s2"]["recording"], by_id["s2"]["mediaId"]) == ("saved", "other")
 
 
 def test_stats_reports_totals(client):

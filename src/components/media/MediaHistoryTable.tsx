@@ -12,7 +12,7 @@ export function MediaHistoryTable({ items }: MediaHistoryTableProps) {
   const { pageItems, pagination } = usePagination(items)
 
   return (
-    <Panel title="Media Storage & History">
+    <Panel title="Media Storage">
       {items.length === 0 ? (
         <EmptyState icon={Archive} title="No media stored yet" />
       ) : (

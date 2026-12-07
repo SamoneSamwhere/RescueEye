@@ -1,8 +1,8 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import { PageHeader } from '../components/layout'
 import { Reveal } from '../components/landing/Reveal'
-import { Button } from '../components/ui'
+import { Button, Modal } from '../components/ui'
 import {
   StoredMediaTable,
   AddVideoModal,
@@ -12,15 +12,14 @@ import {
 } from '../components/media'
 import { UploadedFeedsSection } from '../components/media/UploadedFeedsSection'
 import { FeedHistoryPanel } from '../components/media/FeedHistoryPanel'
-import type { AddVideoUpload, IncidentOption, MediaFilters } from '../components/media'
+import type { AddVideoUpload, MediaFilters } from '../components/media'
 import { useAuth } from '../features/auth'
 import { useCommandStaffData } from '../features/command-staff'
 import { useToast } from '../features/toast'
 import { mockUsers } from '../data/mockUsers'
-import { useFileUnderIncident, useMediaLibrary, useUploadMedia } from '../features/media'
+import { useDeleteMedia, isUnfinished, useFileUnderIncident, useMediaLibrary, useMediaUploads } from '../features/media'
 import { useMonitorMedia } from '../features/media/useFeeds'
 import { PageHelpButton } from '../components/help/PageHelpButton'
-import { VIDEO_GEO_METHOD_LABEL } from '../types/media'
 import type { StoredMedia } from '../types/media'
 import { incidentDetection } from '../types/detection'
 import { formatDateTime } from '../lib/formatDateTime'
@@ -41,9 +40,11 @@ export function CommandStaffMediaLibraryPage() {
   const [filters, setFilters] = useState<MediaFilters>(EMPTY_MEDIA_FILTERS)
 
   const library = useMediaLibrary(agencyId)
-  const upload = useUploadMedia()
+  const uploads = useMediaUploads()
   const fileUnder = useFileUnderIncident()
   const monitorMedia = useMonitorMedia()
+  const deleteMedia = useDeleteMedia()
+  const [removingClip, setRemovingClip] = useState<StoredMedia | null>(null)
   // Recorded clips play here, in their own section — Live Monitoring is live feeds only.
   const uploadedFeedsRef = useRef<HTMLDivElement>(null)
   const showUploadedFeeds = () => uploadedFeedsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -51,10 +52,13 @@ export function CommandStaffMediaLibraryPage() {
   // Memoised: a bare `?? []` would allocate a new array on every render.
   const storedMedia = useMemo(() => library.data?.items ?? [], [library.data])
 
-  /** Name and size of every stored clip, so the upload dialog can flag a likely duplicate. */
+  /** Name and size of every clip stored or on its way, so the upload dialog can flag a likely duplicate. */
   const existingClips = useMemo(
-    () => storedMedia.map((m) => ({ name: m.original_name, sizeBytes: m.size_bytes })),
-    [storedMedia],
+    () => [
+      ...storedMedia.map((m) => ({ name: m.original_name, sizeBytes: m.size_bytes })),
+      ...uploads.jobs.filter(isUnfinished).map(({ request: { file } }) => ({ name: file.name, sizeBytes: file.size })),
+    ],
+    [storedMedia, uploads.jobs],
   )
 
   /**
@@ -106,7 +110,7 @@ export function CommandStaffMediaLibraryPage() {
    * Open incidents footage can be filed under. The location is the verified
    * detection's: the API checks the video was filmed near it.
    */
-  const incidentOptions = useMemo<IncidentOption[]>(
+  const incidentOptions = useMemo(
     () =>
       incidents
         .filter((i) => i.status !== 'CLOSED')
@@ -150,53 +154,50 @@ export function CommandStaffMediaLibraryPage() {
     [drones],
   )
 
+  function closeAddVideo() {
+    setAddVideoOpen(false)
+    uploads.edit(null)
+  }
+
   /**
-   * Stores the clip, then starts the AI on it straight away, so what it finds
-   * shows up in Detection Review placed where the video was filmed.
+   * Hands the clip to the background uploads, which store it and start the AI
+   * on it, so what it finds shows up in Detection Review placed where the
+   * video was filmed.
    *
    * Deliberately does NOT call captureMedia: that fabricates a PENDING
    * detection per upload. Detections come from the AI actually watching it.
    */
-  function handleAddVideo({ file, droneId, incident, captions, simulateLocation, direct }: AddVideoUpload) {
-    upload.mutate(
-      {
-        file,
-        agencyId,
-        droneId,
-        incidentId: incident?.id,
-        incidentLat: incident?.location.lat,
-        incidentLng: incident?.location.lng,
-        captions,
-        simulateLocation,
-        direct,
-        uploadedBy: session?.id,
-        uploadedByName: session?.name,
-      },
-      {
-        onSuccess: (stored) => {
-          const where = stored.geo
-            ? `Filmed at ${stored.geo.lat.toFixed(5)}, ${stored.geo.lng.toFixed(5)} (${VIDEO_GEO_METHOD_LABEL[stored.geo.method].toLowerCase()}).`
-            : incident
-              ? ''
-              : 'Saved as survey footage with no location in the video.'
-          toast.success(
-            `${where} The AI is analysing it now; casualties it finds appear in Detection Review.`,
-            `${stored.original_name} uploaded`,
-          )
-          setAddVideoOpen(false)
-          handleMonitor(stored)
-        },
-      },
-    )
+  function handleAddVideo(request: AddVideoUpload) {
+    if (uploads.editing) uploads.remove(uploads.editing.id)
+    uploads.add(request)
+    closeAddVideo()
   }
 
   function handleMonitor(media: StoredMedia) {
     monitorMedia.mutate(media.id, { onSuccess: showUploadedFeeds })
   }
 
+  function openRemove(media: StoredMedia) {
+    deleteMedia.reset()
+    setRemovingClip(media)
+  }
+
+  function closeRemove() {
+    if (!deleteMedia.isPending) setRemovingClip(null)
+  }
+
+  function confirmRemove() {
+    if (!removingClip) return
+    deleteMedia.mutate(removingClip.id, {
+      onSuccess: () => {
+        toast.success(`${removingClip.original_name} was removed from the library.`, 'Clip removed')
+        setRemovingClip(null)
+      },
+    })
+  }
+
   if (!session) return null
 
-  const uploadError = upload.error instanceof Error ? upload.error.message : null
   const libraryError = library.error instanceof Error ? library.error.message : null
 
   return (
@@ -226,6 +227,7 @@ export function CommandStaffMediaLibraryPage() {
             droneNameById={droneNameById}
             onMonitor={handleMonitor}
             monitoringId={monitorMedia.isPending ? (monitorMedia.variables ?? null) : null}
+            onRemove={openRemove}
             onRetry={() => void library.refetch()}
             missionLabelFor={(media) => {
               const missionId = missionByStoredMediaId.get(media.id)
@@ -259,10 +261,7 @@ export function CommandStaffMediaLibraryPage() {
             actions={
               <Button
                 size="sm"
-                onClick={() => {
-                  upload.reset()
-                  setAddVideoOpen(true)
-                }}
+                onClick={() => setAddVideoOpen(true)}
               >
                 <Plus className="size-3.5" />
                 Add Video
@@ -276,19 +275,56 @@ export function CommandStaffMediaLibraryPage() {
         </Reveal>
       </div>
 
-      <AddVideoModal
-        open={addVideoOpen}
-        onClose={() => setAddVideoOpen(false)}
-        drones={drones}
-        incidents={incidentOptions}
-        existingClips={existingClips}
-        onUpload={handleAddVideo}
-        uploading={upload.isPending}
-        progress={upload.progress}
-        error={uploadError}
-        onCancelUpload={upload.abort ?? undefined}
-      />
+      {/* Mounted only while open, so each opening starts from a fresh form. */}
+      {addVideoOpen || uploads.editing ? (
+        <AddVideoModal
+          key={uploads.editing?.id ?? 'new'}
+          onClose={closeAddVideo}
+          initial={uploads.editing?.request}
+          error={uploads.editing?.message}
+          drones={drones}
+          existingClips={existingClips}
+          onUpload={handleAddVideo}
+        />
+      ) : null}
 
+      <Modal
+        open={!!removingClip}
+        onClose={closeRemove}
+        title="Remove Clip"
+        footer={
+          <>
+            <Button variant="outline" onClick={closeRemove} disabled={deleteMedia.isPending}>
+              Cancel
+            </Button>
+            <Button variant="danger" onClick={confirmRemove} disabled={deleteMedia.isPending}>
+              {deleteMedia.isPending ? (
+                <>
+                  <Loader2 className="size-4 animate-spin" />
+                  Removing…
+                </>
+              ) : (
+                'Remove Clip'
+              )}
+            </Button>
+          </>
+        }
+      >
+        {removingClip ? (
+          <div className="flex flex-col gap-3">
+            <p>
+              Remove <strong className="break-all">{removingClip.original_name}</strong> from the library? The video
+              and any frames captured from it are deleted, and it stops playing if it is being monitored. Detections
+              the AI already recorded are kept. This can't be undone.
+            </p>
+            {deleteMedia.error instanceof Error ? (
+              <div className="rounded-md bg-danger-subtle px-3 py-2 text-sm text-danger-fg" role="alert">
+                {deleteMedia.error.message}
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </Modal>
     </>
   )
 }
