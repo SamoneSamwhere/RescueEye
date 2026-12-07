@@ -4,15 +4,13 @@ import { ROUTES } from '../routes/paths'
 
 export function AgencyAdminSettingsPage() {
   return (
-    <>
-      <PageHeader title="Settings" />
-      <div className="px-4 py-6">
-        <AccountSettings>
-          <SettingsSection title="Support">
-            <HelpSettingsLink to={ROUTES.agencyAdminHelp} />
-          </SettingsSection>
-        </AccountSettings>
-      </div>
-    </>
+    <div className="mx-auto w-full max-w-6xl px-4 pb-8">
+      <PageHeader title="Settings" className="!border-b-0 !px-0 !pt-6" />
+      <AccountSettings>
+        <SettingsSection title="Support">
+          <HelpSettingsLink to={ROUTES.agencyAdminHelp} />
+        </SettingsSection>
+      </AccountSettings>
+    </div>
   )
 }
