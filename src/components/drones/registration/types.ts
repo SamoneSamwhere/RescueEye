@@ -16,15 +16,23 @@ export interface DroneRegistrationData {
 
 /** A blank form, dated today in local time (toISOString would give the UTC date, a day off in UTC+8 mornings). */
 export function emptyRegistrationData(): DroneRegistrationData {
-  const today = new Date()
-  const pad = (n: number) => String(n).padStart(2, '0')
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(new Date())
+  const values: Record<string, string> = {}
+  for (const part of parts) {
+    if (part.type !== 'literal') values[part.type] = part.value
+  }
   return {
     name: '',
     manufacturer: '',
     model: '',
     droneType: 'QUADCOPTER',
     serialNumber: '',
-    dateAcquired: `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`,
+    dateAcquired: `${values.year}-${values.month}-${values.day}`,
     operationalStatus: 'ACTIVE',
   }
 }

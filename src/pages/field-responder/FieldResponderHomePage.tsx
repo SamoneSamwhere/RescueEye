@@ -178,7 +178,7 @@ export function FieldResponderHomePage() {
               </p>
               <p className="text-[11px] text-foreground-muted">
                 {location.updatedAt
-                  ? `Updated ${new Date(location.updatedAt).toLocaleTimeString()}`
+                  ? `Updated ${new Date(location.updatedAt).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila' })}`
                   : location.status === 'denied'
                     ? 'Allow location access in your browser so Command Staff can see you.'
                     : 'Waiting for the first GPS fix…'}

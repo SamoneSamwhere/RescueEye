@@ -5,14 +5,27 @@ export interface MonthBucket {
   label: string
 }
 
-/** The last `count` calendar months, oldest first, ending with the current month (UTC). */
+/** The last `count` Philippine calendar months, oldest first, ending with the current month. */
 export function lastMonths(count: number, now: Date = new Date()): MonthBucket[] {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Manila',
+    year: 'numeric',
+    month: '2-digit',
+  }).formatToParts(now)
+  const values: Record<string, string> = {}
+  for (const part of parts) {
+    if (part.type !== 'literal') values[part.type] = part.value
+  }
+  const year = Number(values.year)
+  const month = Number(values.month) - 1
+
   return Array.from({ length: count }, (_, i) => {
-    const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - (count - 1 - i), 1))
-    const month = date.toLocaleString('en', { month: 'short', timeZone: 'UTC' })
+    const date = new Date(Date.UTC(year, month - (count - 1 - i), 1, 12))
+    const monthName = date.toLocaleString('en', { month: 'short', timeZone: 'Asia/Manila' })
+    const resultYear = date.getUTCFullYear()
     return {
-      key: date.toISOString().slice(0, 7),
-      label: date.getUTCMonth() === 0 ? `${month} '${String(date.getUTCFullYear()).slice(2)}` : month,
+      key: `${resultYear}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`,
+      label: date.getUTCMonth() === 0 ? `${monthName} '${String(resultYear).slice(2)}` : monthName,
     }
   })
 }

@@ -3,6 +3,11 @@ import { Mail, Phone } from 'lucide-react'
 import { ROUTES } from '../../routes/paths'
 import logo from '../../assets/logo.png'
 
+const CURRENT_YEAR = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'Asia/Manila',
+  year: 'numeric',
+}).format(new Date())
+
 const PRODUCT_LINKS = [
   { label: 'Capabilities', href: '#capabilities' },
   { label: 'How it works', href: '#workflow' },
@@ -77,7 +82,7 @@ export function LandingFooter() {
         </div>
 
         <div className="mt-10 flex flex-col items-center justify-between gap-3 border-t border-border pt-6 text-xs text-foreground-muted sm:flex-row">
-          <p>© {new Date().getFullYear()} RescueEye. All rights reserved.</p>
+          <p>© {CURRENT_YEAR} RescueEye. All rights reserved.</p>
           <p>Built for rescue command staff and field responders.</p>
         </div>
       </div>

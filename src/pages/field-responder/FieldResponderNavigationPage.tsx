@@ -177,6 +177,7 @@ export function FieldResponderNavigationPage() {
       ? new Date(location.updatedAt + remainingSeconds * 1000).toLocaleTimeString([], {
           hour: 'numeric',
           minute: '2-digit',
+          timeZone: 'Asia/Manila',
         })
       : null
 
