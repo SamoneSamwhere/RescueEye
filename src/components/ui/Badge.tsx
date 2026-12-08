@@ -7,24 +7,29 @@ interface BadgeProps extends HTMLAttributes<HTMLSpanElement> {
   tone?: BadgeTone
 }
 
-const TONE_CLASSES: Record<BadgeTone, string> = {
-  neutral: 'border-neutral-border bg-neutral-bg text-neutral-fg',
-  success: 'border-success-border bg-success-bg text-success-fg',
-  warning: 'border-warning-border bg-warning-bg text-warning-fg',
-  danger: 'border-danger-border bg-danger-bg text-danger-fg',
-  info: 'border-info-border bg-info-bg text-info-fg',
+/**
+ * Every label looks the same, so a list full of them stays easy to read. Only
+ * a dot has colour, and only for what needs someone: amber for attention, red
+ * for urgent or failed. The words say the rest.
+ */
+const DOT_CLASSES: Partial<Record<BadgeTone, string>> = {
+  warning: 'bg-warning',
+  danger: 'bg-danger',
 }
 
 /** Generic labeled tag. For domain enums, prefer PriorityBadge / DetectionStatusBadge / MissionStatusBadge. */
-export function Badge({ tone = 'neutral', className, ...props }: BadgeProps) {
+export function Badge({ tone = 'neutral', className, children, ...props }: BadgeProps) {
+  const dot = DOT_CLASSES[tone]
   return (
     <span
       className={cn(
-        'inline-flex items-center rounded-sm border px-2 py-0.5 text-xs font-medium',
-        TONE_CLASSES[tone],
+        'inline-flex items-center gap-1.5 whitespace-nowrap rounded-sm border border-border-strong bg-surface px-2 py-0.5 text-xs font-medium text-foreground-secondary',
         className,
       )}
       {...props}
-    />
+    >
+      {dot ? <span className={cn('size-1.5 shrink-0 rounded-full', dot)} aria-hidden="true" /> : null}
+      {children}
+    </span>
   )
 }
