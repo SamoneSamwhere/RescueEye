@@ -30,7 +30,7 @@ export function DroneList({
       title="Registered Drones"
       actions={
         <Button size="sm" onClick={onRegisterClick}>
-          Register Drone
+          Add Drone
         </Button>
       }
     >
@@ -38,10 +38,10 @@ export function DroneList({
         <EmptyState
           icon={Radio}
           title="No drones registered"
-          description="Only registered drones can be connected. Register one to get started."
+          description="Only registered drones can be connected. Add one to get started."
           action={
             <Button size="sm" onClick={onRegisterClick}>
-              Register Drone
+              Add Drone
             </Button>
           }
         />

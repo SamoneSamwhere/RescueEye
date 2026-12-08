@@ -15,7 +15,7 @@ import type { DroneStreamStatus } from '../../components/drones'
 import type { Drone } from '../../types/drone'
 
 /**
- * Drones — register, edit and remove them, and connect each from its own card.
+ * Drones — add, edit and remove them, and connect each from its own card.
  * A connected drone's video plays on Live Monitoring; recorded footage lives in
  * the Media Library.
  */
@@ -99,7 +99,7 @@ export function CommandStaffDronesPage() {
 
   return (
     <>
-      <PageHeader title="Drones" description="Register drones and connect them to stream live video." />
+      <PageHeader title="Drones" description="Add drones and connect them to stream live video." />
 
       <div className="flex flex-col gap-4 px-4 py-4">
         <Reveal>

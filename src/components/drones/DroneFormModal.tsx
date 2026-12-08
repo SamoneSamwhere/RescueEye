@@ -90,7 +90,7 @@ export function DroneFormModal({
       showErrors({
         'drone-form-error':
           result.error ||
-          (editing ? 'Failed to save changes. Please try again.' : 'Failed to register drone. Please try again.'),
+          (editing ? 'Failed to save changes. Please try again.' : 'Failed to add the drone. Please try again.'),
       })
       return
     }
@@ -104,7 +104,7 @@ export function DroneFormModal({
 
   if (registeredName) {
     return (
-      <Modal open={open} onClose={onClose} title="Drone Registered" footer={<Button onClick={onClose}>Done</Button>}>
+      <Modal open={open} onClose={onClose} title="Drone Added" footer={<Button onClick={onClose}>Done</Button>}>
         <div className="flex flex-col items-center gap-3 py-4 text-center">
           <span className="flex size-14 items-center justify-center rounded-full bg-success-bg text-success-fg">
             <CheckCircle2 className="size-8" />
@@ -112,7 +112,7 @@ export function DroneFormModal({
           <div>
             <p className="text-base font-semibold text-foreground">{registeredName}</p>
             <p className="mt-1 text-sm text-foreground-secondary">
-              is registered. Connect it from the drone list to start a live feed.
+              has been added. Connect it from the drone list to start a live feed.
             </p>
           </div>
         </div>
@@ -125,7 +125,7 @@ export function DroneFormModal({
       <Modal
         open={open}
         onClose={handleClose}
-        title={editing ? `Edit ${drone.name}` : 'Register New Drone'}
+        title={editing ? `Edit ${drone.name}` : 'Add Drone'}
         className="max-w-lg"
         footer={
           <>
@@ -141,7 +141,7 @@ export function DroneFormModal({
               ) : editing ? (
                 'Save Changes'
               ) : (
-                'Register Drone'
+                'Add Drone'
               )}
             </Button>
           </>
@@ -156,7 +156,7 @@ export function DroneFormModal({
             existingRegistrationNumbers={existingRegistrationNumbers}
             showMore={showMore}
             onShowMoreChange={setShowMore}
-            intro={editing ? undefined : 'A name and serial number are all you need to register a drone.'}
+            intro={editing ? undefined : 'A name and serial number are all you need to add a drone.'}
           />
 
           {errors['drone-form-error'] ? (
@@ -168,7 +168,7 @@ export function DroneFormModal({
       <Modal
         open={confirming}
         onClose={cancelConfirm}
-        title="Confirm Registration"
+        title="Confirm New Drone"
         footer={
           <>
             <Button variant="outline" onClick={cancelConfirm} disabled={submitting}>
@@ -178,7 +178,7 @@ export function DroneFormModal({
               {submitting ? (
                 <>
                   <Loader2 className="size-4 animate-spin" />
-                  Registering…
+                  Adding…
                 </>
               ) : (
                 'Confirm'
@@ -188,7 +188,7 @@ export function DroneFormModal({
         }
       >
         <p>
-          Register <strong>{data.name.trim()}</strong> (serial{' '}
+          Add <strong>{data.name.trim()}</strong> (serial{' '}
           <span className="font-mono">{normalizeSerialNumber(data.serialNumber)}</span>) to your agency's fleet? You
           can connect it from the drone list afterwards.
         </p>
