@@ -14,8 +14,8 @@ from fastapi.testclient import TestClient
 from auth_helpers import AUTH_HEADERS
 
 from routers import drone as drone_router
-from services import drone_telemetry, telemetry_sources
-from services.telemetry_sources import TelemetryFix
+from services.location import drone_telemetry, telemetry_sources
+from services.location.telemetry_sources import TelemetryFix
 
 
 @pytest.fixture(autouse=True)

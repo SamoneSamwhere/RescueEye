@@ -37,7 +37,7 @@ from pathlib import Path
 
 import cv2
 
-FOOTAGE = Path("D:/RE RescueEye/footage-2026-11-17")
+FOOTAGE = Path("D:/RE RescueEye/Footage/2026-11-17/originals")
 OUT = Path("C:/RescueEyeData/buried_real")
 OLD = Path("C:/RescueEyeData/buried/dataset")
 

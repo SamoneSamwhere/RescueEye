@@ -2,7 +2,7 @@
 Functions in the FDD that were missing or partial (2026-12-06):
   Set/Update Incident Priority on Map  -> PATCH /records/incidents/{id}
   Review/Verify Classification          -> damage findings saved for review (detection_persist)
-  View Feed History                     -> services/feed_history.py, GET /stream/history
+  View Feed History                     -> services/video/feed_history.py, GET /stream/history
 """
 import asyncio
 import subprocess
@@ -11,8 +11,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
-from services import (auth, detection_persist, detection_store, feed_history, feed_registry as registry,
-                      live_hub, media_store, supabase_db)
+from services.accounts import auth
+from services.detection import detection_persist, detection_store
+from services.system import live_hub, supabase_db
+from services.video import feed_history, feed_registry as registry, media_store
 from test_functional_improvements import FakeDB
 
 

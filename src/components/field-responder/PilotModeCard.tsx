@@ -11,7 +11,7 @@ interface PilotModeCardProps {
  * "I'm flying this drone." Most drones stream video with no GPS in it, so
  * while this is on, the pilot's phone stands in for the drone's position on
  * the Command Staff map — shown as a wide circle, because the drone is near
- * the pilot, not on them (api/services/drone_locations.py). The name must
+ * the pilot, not on them (api/services/location/drone_locations.py). The name must
  * match the drone's name in Connect Drone.
  */
 export function PilotModeCard({ pilotDrone, onChange }: PilotModeCardProps) {

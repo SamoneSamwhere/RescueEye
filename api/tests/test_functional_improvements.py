@@ -13,9 +13,12 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
-from services import (agency_people, alert_service, auth, camera_view_auto, detection_loop, detection_persist,
-                      drone_locations, feed_registry as registry, health_monitor, live_hub, mission_store,
-                      mission_watch, responder_registry, supabase_db)
+from services.accounts import agency_people, auth
+from services.detection import camera_view_auto, detection_loop, detection_persist
+from services.location import drone_locations
+from services.response import alert_service, mission_store, mission_watch, responder_registry
+from services.system import health_monitor, live_hub, supabase_db
+from services.video import feed_registry as registry
 
 
 def run(coro):
@@ -45,7 +48,7 @@ def client():
 
 
 class FakeDB:
-    """A tiny in-memory stand-in for services/supabase_db."""
+    """A tiny in-memory stand-in for services/system/supabase_db."""
 
     def __init__(self, tables=None):
         self.tables = {k: [dict(r) for r in v] for k, v in (tables or {}).items()}
@@ -291,7 +294,7 @@ def test_2_the_next_nearest_free_responder_is_dispatched(watch, db, quiet_hub, m
 
 
 def test_2_a_refused_sms_is_retried_before_it_counts_as_failed(monkeypatch, db, quiet_hub):
-    from services import sms_gateway
+    from services.response import sms_gateway
     attempts = []
 
     class Flaky:
@@ -470,7 +473,7 @@ def test_8_off_without_a_key(client, monkeypatch):
 
 
 def test_8_a_reply_accepts_the_responders_pending_mission(client, monkeypatch, db, quiet_hub, watch):
-    from services import sms_gateway
+    from services.response import sms_gateway
     monkeypatch.setenv("SMS_INBOUND_KEY", "secret-key")
     db.tables["user"] = [{"id": 41, "role": "FIELD_RESPONDER", "active": True, "agencyId": 16,
                           "phone": "0917 123 4567"}]
@@ -520,7 +523,7 @@ def test_9_the_report_is_a_time_ordered_timeline(client, db, watch):
 # ── 10: health warnings ──────────────────────────────────────────────────────
 
 def test_10_repeated_sms_failures_raise_a_warning(monkeypatch):
-    from services import sms_gateway
+    from services.response import sms_gateway
     monkeypatch.setattr(sms_gateway, "get_sms_gateway", lambda: object())
     health_monitor.reset()
     for _ in range(3):

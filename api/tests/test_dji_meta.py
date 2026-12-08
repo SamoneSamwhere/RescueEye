@@ -1,11 +1,11 @@
-"""The flight log DJI Neo drones keep in the video (services/dji_meta.py)."""
+"""The flight log DJI Neo drones keep in the video (services/location/dji_meta.py)."""
 import math
 import struct
 
 import pytest
 
 from scripts.small_video import to_srt
-from services import dji_meta, video_location
+from services.location import dji_meta, video_location
 
 
 def _varint(n):

@@ -1,5 +1,5 @@
 """
-Unit tests for services/media_store.py.
+Unit tests for services/video/media_store.py.
 
 Every test redirects MEDIA_DIR/FRAMES_DIR/INDEX_FILE at a tmp_path, so the real
 data/media library is never read or written by the suite.
@@ -10,7 +10,7 @@ import json
 
 import pytest
 
-from services import media_store
+from services.video import media_store
 
 
 @pytest.fixture()

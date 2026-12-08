@@ -43,7 +43,7 @@ export interface ResponderMapMarker {
 
 /**
  * A drone, placed from the most accurate position RescueEye has for it
- * (api/services/drone_locations.py). `accuracyM` is drawn as a circle: the
+ * (api/services/location/drone_locations.py). `accuracyM` is drawn as a circle: the
  * drone's own GPS is a few metres, the pilot's phone can be 150 m or more.
  */
 export interface DroneMapMarker {

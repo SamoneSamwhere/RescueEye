@@ -19,7 +19,8 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-from services import auth, supabase_db  # noqa: E402 - needs the env loaded first
+from services.accounts import auth
+from services.system import supabase_db  # noqa: E402 - needs the env loaded first
 
 
 async def main(email: str) -> int:

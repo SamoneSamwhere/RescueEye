@@ -8,7 +8,7 @@ export const CASUALTY_POPUP_CONFIDENCE = CASUALTY_REVIEW_CONFIDENCE
 /**
  * Only a casualty seen this recently pops up; an older one waits in Detection
  * Review. The server's queue uses the same 10 minutes (RECENT_S in
- * api/services/detection_persist.py).
+ * api/services/detection/detection_persist.py).
  */
 export const CASUALTY_POPUP_RECENT_MS = 10 * 60_000
 

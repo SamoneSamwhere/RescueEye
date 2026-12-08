@@ -16,8 +16,8 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Uplo
 from fastapi.responses import FileResponse
 
 from routers.deps import _token_from, current_user
-from services import agency_documents as docs
-from services import auth
+from services.accounts import agency_documents as docs
+from services.accounts import auth
 
 router = APIRouter()
 

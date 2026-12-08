@@ -14,7 +14,7 @@ export interface Mission {
   dispatchedByUserId: string
   status: MissionStatus
   dispatchedAt: string
-  /** The standing team this responder was sent with (api/services/team_store.py), if any. */
+  /** The standing team this responder was sent with (api/services/response/team_store.py), if any. */
   teamId?: string
   acceptedAt?: string
   declinedAt?: string

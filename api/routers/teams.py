@@ -1,5 +1,5 @@
 """
-/teams - standing response teams (services/team_store.py).
+/teams - standing response teams (services/response/team_store.py).
 
 Teams form on their own from where responders are (refresh_auto), every time
 positions come in and every time the teams are read. A commander can still
@@ -20,7 +20,9 @@ from __future__ import annotations
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from routers.deps import current_user, require_roles
-from services import agency_people, auth, live_hub, mission_store, responder_registry, supabase_db, team_store, validation
+from services.accounts import agency_people, auth, validation
+from services.response import mission_store, responder_registry, team_store
+from services.system import live_hub, supabase_db
 
 router = APIRouter()
 COMMANDER = require_roles("COMMAND_STAFF")

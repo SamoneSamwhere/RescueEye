@@ -60,7 +60,7 @@ export interface StoredMedia {
   frame_count: number
   /** The incident this footage was filed under. Null on clips stored before uploads required one. */
   incident_id?: string | null
-  /** Where the footage was filmed (api/services/video_location.py). Null when unknown. */
+  /** Where the footage was filmed (api/services/location/video_location.py). Null when unknown. */
   geo?: VideoGeo | null
 }
 

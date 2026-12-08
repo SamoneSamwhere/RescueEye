@@ -18,7 +18,7 @@ import sys
 
 import cv2
 
-F = "D:/RE RescueEye/footage-2026-11-17/dji_fly_20261117_"
+F = "D:/RE RescueEye/Footage/2026-11-17/originals/dji_fly_20261117_"
 HELD_NEG = (F + "142802_0104.mp4", 18.0, 36.0, 0.5)
 POLE = (F + "142422_0103.mp4", 39.0, 41.5, 0.25, (1150, 440, 1280, 640))   # x0,y0,x1,y1 at 1280 wide
 PEOPLE = [(F + "142422_0103.mp4", 0, 41, 1.0), (F + "144232_0105.mp4", 0, 24, 1.0),

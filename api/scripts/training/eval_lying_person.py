@@ -41,7 +41,7 @@ def main() -> None:
     ap.add_argument("--limit", type=int, default=0, help="first N frames only (quick check)")
     args = ap.parse_args()
 
-    from services import yolo_model
+    from services.detection import yolo_model
     yolo_model.load_all()
     if args.victim:
         import onnxruntime as ort

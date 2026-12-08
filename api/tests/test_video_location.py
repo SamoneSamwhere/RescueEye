@@ -1,5 +1,5 @@
-"""Reading where a video was filmed from its own metadata (services/video_location.py)."""
-from services import video_location as vl
+"""Reading where a video was filmed from its own metadata (services/location/video_location.py)."""
+from services.location import video_location as vl
 
 DJI_NEW = """1
 00:00:00,000 --> 00:00:00,033
@@ -58,7 +58,7 @@ def test_no_position_anywhere(tmp_path):
 def test_detections_from_a_library_clip_use_where_it_was_filmed(monkeypatch):
     from types import SimpleNamespace
     from routers import detect
-    from services import feed_registry
+    from services.video import feed_registry
     geo = vl.read_location(None, DJI_NEW)
     feed = SimpleNamespace(geo=geo, media_drone_id="alpha", playback_sec=lambda: 3.0, drone_id=None)
     monkeypatch.setattr(feed_registry, "get_feed", lambda key: feed)

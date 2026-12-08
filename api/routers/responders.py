@@ -20,7 +20,10 @@ import logging
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from routers.deps import current_user, require_roles
-from services import agency_people, auth, drone_locations, live_hub, responder_registry, supabase_db, validation
+from services.accounts import agency_people, auth, validation
+from services.location import drone_locations
+from services.response import responder_registry
+from services.system import live_hub, supabase_db
 
 logger = logging.getLogger("rescueeye.responders")
 router = APIRouter()
@@ -112,7 +115,7 @@ async def record_device_fix(responder_id: str, payload: dict, user: auth.Princip
     # stands in for the drone's position, with a wide accuracy circle.
     pilot_of = str(payload.get("pilotOf") or "").strip()
     if pilot_of:
-        from services.drone_ingest import slugify
+        from services.video.drone_ingest import slugify
         accuracy = payload.get("accuracy")
         drone_locations.report_pilot(
             slugify(pilot_of), lat, lng,

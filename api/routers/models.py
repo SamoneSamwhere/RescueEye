@@ -3,7 +3,7 @@
 /models/reload  — hot-swap weights without restarting the server
 """
 from fastapi import APIRouter
-from services.yolo_model import model_status, reload_victim, reload_damage
+from services.detection.yolo_model import model_status, reload_victim, reload_damage
 
 router = APIRouter()
 

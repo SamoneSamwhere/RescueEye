@@ -70,7 +70,7 @@ export interface Detection {
    * How strongly the casualty gate believed this person was a casualty, 0-1,
    * and which signals it used. Only present on detections ingested from the
    * API: mock detections never went through the gate. See
-   * api/services/casualty.py — the detector finds people, and this is the
+   * api/services/detection/casualty.py — the detector finds people, and this is the
    * evidence that promoted one of them to a casualty.
    */
   casualtyScore?: number
@@ -89,7 +89,7 @@ export interface Detection {
   /** Damage only: what the classifier said, kept when Command Staff corrected it at review. */
   aiDamageLabel?: SceneDamageLabel
   /**
-   * Where `location` came from (api/services/drone_locations.py): the drone's
+   * Where `location` came from (api/services/location/drone_locations.py): the drone's
    * own GPS, its pilot's phone (somewhere near the pilot), or the demo-mode
    * simulation; and how far off it may be. Only on detections ingested from
    * the API — mock detections have neither.

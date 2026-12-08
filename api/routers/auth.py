@@ -1,5 +1,5 @@
 """
-Sign-in and every write that sets a password (services/auth.py explains why
+Sign-in and every write that sets a password (services/accounts/auth.py explains why
 these moved off the browser).
 
 POST /auth/login        email + password -> session token and the user's session
@@ -18,7 +18,8 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from routers.deps import current_user, require_roles
-from services import auth, login_limiter, supabase_db, validation
+from services.accounts import auth, login_limiter, validation
+from services.system import supabase_db
 
 logger = logging.getLogger("rescueeye.auth")
 router = APIRouter()

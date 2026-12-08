@@ -19,9 +19,10 @@ import time
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
-from services import drone_locations, feed_registry, telemetry_sources
-from services.drone_telemetry import current_state, is_simulated
-from services.telemetry_sources import STALE_AFTER_S, TelemetryFix
+from services.location import drone_locations, telemetry_sources
+from services.video import feed_registry
+from services.location.drone_telemetry import current_state, is_simulated
+from services.location.telemetry_sources import STALE_AFTER_S, TelemetryFix
 
 from routers.deps import current_user, signed_in_or_device
 

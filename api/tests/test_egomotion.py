@@ -1,7 +1,7 @@
 """
 Tests for frame-to-frame camera motion estimation.
 
-This exists to serve the stillness signal in services/casualty.py: without it,
+This exists to serve the stillness signal in services/detection/casualty.py: without it,
 a motionless casualty drifts across the sensor at exactly the speed of the
 drone and reads as "moving". The tests use a synthetic textured frame and
 shift it by a known amount, so the expected answer is known exactly.
@@ -9,7 +9,7 @@ shift it by a known amount, so the expected answer is known exactly.
 import numpy as np
 import pytest
 
-from services.egomotion import CameraMotion, EgoMotionEstimator
+from services.detection.egomotion import CameraMotion, EgoMotionEstimator
 
 
 def _textured_frame(w=640, h=480, seed=7):

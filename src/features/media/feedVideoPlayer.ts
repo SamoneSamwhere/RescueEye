@@ -1,5 +1,5 @@
 /**
- * Plays a feed's H.264 WebSocket (api/services/video_stream.py) onto a canvas.
+ * Plays a feed's H.264 WebSocket (api/services/video/video_stream.py) onto a canvas.
  *
  * Why not the MJPEG <img>: through the tunnel MJPEG managed 15 fps at ~9
  * Mbit/s per viewer; video carries 30 fps at ~2.5. WebCodecs decodes each frame

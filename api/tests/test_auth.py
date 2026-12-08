@@ -1,5 +1,5 @@
 """
-Sign-in and access control (services/auth.py, routers/auth.py, routers/deps.py).
+Sign-in and access control (services/accounts/auth.py, routers/auth.py, routers/deps.py).
 
 What must hold: passwords are checked server side and old SHA-256 hashes are
 upgraded on sign-in; every protected endpoint refuses a request without a
@@ -15,7 +15,9 @@ from fastapi.testclient import TestClient
 
 from routers import alerts, auth as auth_router, missions, responders
 from routers.deps import SIGNED_IN
-from services import auth, mission_store, responder_registry, supabase_db
+from services.accounts import auth
+from services.response import mission_store, responder_registry
+from services.system import supabase_db
 
 
 def _app() -> FastAPI:

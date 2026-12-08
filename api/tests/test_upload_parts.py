@@ -1,11 +1,11 @@
-"""Clips over the tunnel's 100 MB request limit, sent in parts (services/upload_parts.py)."""
+"""Clips over the tunnel's 100 MB request limit, sent in parts (services/video/upload_parts.py)."""
 import io
 import os
 import time
 
 import pytest
 
-from services import media_store, upload_parts
+from services.video import media_store, upload_parts
 from test_media_endpoint import INCIDENT, client  # noqa: F401  (fixture)
 
 DATA = bytes(range(256)) * 10      # 2560 bytes: three parts of 1000, the last one short

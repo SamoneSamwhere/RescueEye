@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from services.yolo_model import DAMAGE_CLASS_NAMES
+from services.detection.yolo_model import DAMAGE_CLASS_NAMES
 
 MODEL = Path(__file__).resolve().parent.parent / "models" / "damage_best.onnx"
 

@@ -250,7 +250,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     })
   }, [agencyId, liveFeedAssetId, liveFeedAsset, addMediaAsset])
 
-  // The server queues real agencies' casualties itself (api/services/detection_persist.py)
+  // The server queues real agencies' casualties itself (api/services/detection/detection_persist.py)
   // and decides which sightings are the same person; its records arrive here.
   const { onServerCasualty } = useLiveUpdates()
   useEffect(() => {
@@ -538,7 +538,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
    * and escalates the incident from OPEN to DISPATCHED.
    *
    * For a database incident and database responders the API sends the real
-   * alerts (SMS + PUSH + DASHBOARD, see api/services/alert_service.py), so the
+   * alerts (SMS + PUSH + DASHBOARD, see api/services/response/alert_service.py), so the
    * in-memory notification is skipped for them; demo accounts keep it.
    *
    * The responders dispatched to an incident are its response team (see

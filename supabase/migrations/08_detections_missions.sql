@@ -3,7 +3,7 @@
 -- Until now a detection lived only in the browser that received it (a refresh
 -- lost the review queue) and mission state only in the API's memory (a
 -- restart lost every dispatch's progress). Both are now saved here by the API
--- (routers/review.py, services/mission_store.py), each row tagged with its
+-- (routers/review.py, services/response/mission_store.py), each row tagged with its
 -- agency, and loaded back when a screen opens.
 --
 -- Each row keeps the record as the web app uses it (`data`, camelCase, see

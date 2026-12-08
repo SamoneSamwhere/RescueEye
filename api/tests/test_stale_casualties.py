@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from services import detection_persist as dp
+from services.detection import detection_persist as dp
 from test_functional_improvements import _cas, _Feed, _pending, _result, db, queue, quiet_hub, run  # noqa: F401
 
 

@@ -23,7 +23,7 @@ export interface Feed {
   active: boolean
   producer: string
   hasFrame: boolean
-  /** Set when an ingested drone opened this feed, e.g. "live/alpha" (api/services/drone_ingest.py). */
+  /** Set when an ingested drone opened this feed, e.g. "live/alpha" (api/services/video/drone_ingest.py). */
   ingestPath?: string | null
   /** Which drone this feed shows, for looking up its position; null for recordings. */
   droneId?: string | null
@@ -93,7 +93,7 @@ export function useMonitorMedia() {
 
 export interface PublishTarget {
   /**
-   * "server": the always-on ingest (api/services/drone_ingest.py) is running —
+   * "server": the always-on ingest (api/services/video/drone_ingest.py) is running —
    * each drone has its own address and its feed opens by itself when it goes
    * live. "listener": the fallback, one FFmpeg listener armed per connection.
    */

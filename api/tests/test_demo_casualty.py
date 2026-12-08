@@ -4,7 +4,9 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from routers import detections
-from services import auth, detection_store, responder_registry
+from services.accounts import auth
+from services.detection import detection_store
+from services.response import responder_registry
 
 
 @pytest.fixture()

@@ -24,7 +24,7 @@ import numpy as np
 from fastapi import APIRouter, Body, Depends, HTTPException
 from PIL import Image
 
-from services.yolo_model import (
+from services.detection.yolo_model import (
     DAMAGE_PROXY_CLASSES,
     PERSON_CLASS,
     get_coco_assist,
@@ -40,17 +40,19 @@ from services.yolo_model import (
     ort_run,
     victim_state,
 )
-from services import casualty as casualty_gate
-from services.detection_store import add_detections
-from services.egomotion import EgoMotionEstimator
-from services import camera_view_auto, drone_locations, feed_registry, georef
+from services.detection import casualty as casualty_gate
+from services.detection.detection_store import add_detections
+from services.detection.egomotion import EgoMotionEstimator
+from services.detection import camera_view_auto
+from services.location import drone_locations, georef
+from services.video import feed_registry
 from routers.deps import current_user
-from services import auth
+from services.accounts import auth
 
 # Largest frame /detect accepts (decoded JPEG). A 4K drone frame is ~2-4 MB.
 MAX_FRAME_MB = float(os.getenv("MAX_FRAME_MB", "15"))
 MAX_FRAME_B64_CHARS = int(MAX_FRAME_MB * 1024 * 1024 * 4 / 3) + 4
-from services.tracker import Sort
+from services.detection.tracker import Sort
 from routers.classify import classify_scene
 from routers.logs import append_log
 
@@ -80,7 +82,7 @@ SAHI_EVERY           = max(1, int(os.getenv("SAHI_EVERY", "2")))
 # Set per pass by _analyse: whether this pass of its stream tiles (thread-local,
 # because passes of different streams run on different worker threads).
 _pass_flags = threading.local()
-# Close-range assist (see services/yolo_model.py). 960 is the accuracy/latency
+# Close-range assist (see services/detection/yolo_model.py). 960 is the accuracy/latency
 # knee on the 1280x720 frames the stream hands us: 640 misses bodies the custom
 # model also misses, and 1280 costs ~130ms more for no gain.
 COCO_ASSIST_IMGSZ    = int(os.getenv("COCO_ASSIST_IMGSZ", "960"))
@@ -95,7 +97,7 @@ _ntfy_lock = asyncio.Lock()
 _tracker = Sort(max_age=4, min_hits=1, iou_threshold=0.20)
 
 # Camera motion between consecutive frames, so the stillness signal in
-# services/casualty.py measures the subject rather than the drone.
+# services/detection/casualty.py measures the subject rather than the drone.
 _egomotion = EgoMotionEstimator()
 
 # Pose assist shares the COCO assist resolution — it is the same detection
@@ -121,7 +123,7 @@ FIRE_CONF       = float(os.getenv("FIRE_CONF", "0.35"))
 FIRE_MAX_PERSON_COVER = float(os.getenv("FIRE_MAX_PERSON_COVER", "0.25"))
 
 # Partly buried people: only a hand, an arm, a head or a leg showing (see
-# services/yolo_model.py). Their boxes join the person boxes for tracking, and
+# services/detection/yolo_model.py). Their boxes join the person boxes for tracking, and
 # the casualty gate treats them as casualties: someone half under rubble or
 # water needs rescue whatever their posture.
 BURIED_CONF     = float(os.getenv("BURIED_CONF", "0.5"))
@@ -132,7 +134,7 @@ BURIED_CONF     = float(os.getenv("BURIED_CONF", "0.5"))
 # a hand the buried model was 0.89 sure of.
 BURIED_INSIDE_BODY = 0.5
 
-# Casualty-posture detector (services/yolo_model.py): boxes below this, as
+# Casualty-posture detector (services/detection/yolo_model.py): boxes below this, as
 # upright or down, are not matched to anyone. A person it doesn't box keeps the
 # keypoint posture reading.
 CASUALTY_MODEL_CONF = float(os.getenv("CASUALTY_MODEL_CONF", "0.25"))
@@ -162,7 +164,7 @@ async def _maybe_create_incident(detection: dict) -> None:
         "structural_damage": "STRUCTURAL",
     }
     try:
-        from services.http_client import get_client
+        from services.system.http_client import get_client
         client = await get_client()
         await client.post(
             f"{NODE_SERVER_URL}/incidents",
@@ -213,7 +215,7 @@ async def _send_ntfy_alert(detection: dict) -> None:
         f"Dispatch nearest field team immediately."
     )
     try:
-        from services.http_client import get_client
+        from services.system.http_client import get_client
         client = await get_client()
         await client.post(
             f"https://ntfy.sh/{NTFY_TOPIC}",
@@ -1043,7 +1045,7 @@ def _camera_pitch(stream_key: str | None, location) -> float:
     """
     Camera pitch for the casualty gate: the drone's own telemetry or the
     recording's flight log when either has it, else the feed's "down"/"angled"
-    view, which services/camera_view_auto.py works out from the picture. Getting this wrong is what made walkers casualties: oblique footage
+    view, which services/detection/camera_view_auto.py works out from the picture. Getting this wrong is what made walkers casualties: oblique footage
     judged with the straight-down rule reads a walker's full torso as a body
     lying flat.
     """
@@ -1060,7 +1062,7 @@ def _camera_pitch(stream_key: str | None, location) -> float:
 
 def _drone_location(stream_key: str | None) -> drone_locations.DroneLocation | None:
     """
-    Where the drone behind this stream is (services/drone_locations.py).
+    Where the drone behind this stream is (services/location/drone_locations.py).
 
     A feed of a live drone is looked up by its drone id. A recording, or a
     caller with no feed, has no aircraft to ask; demo mode still gives it the
@@ -1074,7 +1076,7 @@ def _drone_location(stream_key: str | None) -> drone_locations.DroneLocation | N
             feed = None
         if feed is not None and feed.geo is not None:
             # A library clip: where the video says the drone was at this
-            # moment of it (services/video_location.py).
+            # moment of it (services/location/video_location.py).
             lat, lng, alt = feed.geo.at(feed.playback_sec())
             return drone_locations.DroneLocation(
                 drone_id=feed.media_drone_id or "", lat=lat, lng=lng,
@@ -1201,7 +1203,7 @@ def _analyse(jpeg: bytes, stream: StreamState, want_annotation: bool,
         # is really the aircraft's, or a drone hovering near one rescuer would
         # suppress every casualty in the frame.
         # No tilt reported: work out the view from the picture
-        # (services/camera_view_auto.py).
+        # (services/detection/camera_view_auto.py).
         view_feed = None
         if stream.key and not (location and location.gimbal_pitch_deg is not None):
             try:

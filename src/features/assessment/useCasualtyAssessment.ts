@@ -5,7 +5,7 @@ import type { IncidentPriority } from '../../types/incident'
 
 export type TeamSize = '1' | '2' | '3' | '4+'
 
-/** POST /detections/assess (api/services/casualty_assessment.py). */
+/** POST /detections/assess (api/services/detection/casualty_assessment.py). */
 export interface CasualtyAssessment {
   priority: IncidentPriority
   /** 0-1 from Jev; null from the rules, which have no probability. */

@@ -14,7 +14,8 @@ from fastapi.testclient import TestClient
 from auth_helpers import AUTH_HEADERS
 
 from routers import media as media_router
-from services import feed_history, media_store, video_location
+from services.location import video_location
+from services.video import feed_history, media_store
 
 # UC Banilad, and a point about 2.6 km away in Cebu IT Park... far enough to refuse.
 INCIDENT = {"incidentId": "inc-1", "incidentLat": "10.3385", "incidentLng": "123.9118", "droneId": "alpha"}
@@ -154,7 +155,7 @@ def test_the_browser_cannot_choose_the_agency(client):
     assert mine["items"][0]["agency_id"] == "agency-1"
     assert mine["items"][0]["uploaded_by"] == "usr-1"
 
-    from services import auth
+    from services.accounts import auth
     other = {"Authorization": f"Bearer {auth.issue_token('usr-2', 'COMMAND_STAFF', 'agency-2')}"}
     assert client.get("/media", headers=other).json()["count"] == 0
     assert client.get(f"/media/{mine['items'][0]['id']}", headers=other).status_code == 404
@@ -293,7 +294,7 @@ def registry_stub(monkeypatch):
 
         def add_feed(self, source, label=None, kind="upload", agency_id=None):
             if len(self.feeds) >= self.limit:
-                from services.feed_registry import FeedLimitReached
+                from services.video.feed_registry import FeedLimitReached
                 raise FeedLimitReached("Maximum of 4 feeds reached")
             feed = _Feed(f"feed{len(self.feeds) + 1}", source, label, agency_id)
             self.feeds.append(feed)

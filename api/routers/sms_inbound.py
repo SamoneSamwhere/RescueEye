@@ -4,7 +4,7 @@ POST /sms/inbound - a responder answers a dispatch by text message.
 For responders without mobile data: the alert SMS says "Reply 1 to accept,
 2 to decline", and the SMS provider forwards the reply here. The reply moves
 that responder's newest PENDING mission to ACCEPTED or DECLINED, under the
-same rules as the app (services/mission_store.next_state), and they get a
+same rules as the app (services/response/mission_store.next_state), and they get a
 short confirmation text.
 
 Off unless SMS_INBOUND_KEY is set; the provider must send it in the
@@ -26,8 +26,9 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Body, HTTPException, Request
 
-from services import live_hub, mission_store, supabase_db
-from services.sms_gateway import get_sms_gateway, normalize_ph_number
+from services.response import mission_store
+from services.system import live_hub, supabase_db
+from services.response.sms_gateway import get_sms_gateway, normalize_ph_number
 
 logger = logging.getLogger("rescueeye.sms_inbound")
 router = APIRouter()
@@ -100,7 +101,7 @@ async def inbound(request: Request, payload: dict = Body(...)) -> dict:
     await mission_store.persist(stored, agency)
     await live_hub.broadcast({"type": "mission", "mission": stored}, agency)
     if str(mission.get("incidentId", "")).isdigit():  # answered either way: the alerts are acknowledged
-        from services import alert_service
+        from services.response import alert_service
         try:
             await alert_service.acknowledge(int(mission["incidentId"]), int(user["id"]))
         except Exception:  # noqa: BLE001 - the mission is accepted either way

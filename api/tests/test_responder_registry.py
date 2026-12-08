@@ -14,7 +14,7 @@ from fastapi.testclient import TestClient
 from auth_helpers import AUTH_HEADERS
 
 from routers import responders
-from services import responder_registry
+from services.response import responder_registry
 
 
 @pytest.fixture(autouse=True)

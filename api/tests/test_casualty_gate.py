@@ -14,8 +14,9 @@ import time
 import numpy as np
 import pytest
 
-from services import casualty, responder_registry
-from services.egomotion import CameraMotion
+from services.detection import casualty
+from services.response import responder_registry
+from services.detection.egomotion import CameraMotion
 
 
 FRAME = (720, 1280, 3)

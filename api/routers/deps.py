@@ -2,7 +2,7 @@
 Request authentication shared by the routers.
 
 Every endpoint except sign-in, sign-up and /health requires a session token
-(services/auth.py). It normally arrives as `Authorization: Bearer <token>`.
+(services/accounts/auth.py). It normally arrives as `Authorization: Bearer <token>`.
 Media the browser loads by URL - an <img> of the MJPEG feed, a <video>
 source, a snapshot - cannot carry a header, so `?token=` is accepted too.
 """
@@ -12,7 +12,7 @@ from typing import Iterable
 
 from fastapi import Depends, HTTPException, Request, WebSocket
 
-from services import auth
+from services.accounts import auth
 
 
 def _token_from(headers, query_params) -> str | None:

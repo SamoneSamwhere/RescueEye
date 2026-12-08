@@ -8,8 +8,11 @@ import pytest
 from fastapi.testclient import TestClient
 
 from main import app
-from services import (agency_documents, agency_people, auth, detection_store, feed_registry as registry,
-                      login_limiter, mission_store, responder_registry, supabase_db, validation)
+from services.accounts import agency_documents, agency_people, auth, login_limiter, validation
+from services.detection import detection_store
+from services.response import mission_store, responder_registry
+from services.system import supabase_db
+from services.video import feed_registry as registry
 
 
 _APP: TestClient | None = None
@@ -125,7 +128,7 @@ def test_v2_responders_can_watch_but_not_stop_a_feed(no_feeds):
 
 
 def test_v2_a_drone_feed_belongs_to_the_drones_agency():
-    from services import drone_ingest
+    from services.video import drone_ingest
     drone_ingest.set_registered([{"id": 7, "callsign": "Sentinel-1", "agencyId": 16}])
     assert drone_ingest._agency_for_path["live/sentinel-1-7"] == "16"
 
@@ -387,7 +390,7 @@ def test_v10_a_team_centre_must_be_a_real_place():
 # ── V11: shared operations use the registered name ───────────────────────────
 
 def test_v11_a_real_agency_is_shown_under_its_registered_name(monkeypatch):
-    from services import operations_registry as ops
+    from services.response import operations_registry as ops
 
     async def agency_row(table, **filters):
         return [{"id": 16, "name": "Cebu City DRRMO"}]

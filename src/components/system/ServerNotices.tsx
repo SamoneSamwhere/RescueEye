@@ -5,8 +5,8 @@ import { cn } from '../../lib/cn'
 /**
  * What the server reports on its own, for Command Staff wherever they are:
  * dispatches nobody answered (and what was done about them, see
- * api/services/mission_watch.py) and current system problems such as a drone
- * feed that dropped or SMS that keeps failing (api/services/health_monitor.py).
+ * api/services/response/mission_watch.py) and current system problems such as a drone
+ * feed that dropped or SMS that keeps failing (api/services/system/health_monitor.py).
  * Health issues clear themselves when fixed; notices are dismissed by hand.
  */
 export function ServerNotices() {
