@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, ImageOff, MapPin, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Check, ImageOff, ScanSearch, ShieldCheck } from 'lucide-react'
 import { Button, Badge } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { CASUALTY_REASON_LABEL, SUPPORTING_CASUALTY_REASONS } from '../../lib/labels'
@@ -112,8 +112,8 @@ export function PossibleCasualtyCard({ detection, onVerify, verifying = false }:
         ) : (
           <div>
             <Button size="sm" disabled={verifying} onClick={() => onVerify(detection.id)}>
-              {detection.location ? <Check className="size-3.5" /> : <MapPin className="size-3.5" />}
-              {verifying ? 'Verifying…' : detection.location ? 'Verify casualty' : 'Pinpoint Location'}
+              {detection.location ? <Check className="size-3.5" /> : <ScanSearch className="size-3.5" />}
+              {verifying ? 'Verifying…' : detection.location ? 'Verify casualty' : 'Review'}
             </Button>
           </div>
         )}
