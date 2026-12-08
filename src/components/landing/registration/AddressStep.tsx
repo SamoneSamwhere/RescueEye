@@ -1,7 +1,9 @@
+import { useEffect, useRef, useState } from 'react'
 import { MapPinHouse } from 'lucide-react'
 import { Field, Input } from '../../ui'
 import { PhilippineAddressFields } from '../../address'
 import { IconInput } from './IconInput'
+import { lookupPhilippinePostalCode } from '../../../lib/psgc'
 import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import type { AgencyInfoValues } from './types'
 
@@ -18,6 +20,49 @@ interface AddressStepProps {
  * no data at that level.
  */
 export function AddressStep({ values, errors, onChange }: AddressStepProps) {
+  const [zipStatus, setZipStatus] = useState<'idle' | 'loading' | 'found' | 'not-found' | 'error'>('idle')
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+
+  useEffect(() => {
+    if (!values.addressCityCode || !values.addressCity) {
+      setZipStatus('idle')
+      return
+    }
+
+    const controller = new AbortController()
+    setZipStatus('loading')
+
+    lookupPhilippinePostalCode({
+      barangayName: values.addressBarangay,
+      cityName: values.addressCity,
+      provinceName: values.addressProvince,
+      regionName: values.addressRegionName,
+    }, controller.signal)
+      .then((postalCode) => {
+        if (controller.signal.aborted) return
+        if (postalCode) {
+          onChangeRef.current({ addressZip: postalCode })
+          setZipStatus('found')
+        } else {
+          setZipStatus('not-found')
+        }
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return
+        console.error('ZIP code lookup failed:', error)
+        setZipStatus('error')
+      })
+
+    return () => controller.abort()
+  }, [
+    values.addressBarangay,
+    values.addressCity,
+    values.addressCityCode,
+    values.addressProvince,
+    values.addressRegionName,
+  ])
+
   return (
     <div className="flex flex-col gap-y-5">
       <PhilippineAddressFields
@@ -43,6 +88,7 @@ export function AddressStep({ values, errors, onChange }: AddressStepProps) {
             addressCity: next.cityName,
             addressBarangayCode: next.barangayCode,
             addressBarangay: next.barangayName,
+            addressZip: next.cityCode !== values.addressCityCode ? '' : values.addressZip,
           })
         }
       />
@@ -59,7 +105,20 @@ export function AddressStep({ values, errors, onChange }: AddressStepProps) {
           />
         </Field>
 
-        <Field label="ZIP Code" htmlFor="address-zip" error={errors['address-zip']}>
+        <Field
+          label="ZIP Code"
+          htmlFor="address-zip"
+          error={errors['address-zip']}
+          hint={
+            zipStatus === 'loading'
+              ? 'Finding the ZIP code for this address...'
+              : zipStatus === 'found'
+                ? 'Automatically filled from your selected address.'
+                : zipStatus === 'not-found' || zipStatus === 'error'
+                  ? 'Could not determine it automatically. Enter the 4-digit ZIP code.'
+                  : undefined
+          }
+        >
           <Input
             id="address-zip"
             invalid={!!errors['address-zip']}

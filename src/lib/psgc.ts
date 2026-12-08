@@ -82,6 +82,48 @@ export function fetchBarangays(cityOrMunicipalityCode: string): Promise<PsgcBara
   return getJson<PsgcBarangay[]>(`/cities-municipalities/${cityOrMunicipalityCode}/barangays/`)
 }
 
+interface PhilippineAddressLookup {
+  barangayName?: string
+  cityName: string
+  provinceName: string
+  regionName: string
+}
+
+/** Lookup a four-digit Philippine ZIP/postal code for a PSGC-selected address. */
+export async function lookupPhilippinePostalCode(
+  address: PhilippineAddressLookup,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const parts = [
+    address.barangayName,
+    address.cityName,
+    address.provinceName,
+    address.regionName,
+    'Philippines',
+  ].filter((part): part is string => !!part?.trim())
+
+  const params = new URLSearchParams({
+    format: 'jsonv2',
+    addressdetails: '1',
+    countrycodes: 'ph',
+    limit: '5',
+    q: parts.join(', '),
+  })
+
+  const response = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
+    signal,
+    headers: { Accept: 'application/json' },
+  })
+  if (!response.ok) throw new Error(`Postal-code lookup failed (HTTP ${response.status}).`)
+
+  const results = await response.json() as Array<{ address?: { postcode?: string } }>
+  for (const result of results) {
+    const postcode = result.address?.postcode?.match(/\b\d{4}\b/)?.[0]
+    if (postcode) return postcode
+  }
+  return null
+}
+
 export function sortByName<T extends { name: string }>(items: T[]): T[] {
   return [...items].sort((a, b) => a.name.localeCompare(b.name))
 }
