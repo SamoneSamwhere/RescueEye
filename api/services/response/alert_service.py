@@ -36,6 +36,7 @@ MAX_MESSAGE_LENGTH = 300
 # One GSM-7 SMS. Longer messages are sent as several parts, each billed as one SMS.
 SMS_SEGMENT_LENGTH = 160
 CHANNELS = ("SMS", "PUSH", "DASHBOARD")
+MAP_LINK = "maps.google.com/?q="
 
 INCIDENT_TYPE_NAME = {
     "VICTIM_DETECTED": "Victim",
@@ -119,7 +120,7 @@ def compose_message(incident: dict, label: str | None = None, place: str | None 
     location = f"Location: {place}" if place else None
     gps = f"GPS: {lat:.5f}, {lng:.5f}"
     # No https:// - phones still make it a tappable link, and it saves 8 characters.
-    map_link = f"maps.google.com/?q={lat:.5f},{lng:.5f}"
+    map_link = f"{MAP_LINK}{lat:.5f},{lng:.5f}"
     # With replies forwarded to the API (routers/sms_inbound.py), a responder
     # with no data can answer by text.
     tail = ("Reply 1 to accept, 2 to decline." if os.getenv("SMS_INBOUND_KEY", "").strip()
@@ -144,6 +145,11 @@ def compose_message(incident: dict, label: str | None = None, place: str | None 
             return message
     # Even the essentials exceed one SMS: send them in two rather than lose the location.
     return build(False, False)[:MAX_MESSAGE_LENGTH]
+
+
+def without_map_link(message: str) -> str:
+    """The alert with its map link line left out; the GPS line still says where."""
+    return "\n".join(line for line in message.splitlines() if not line.startswith(MAP_LINK))
 
 
 # ── Persistence helpers ──────────────────────────────────────────────────────
@@ -239,6 +245,13 @@ async def _deliver_sms(alert: dict, phone: str | None, actor_id: int) -> dict:
         return await set_status(alert, "FAILED", actor_id)
     gateway = get_sms_gateway()
     result = await gateway.send(number, alert["message"])
+    plain = without_map_link(alert["message"])
+    if not result.ok and plain != alert["message"]:
+        # Some SMS providers refuse texts with links (anti-scam filters), so try once without it.
+        refused = result.error
+        result = await gateway.send(number, plain)
+        logger.warning(f"[alerts] SMS alert {alert['id']} refused ({refused}); "
+                       f"without the map link: {'accepted' if result.ok else 'refused too'}")
     from services.system import health_monitor
     health_monitor.sms_result(result.ok)
     if not result.ok:
@@ -251,18 +264,18 @@ async def _deliver_sms(alert: dict, phone: str | None, actor_id: int) -> dict:
 
 
 async def _retry_sms(alert: dict, number: str, actor_id: int) -> None:
-    """The one retry of a refused SMS; FAILED only if that fails too."""
+    """The last try of a refused SMS, without the map link; FAILED only if that fails too."""
     await asyncio.sleep(SMS_RETRY_S)
     gateway = get_sms_gateway()
     try:
-        result = await gateway.send(number, alert["message"])
+        result = await gateway.send(number, without_map_link(alert["message"]))
     except Exception as exc:  # noqa: BLE001
         logger.warning(f"[alerts] SMS alert {alert['id']} retry raised: {exc}")
         result = None
     from services.system import health_monitor
     health_monitor.sms_result(result is not None and result.ok)
     if result is None or not result.ok:
-        logger.warning(f"[alerts] SMS alert {alert['id']} failed after retry")
+        logger.warning(f"[alerts] SMS alert {alert['id']} failed after retry ({result.error if result else 'error'})")
         current = await supabase_db.select("alert", id=alert["id"])
         await set_status(current[0] if current else alert, "FAILED", actor_id)
         return

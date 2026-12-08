@@ -150,6 +150,21 @@ def test_an_sms_that_fails_its_retry_too_is_marked_failed(env, monkeypatch):
     assert next(r for r in db.tables["alert"] if r["id"] == sms["id"])["status"] == "FAILED"
 
 
+def test_an_sms_refused_for_its_link_is_sent_again_without_it(env, monkeypatch):
+    class NoLinks(FakeSms):
+        async def send(self, number, message):
+            self.ok = "maps.google.com" not in message
+            return await super().send(number, message)
+
+    sms = NoLinks()
+    _use_sms(monkeypatch, sms)
+    asyncio.run(alert_service.dispatch(7, [21], dispatched_by=3))
+    (_, first), (_, second) = sms.sent
+    assert "maps.google.com" in first
+    assert "maps.google.com" not in second
+    assert "GPS: 10.31570, 123.88540" in second and "Location: Camputhaw, Cebu City" in second
+
+
 def test_only_existing_incidents_can_be_dispatched(env, monkeypatch):
     _use_sms(monkeypatch, FakeSms())
     with pytest.raises(alert_service.AlertNotFound):
