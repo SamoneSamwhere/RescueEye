@@ -1,3 +1,4 @@
+import { DAMAGE_CLASSIFICATION_LABEL, SCENE_DAMAGE_LABEL, SCENE_SEVERITY_LABEL } from './labels'
 import type { Detection, DetectionCategory } from '../types/detection'
 
 /** The database's Incident_Type enum. */
@@ -41,6 +42,27 @@ export function alertLabelFor(detection: Detection): string {
   }
   if (detection.damageClassification) return CLASSIFICATION_NAME[detection.damageClassification]
   return 'Damage Detected'
+}
+
+/**
+ * What a damage record was classified as, in words: the AI's own answer, and
+ * the type Command Staff changed it to if they corrected it at review. Records
+ * without a classifier result only have the broad class.
+ */
+export function damageResult(detection: Detection) {
+  if (detection.category !== 'DAMAGE') return null
+  const scene = detection.sceneDamage
+  if (!scene || scene.label === 'no_damage') {
+    const broad = detection.damageClassification
+    return broad ? { type: `${DAMAGE_CLASSIFICATION_LABEL[broad]} damage` } : null
+  }
+  const aiLabel = detection.aiDamageLabel ?? scene.label
+  return {
+    type: SCENE_DAMAGE_LABEL[aiLabel],
+    severity: scene.severity === 'CLEAR' ? undefined : SCENE_SEVERITY_LABEL[scene.severity],
+    confidence: scene.confidence,
+    correctedTo: aiLabel === scene.label ? undefined : SCENE_DAMAGE_LABEL[scene.label],
+  }
 }
 
 /** A record id that came from the database (numeric) rather than an in-memory mock ("incident-…", "usr-…"). */

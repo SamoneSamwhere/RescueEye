@@ -1,5 +1,6 @@
 import { Sparkles, CheckCircle2, XCircle, Send, Archive, UserCheck, UserX, Navigation, MapPin, Flag } from 'lucide-react'
-import { DAMAGE_CLASSIFICATION_LABEL, DETECTION_CATEGORY_LABEL } from './labels'
+import { DETECTION_CATEGORY_LABEL } from './labels'
+import { damageResult } from './incidentClassification'
 import { rescueCompletedAt } from './incidentStatus'
 import type { IncidentTimelineEvent } from '../components/incidents'
 import type { NameOf } from '../hooks/usePeopleNames'
@@ -35,6 +36,7 @@ export interface ActivityEvent extends IncidentTimelineEvent {
 const by = (what: string, name: string | undefined) => (name ? `${what} by ${name}` : what)
 
 function detectedEvent(detection: Detection, sourceLabel: string): ActivityEvent {
+  const damage = damageResult(detection)
   return {
     id: `${detection.id}-detected`,
     kind: 'DETECTED',
@@ -44,8 +46,10 @@ function detectedEvent(detection: Detection, sourceLabel: string): ActivityEvent
     icon: Sparkles,
     label: `${DETECTION_CATEGORY_LABEL[detection.category]} detected by AI`,
     detail: [
-      detection.damageClassification ? `${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]} damage` : null,
-      `${Math.round(detection.confidence * 100)}% confidence`,
+      damage?.type,
+      damage?.severity,
+      `${Math.round((damage?.confidence ?? detection.confidence) * 100)}% confidence`,
+      damage?.correctedTo ? `corrected to ${damage.correctedTo}` : null,
       sourceLabel,
     ]
       .filter(Boolean)

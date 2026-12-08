@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
 import { DetectionStatusBadge, PriorityBadge } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL } from '../../lib/labels'
+import { DETECTION_CATEGORY_LABEL } from '../../lib/labels'
+import { damageResult } from '../../lib/incidentClassification'
 import { DetectionMediaPreview } from '../detections/DetectionMediaPreview'
 import type { Detection } from '../../types/detection'
 import type { Incident } from '../../types/incident'
@@ -24,6 +25,7 @@ interface LogDetailsProps {
 
 /** The detection behind a log entry: the picture, what the AI saw, and what was decided. */
 export function LogDetails({ detection, incident, reviewerName, isLiveFeed }: LogDetailsProps) {
+  const damage = damageResult(detection)
   return (
     <div className="grid gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
       <DetectionMediaPreview
@@ -39,14 +41,17 @@ export function LogDetails({ detection, incident, reviewerName, isLiveFeed }: Lo
         <div className="flex flex-wrap items-center gap-2">
           <span className="mr-auto text-base font-semibold text-foreground">
             {DETECTION_CATEGORY_LABEL[detection.category]}
-            {detection.damageClassification ? ` — ${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]}` : ''}
+            {damage ? ` — ${damage.correctedTo ?? damage.type}` : ''}
           </span>
           {incident ? <PriorityBadge priority={incident.priority} /> : null}
           <DetectionStatusBadge status={detection.validationStatus} />
         </div>
 
         <dl className="flex flex-col divide-y divide-border border-y border-border">
-          <Row label="AI confidence">{Math.round(detection.confidence * 100)}%</Row>
+          {damage ? <Row label="AI classification">{damage.type}</Row> : null}
+          {damage?.severity ? <Row label="Severity">{damage.severity}</Row> : null}
+          {damage?.correctedTo ? <Row label="Corrected at review">{damage.correctedTo}</Row> : null}
+          <Row label="AI confidence">{Math.round((damage?.confidence ?? detection.confidence) * 100)}%</Row>
           <Row label="Seen">{formatDateTime(detection.detectedAt)}</Row>
           <Row label="Location">
             {detection.location

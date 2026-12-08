@@ -8,11 +8,12 @@ import { daysAgo, formatTime, localDay } from '../../lib/days'
 import { ACTIVITY_KIND_LABEL } from '../../lib/incidentEvents'
 import type { ActivityEvent, ActivityKind } from '../../lib/incidentEvents'
 
-type Tab = 'all' | 'detections' | 'decisions' | 'responders'
+type Tab = 'all' | 'detections' | 'classifications' | 'decisions' | 'responders'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'detections', label: 'Detections' },
+  { key: 'classifications', label: 'Classifications' },
   { key: 'decisions', label: 'Decisions' },
   { key: 'responders', label: 'Responders' },
 ]
@@ -33,6 +34,13 @@ const TONE: Record<ActivityKind, LogTone> = {
   NOTIFIED: 'neutral',
   RESPONDER_UPDATE: 'neutral',
   CLOSED: 'neutral',
+}
+
+/** Classifications is not a kind of its own: it is the AI's damage detections. */
+function inTab(event: ActivityEvent, tab: Tab): boolean {
+  if (tab === 'all') return true
+  if (tab === 'classifications') return event.kind === 'DETECTED' && event.category === 'DAMAGE'
+  return TAB_OF[event.kind] === tab
 }
 
 type Period = 'any' | '0' | '6' | '29' | 'custom'
@@ -99,7 +107,7 @@ export function ActivityLogFeed({ events, onSelect }: ActivityLogFeedProps) {
     const first = period === 'custom' ? from : period === 'any' ? '' : daysAgo(Number(period))
     const last = period === 'custom' ? to : ''
     return events.filter((event) => {
-      if (tab !== 'all' && TAB_OF[event.kind] !== tab) return false
+      if (!inTab(event, tab)) return false
       const day = localDay(event.timestamp)
       if ((first && day < first) || (last && day > last)) return false
       return (
@@ -117,7 +125,7 @@ export function ActivityLogFeed({ events, onSelect }: ActivityLogFeedProps) {
   )
 
   function exportCsv() {
-    const url = URL.createObjectURL(new Blob([toCsv(filtered)], { type: 'text/csv;charset=utf-8' }))
+    const url = URL.createObjectURL(new Blob(['\uFEFF', toCsv(filtered)], { type: 'text/csv;charset=utf-8' }))
     const link = document.createElement('a')
     link.href = url
     link.download = `activity-log-${localDay(new Date())}.csv`
@@ -169,7 +177,7 @@ export function ActivityLogFeed({ events, onSelect }: ActivityLogFeedProps) {
         <EmptyState
           icon={ScrollText}
           title={events.length === 0 ? 'Nothing has happened yet' : 'Nothing found'}
-          description={events.length === 0 ? undefined : 'Try another search or date.'}
+          description={events.length === 0 ? undefined : 'Try another tab, search or date.'}
         />
       ) : (
         <LogDays
