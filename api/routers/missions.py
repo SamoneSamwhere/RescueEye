@@ -1,6 +1,7 @@
 """
 PUT /missions/{id} - write a mission's latest state back and push it live.
 GET /missions      - every mission state held, for a client that needs to catch up.
+GET /missions/{id}/snapshot - the picture of the casualty the mission is for.
 
 Every mission change in the web app (dispatch, accept, decline, start
 navigation, arrive on-site, rescue complete) is written here as it happens,
@@ -11,10 +12,11 @@ from __future__ import annotations
 import logging
 import os
 
-from fastapi import APIRouter, Body, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException, Response
 
 from routers.deps import current_user
 from services.accounts import auth
+from services.detection import detection_store
 from services.response import mission_store, responder_registry
 from services.system import live_hub, supabase_db
 
@@ -102,3 +104,31 @@ async def put_mission(
 async def list_missions(user: auth.Principal = Depends(current_user)) -> dict:
     await mission_store.load_agency(user.agency_id)
     return {"missions": mission_store.all_missions(user.agency_id)}
+
+
+@router.get("/{mission_id}/snapshot")
+async def mission_snapshot(mission_id: str, user: auth.Principal = Depends(current_user)) -> Response:
+    """
+    What the drone saw. A responder's phone knows its mission and incident but
+    not the detection behind them, so the picture is found for it here. A
+    responder only gets the pictures of their own missions.
+    """
+    await mission_store.load_agency(user.agency_id)
+    mission = mission_store.get(mission_id)
+    if (mission is None or mission_store.agency_of(mission_id) != user.agency_id
+            or (user.role == "FIELD_RESPONDER" and str(mission.get("responderUserId")) != user.user_id)):
+        raise HTTPException(404, "No such mission.")
+    jpeg = None
+    if str(user.agency_id or "").isdigit():
+        try:
+            rows = await supabase_db.select("review_detection", agencyId=int(user.agency_id),
+                                            validationStatus="VERIFIED", order="detectedAt.desc")
+        except (supabase_db.DatabaseError, supabase_db.DatabaseNotConfigured) as exc:
+            raise HTTPException(502, "The picture could not be loaded.") from exc
+        for data in (r.get("data") or {} for r in rows):
+            if str(data.get("incidentId")) == str(mission["incidentId"]) and data.get("apiDetectionId"):
+                jpeg = detection_store.get_snapshot(str(data["apiDetectionId"]), user.agency_id)
+                break
+    if jpeg is None:
+        raise HTTPException(404, "No picture was kept for this incident.")
+    return Response(content=jpeg, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=86400"})

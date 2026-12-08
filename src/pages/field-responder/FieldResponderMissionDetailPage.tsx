@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ChevronLeft, Navigation, CheckCircle2, Flag } from 'lucide-react'
+import { ChevronLeft, Navigation, CheckCircle2, Flag, Info } from 'lucide-react'
 import { MobileShell } from '../../components/layout'
 import { Card, Button, Modal, PriorityBadge, EmptyState } from '../../components/ui'
 import { GeoRouteMap } from '../../components/map'
+import { MissionDetailsModal } from '../../components/missions'
 import { useAuth } from '../../features/auth'
 import { FIELD_RESPONDER_NAV_ITEMS, useFieldResponderData } from '../../features/field-responder'
 import { mockUsers } from '../../data/mockUsers'
@@ -32,6 +33,7 @@ export function FieldResponderMissionDetailPage() {
   const { detections } = useDetectionStore()
   const { missions: allMissions } = useMissionStore()
   const [confirmingComplete, setConfirmingComplete] = useState(false)
+  const [showingDetails, setShowingDetails] = useState(false)
 
   const currentUser = session ? mockUsers.find((u) => u.id === session.id) : undefined
   const mission = missions.find((m) => m.id === missionId)
@@ -116,7 +118,26 @@ export function FieldResponderMissionDetailPage() {
           <PriorityBadge priority={incident.priority} />
         </div>
 
-        <GeoRouteMap origin={myLocation} destination={detection.location} className="isolate min-h-0 flex-1" />
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <GeoRouteMap origin={myLocation} destination={detection.location} className="isolate min-h-0 flex-1" />
+          <button
+            type="button"
+            onClick={() => setShowingDetails(true)}
+            className="absolute right-3 top-3 flex h-11 items-center gap-2 rounded-md border border-border-strong bg-surface px-4 text-sm font-semibold text-foreground shadow-modal transition-colors hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <Info className="size-5" />
+            View Details
+          </button>
+        </div>
+        {showingDetails ? (
+          <MissionDetailsModal
+            mission={mission}
+            incident={incident}
+            detection={detection}
+            teamSize={teammates.length + 1}
+            onClose={() => setShowingDetails(false)}
+          />
+        ) : null}
 
         {mission.status === 'PENDING' ? (
           <div className="grid grid-cols-2 gap-3">

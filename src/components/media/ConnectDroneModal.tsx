@@ -162,9 +162,12 @@ export function ConnectDroneModal({
           <p className="text-sm text-foreground-muted">Finding this computer's address…</p>
         ) : mode === 'push' && serverMode ? (
           <div className="flex flex-col gap-3">
-            <p className="text-xs text-foreground-muted">
-              {drone.name} has its own address. Set it once — DJI Fly remembers it.
-            </p>
+            <div>
+              <h3 className="text-sm font-semibold text-foreground">Start Live Feed</h3>
+              <p className="mt-0.5 text-xs text-foreground-muted">
+                {drone.name} has its own address. Set it once — DJI Fly remembers it.
+              </p>
+            </div>
 
             <div className="flex flex-col gap-3 rounded-md border border-border bg-surface-secondary p-3 sm:flex-row">
               {publishUrls[0] ? <AddressQr value={publishUrls[0]} /> : null}
@@ -219,7 +222,7 @@ export function ConnectDroneModal({
               <div className="flex flex-col gap-2 rounded-md border border-border bg-surface-secondary p-3">
                 <p className="text-xs text-foreground-secondary">
                   In <strong>DJI Fly → Transmission → Live Streaming Platforms → RTMP</strong>, enter
-                  this address, then press Connect here and start the stream.
+                  this address. Press <strong>Start Live Feed</strong> here, then <strong>Go Live</strong> in DJI Fly.
                 </p>
                 {addressList}
                 <p className="text-xs text-foreground-muted">
@@ -252,7 +255,7 @@ export function ConnectDroneModal({
                 Cancel
               </Button>
               <Button onClick={handleConnect} disabled={!canConnect || connecting}>
-                {connecting ? 'Connecting…' : 'Connect'}
+                {connecting ? 'Starting…' : 'Start Live Feed'}
               </Button>
             </div>
           </>

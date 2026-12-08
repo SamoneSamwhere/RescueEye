@@ -68,7 +68,7 @@ const COMMAND_STAFF: RoleHelp = {
         'On Drones, press Add Drone.',
         'Press Connect Drone on its card and copy the address.',
         'In DJI Fly, open Transmission → Live Streaming Platforms → RTMP.',
-        'Paste the address and start streaming.',
+        'Paste the address. If RescueEye shows Start Live Feed, press it.', 'Press Go Live in DJI Fly.',
       ],
       tip: 'The phone must be on the same Wi-Fi as this computer.',
     },
@@ -149,7 +149,7 @@ const FIELD_RESPONDER: RoleHelp = {
       title: 'Respond to an alert',
       icon: Navigation,
       steps: [
-        'Open the alert and tap Accept or Decline.',
+        'Open the alert and tap Accept or Decline. Tap View Details for the picture and notes.',
         'Tap Start Navigation.',
         'Tap Arrive On-Site when you get there.',
         'Tap Report Rescue Complete when done, then Yes, Complete.',
