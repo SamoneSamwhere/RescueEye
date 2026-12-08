@@ -114,7 +114,7 @@ export function DetectionQueueList({
                     <span className="whitespace-nowrap text-sm font-medium text-foreground">
                       {DETECTION_CATEGORY_LABEL[detection.category]} · {Math.round(detection.confidence * 100)}%
                     </span>
-                    <DetectionStatusBadge status={detection.validationStatus} />
+                    <DetectionStatusBadge status={detection.validationStatus} awaitingResponder={detection.awaitingResponder} />
                   </div>
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate text-xs text-foreground-secondary">

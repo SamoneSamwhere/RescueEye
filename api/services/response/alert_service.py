@@ -335,8 +335,7 @@ async def dispatch(incident_id: int, recipient_ids: list[int], dispatched_by: in
         {"incidentId": incident_id, "userId": uid, "responseStatus": "ASSIGNED", "assignedAt": now, "updatedAt": now}
         for uid in recipient_ids
     ])
-    if incident["status"] == "OPEN":
-        await supabase_db.update("incident", incident_id, {"status": "ASSIGNED", "updatedAt": now})
+    # The incident stays OPEN: it counts as dispatched once a responder accepts (mission_store.mark_dispatched).
 
     # The place name is looked up once per dispatch; if it can't be found
     # quickly the alert goes out with coordinates and the map link alone.

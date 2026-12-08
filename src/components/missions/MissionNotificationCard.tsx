@@ -66,7 +66,7 @@ export function MissionNotificationCard({ mission, distance, onAccept, onDecline
           <div className="rounded-md bg-surface-secondary px-3 py-2">
             <dt className="flex items-center gap-1 text-[11px] font-medium uppercase tracking-wide text-foreground-muted">
               <Clock className="size-3" />
-              Dispatched
+              Alerted
             </dt>
             <dd className="mt-0.5 text-sm font-medium text-foreground">{formatDateTime(mission.dispatchedAt)}</dd>
           </div>

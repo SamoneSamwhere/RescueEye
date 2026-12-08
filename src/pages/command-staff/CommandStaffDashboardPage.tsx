@@ -13,6 +13,7 @@ import { ACTIVE_MISSION_STATUSES, RESPONDER_STATUS_LABEL } from '../../lib/missi
 import { INCIDENT_PRIORITY_LABEL } from '../../lib/labels'
 import { ROUTES } from '../../routes/paths'
 import type { IncidentPriority } from '../../types/incident'
+import { isAwaitingResponder } from '../../lib/incidentStatus'
 import type { MissionStatus } from '../../types/mission'
 
 /** In-flight mission stages, in the order a responder moves through them. */
@@ -37,7 +38,9 @@ export function CommandStaffDashboardPage() {
   const agencyId = session?.agencyId
 
   const data = useMemo(() => {
-    const pending = detections.filter((d) => d.validationStatus === 'PENDING')
+    // The same queue as Detection Review: a verified casualty waits there until a responder accepts.
+    const awaiting = detections.filter((d) => isAwaitingResponder(d, incidents.find((i) => i.detectionId === d.id)))
+    const pending = [...detections.filter((d) => d.validationStatus === 'PENDING'), ...awaiting]
     const oldestPending = pending.reduce<string | undefined>(
       (oldest, d) => (!oldest || d.detectedAt < oldest ? d.detectedAt : oldest),
       undefined,
@@ -57,7 +60,7 @@ export function CommandStaffDashboardPage() {
       oldestPending,
       detectionStatus: {
         pending: pending.length,
-        verified: detections.filter((d) => d.validationStatus === 'VERIFIED').length,
+        verified: detections.filter((d) => d.validationStatus === 'VERIFIED').length - awaiting.length,
         rejected: detections.filter((d) => d.validationStatus === 'REJECTED').length,
       },
       openIncidentCount: openIncidents.length,

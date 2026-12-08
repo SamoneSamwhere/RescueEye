@@ -19,6 +19,8 @@ import { mockDrones } from '../../data/mockDrones'
 import { mockUsers } from '../../data/mockUsers'
 import { sourceLabelFor } from '../../lib/sourceLabel'
 import { responseTeamFor } from '../../lib/responseTeams'
+import type { ResponseTeam } from '../../lib/responseTeams'
+import { isAwaitingResponder } from '../../lib/incidentStatus'
 import { suggestPriority } from '../../lib/priority'
 import { useCasualtyAssessment, TEAM_SIZE_LABEL } from '../../features/assessment/useCasualtyAssessment'
 import { membersOfOtherTeams, nearestTeam, useAddBackup, useTeams } from '../../features/teams/useTeams'
@@ -42,6 +44,17 @@ function isReviewable(confidence: number): boolean {
   return confidence >= MIN_REVIEW_CONFIDENCE && confidence <= MAX_REVIEW_CONFIDENCE
 }
 
+/** Who accepted, and who has yet to answer. */
+function teamNoteFor(team: ResponseTeam | null, nameOf: (userId: string) => string): string {
+  if (!team) return 'No responders alerted yet'
+  const names = (pending: boolean) =>
+    team.members.filter((m) => (m.status === 'PENDING') === pending).map((m) => nameOf(m.responderUserId)).join(', ')
+  const accepted = names(false)
+  const waiting = names(true)
+  if (!accepted && !waiting) return 'Everyone alerted declined. Alert someone else.'
+  return [accepted && `Accepted: ${accepted}`, waiting && `Waiting for an answer: ${waiting}`].filter(Boolean).join(' · ')
+}
+
 export function CommandStaffDetectionReviewPage() {
   const { session } = useAuth()
   const { detections, incidents, missions, mediaAssets, verifyDetection, rejectDetection, dispatchResponders } =
@@ -58,7 +71,11 @@ export function CommandStaffDetectionReviewPage() {
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     if (arrivedWith) return arrivedWith
     const pending = [...detections]
-      .filter((d) => d.validationStatus === 'PENDING' && isReviewable(d.confidence))
+      .filter(
+        (d) =>
+          isReviewable(d.confidence) &&
+          (d.validationStatus === 'PENDING' || isAwaitingResponder(d, incidents.find((i) => i.detectionId === d.id))),
+      )
       .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt))
     return pending[0]?.id ?? null
   })
@@ -70,16 +87,20 @@ export function CommandStaffDetectionReviewPage() {
         .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt))
         .map((detection) => ({
           ...detection,
+          awaitingResponder: isAwaitingResponder(detection, incidents.find((i) => i.detectionId === detection.id)),
           sourceLabel: detection.feedLabel
             ? `Live Feed — ${detection.feedLabel}`
             : sourceLabelFor(detection.mediaAssetId, mediaAssets, mockDrones),
         })),
-    [detections, mediaAssets],
+    [detections, incidents, mediaAssets],
   )
 
+  // A verified casualty stays under Pending until a responder accepts it.
   const filteredDetections = useMemo(
     () =>
-      statusFilter === 'ALL' ? enrichedDetections : enrichedDetections.filter((d) => d.validationStatus === statusFilter),
+      statusFilter === 'ALL'
+        ? enrichedDetections
+        : enrichedDetections.filter((d) => (d.awaitingResponder ? 'PENDING' : d.validationStatus) === statusFilter),
     [enrichedDetections, statusFilter],
   )
 
@@ -138,10 +159,10 @@ export function CommandStaffDetectionReviewPage() {
       addBackup.mutate({ teamId: myTeam.id, members: joined.map((id) => ({ id, name: nameOf(id) })) })
     }
     if (dispatched.length === 0) return null
-    const teamSize = (team?.members.length ?? 0) + dispatched.length
-    return `Alerted ${dispatched.map((m) => nameOf(m.responderUserId)).join(', ')}. The response team now has ${teamSize} ${
-      teamSize === 1 ? 'member' : 'members'
-    } — each mission starts as PENDING.`
+    const names = dispatched.map((m) => nameOf(m.responderUserId)).join(', ')
+    return linkedIncident && linkedIncident.status !== 'OPEN'
+      ? `Alerted ${names}.`
+      : `Alerted ${names}. It stays in review until someone accepts.`
   }
 
   async function handleVerifySubmit({ priority, notes, responderIds, backupIds, damageLabel }: VerifyDispatchSubmit) {
@@ -189,8 +210,8 @@ export function CommandStaffDetectionReviewPage() {
         title="Detection Review"
         description={`Review AI-generated detections at ${Math.round(MIN_REVIEW_CONFIDENCE * 100)}-${Math.round(
           MAX_REVIEW_CONFIDENCE * 100,
-        )}% confidence. Verify to confirm an incident (and, for a casualty, alert the nearest available responders);
-        reject to discard it. Neither happens automatically.`}
+        )}% confidence. Verify to confirm an incident, or reject to discard it.
+        A casualty stays here until a responder accepts.`}
       />
 
       <div className="flex min-h-0 flex-col gap-4 px-4 py-4 xl:flex-1">
@@ -201,6 +222,7 @@ export function CommandStaffDetectionReviewPage() {
             reviewerName={reviewerName}
             linkedIncident={linkedIncident}
             teamMemberNames={teamMemberNames}
+            teamNote={teamNoteFor(team, nameOf)}
             onOpenPinpoint={
               selectedDetection && selectedDetection.validationStatus !== 'REJECTED' && linkedIncident?.status !== 'CLOSED'
                 ? () => setDialog('pinpoint')
