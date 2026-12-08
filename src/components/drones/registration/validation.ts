@@ -27,9 +27,6 @@ export function serialNumberProblem(serial: string, existing: string[]): string 
   return null
 }
 
-/** Fields inside the collapsed "More details", so the form can open it when one has a problem. */
-export const MORE_DETAILS_FIELDS = ['registration-number', 'date-acquired']
-
 /**
  * The problems with a drone's details, by field id. Only the name (the drone's
  * callsign and stream path) and serial number are needed; everything else is
@@ -47,6 +44,5 @@ export function validateDetails(
   if (data.registrationNumber && existingRegNums.includes(data.registrationNumber.trim())) {
     errors['registration-number'] = 'This registration number is already in use.'
   }
-  if (!data.dateAcquired) errors['date-acquired'] = 'Date acquired is required.'
   return errors
 }

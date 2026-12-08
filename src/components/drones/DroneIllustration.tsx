@@ -11,7 +11,7 @@ export function DroneIllustration({ active = false, className }: DroneIllustrati
     <svg
       viewBox="0 0 120 100"
       fill="none"
-      className={cn('text-foreground-secondary', active && 'text-accent', className)}
+      className={cn(active ? 'text-accent' : 'text-foreground-secondary', className)}
       aria-hidden="true"
     >
       {/* Arms */}
@@ -38,7 +38,7 @@ export function DroneIllustration({ active = false, className }: DroneIllustrati
       <rect x="46" y="42" width="28" height="18" rx="5" stroke="currentColor" strokeWidth="2.5" fill="var(--color-surface)" />
 
       {/* Status LED */}
-      <circle cx="60" cy="51" r="2.5" fill="currentColor" className={cn(active && 'motion-safe:animate-pulse-glow')} />
+      <circle cx="60" cy="51" r="2.5" fill="currentColor" className={cn('origin-center [transform-box:fill-box]', active && 'motion-safe:animate-pulse-glow')} />
 
       {/* Camera gimbal */}
       <path d="M56 60 L54 68 M64 60 L66 68" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />

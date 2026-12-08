@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { CheckCircle2, Loader2 } from 'lucide-react'
 import { Modal, Button, FormError } from '../ui'
+import { useAuth } from '../../features/auth'
 import { useFieldErrors } from '../../hooks/useFieldErrors'
 import {
   DroneDetailsStep,
-  MORE_DETAILS_FIELDS,
   emptyRegistrationData,
   normalizeSerialNumber,
   registrationDataFromDrone,
@@ -43,11 +43,11 @@ export function DroneFormModal({
   onSaved,
 }: DroneFormModalProps) {
   const editing = !!drone
+  const { session } = useAuth()
   const [data, setData] = useState<DroneRegistrationData>(() =>
     drone ? registrationDataFromDrone(drone) : emptyRegistrationData(),
   )
   const { errors, showErrors, clearOnChange } = useFieldErrors()
-  const [showMore, setShowMore] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [registeredName, setRegisteredName] = useState<string | null>(null)
@@ -71,7 +71,6 @@ export function DroneFormModal({
 
   function requestSubmit() {
     const problems = validateDetails(data, existingSerialNumbers, existingRegistrationNumbers)
-    if (MORE_DETAILS_FIELDS.some((id) => id in problems)) setShowMore(true)
     if (showErrors(problems)) return
     if (editing) void submit()
     else setConfirming(true)
@@ -83,6 +82,8 @@ export function DroneFormModal({
       ...data,
       name: data.name.trim(),
       serialNumber: normalizeSerialNumber(data.serialNumber),
+      // Optional on the form, but every record has one: cleared, it stays as it was, or is today.
+      dateAcquired: data.dateAcquired || (drone ? registrationDataFromDrone(drone) : emptyRegistrationData()).dateAcquired,
     })
     setSubmitting(false)
     setConfirming(false)
@@ -126,7 +127,7 @@ export function DroneFormModal({
         open={open}
         onClose={handleClose}
         title={editing ? `Edit ${drone.name}` : 'Add Drone'}
-        className="max-w-lg"
+        className="max-w-2xl"
         footer={
           <>
             <Button variant="outline" onClick={handleClose} disabled={editing && submitting}>
@@ -154,9 +155,7 @@ export function DroneFormModal({
             onChange={patch}
             existingSerialNumbers={existingSerialNumbers}
             existingRegistrationNumbers={existingRegistrationNumbers}
-            showMore={showMore}
-            onShowMoreChange={setShowMore}
-            intro={editing ? undefined : 'A name and serial number are all you need to add a drone.'}
+            agencyName={session?.agencyName ?? 'Your agency'}
           />
 
           {errors['drone-form-error'] ? (
