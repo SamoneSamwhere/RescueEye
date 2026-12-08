@@ -3,7 +3,6 @@ import { MapContainer, CircleMarker, Polyline, Tooltip, useMap } from 'react-lea
 import 'leaflet/dist/leaflet.css'
 import { cn } from '../../lib/cn'
 import { BaseTileLayer } from './BaseTileLayer'
-import { MIN_ZOOM, viewportBounds } from '../../lib/mapViewport'
 import type { GeoPoint } from '../../types/geo'
 
 export interface GeoRouteMapProps {
@@ -19,23 +18,28 @@ export interface GeoRouteMapProps {
 const ORIGIN_COLOR = '#00ff9c'
 const DESTINATION_COLOR = '#ff3b3b'
 
-/** Frames both ends of the route, or just the destination when there is no fix on the responder. */
-function FitRoute({ points }: { points: GeoPoint[] }) {
+/**
+ * Frames both ends of the route, or just the destination when there is no fix on the responder.
+ * Only once, and again if the incident moves: refitting on every GPS fix would undo the
+ * responder's own zooming and dragging within a second.
+ */
+function FitRoute({ origin, destination }: { origin?: GeoPoint; destination: GeoPoint }) {
   const map = useMap()
-  const key = points.map((p) => `${p.lat},${p.lng}`).join('|')
 
   useEffect(() => {
-    map.setMaxBounds(viewportBounds(points))
-    if (points.length === 1) {
-      map.setView([points[0].lat, points[0].lng], 16)
+    if (!origin) {
+      map.setView([destination.lat, destination.lng], 16)
       return
     }
     map.fitBounds(
-      points.map((p) => [p.lat, p.lng] as [number, number]),
+      [
+        [origin.lat, origin.lng],
+        [destination.lat, destination.lng],
+      ],
       { padding: [36, 36], maxZoom: 16 },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
+  }, [!origin, destination.lat, destination.lng])
 
   useEffect(() => {
     const frame = requestAnimationFrame(() => map.invalidateSize())
@@ -60,7 +64,6 @@ export function GeoRouteMap({
   destinationLabel = 'Incident',
   className,
 }: GeoRouteMapProps) {
-  const points = origin ? [origin, destination] : [destination]
   const routeLine: [number, number][] = origin
     ? [
         [origin.lat, origin.lng],
@@ -73,9 +76,6 @@ export function GeoRouteMap({
       <MapContainer
         center={[destination.lat, destination.lng]}
         zoom={15}
-        minZoom={MIN_ZOOM}
-        maxBounds={viewportBounds(points)}
-        maxBoundsViscosity={1.0}
         // Left off so a two-finger scroll past the map on a phone, or a wheel
         // scroll in the desktop preview, keeps scrolling the mission page
         // instead of zooming the map out from under the reader.
@@ -84,7 +84,7 @@ export function GeoRouteMap({
         style={{ background: 'var(--color-surface-inverse)' }}
       >
         <BaseTileLayer />
-        <FitRoute points={points} />
+        <FitRoute origin={origin} destination={destination} />
 
         {origin ? (
           // Drawn twice: a pale casing under a dark dashed line. A single

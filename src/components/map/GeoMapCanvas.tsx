@@ -12,7 +12,7 @@ import { computeBounds } from '../../lib/mapProjection'
 import { BaseTileLayer } from './BaseTileLayer'
 import { MARKER_COLOR } from './markerStyle'
 import { markerIcon } from './markerIcon'
-import { DETECTION_CATEGORY_LABEL, INCIDENT_PRIORITY_LABEL, INCIDENT_STATUS_LABEL } from '../../lib/labels'
+import { DETECTION_CATEGORY_LABEL, INCIDENT_PRIORITY_LABEL, INCIDENT_STATUS_LABEL, incidentName } from '../../lib/labels'
 import { RESPONDER_STATUS_LABEL } from '../../lib/missionStatus'
 import { FALLBACK_AOI, MIN_ZOOM, viewportBounds } from '../../lib/mapViewport'
 import type { MapMarker } from './types'
@@ -48,6 +48,8 @@ export interface GeoMapCanvasProps {
   children?: ReactNode
   /** Points the map must be able to pan to besides the markers (those extra layers). */
   extraPoints?: GeoPoint[]
+  /** Let the map be dragged and zoomed anywhere, instead of holding it over the markers. */
+  freePan?: boolean
 }
 
 const DEFAULT_ZOOM = 14
@@ -71,7 +73,7 @@ function isSelf(marker: MapMarker, selfResponderId?: string): boolean {
 function markerLabel(marker: MapMarker, selfResponderId?: string): string {
   switch (marker.kind) {
     case 'INCIDENT':
-      return `${DETECTION_CATEGORY_LABEL[marker.detectionCategory]} incident · ${INCIDENT_PRIORITY_LABEL[marker.priority]} · ${INCIDENT_STATUS_LABEL[marker.status]}`
+      return `${incidentName(marker.incidentId, marker.detectionCategory)} · ${INCIDENT_PRIORITY_LABEL[marker.priority]} · ${INCIDENT_STATUS_LABEL[marker.status]}`
     case 'DETECTION':
       return `${DETECTION_CATEGORY_LABEL[marker.category]} · ${Math.round(marker.detection.confidence * 100)}%${marker.validationStatus === 'PENDING' ? ' · awaiting review' : ''}`
     case 'RESPONDER': {
@@ -117,7 +119,15 @@ function DroneAccuracy({ marker }: { marker: MapMarker }) {
  * otherwise panning the map would be undone the moment anything upstream
  * re-rendered, which makes it impossible to look around.
  */
-function ViewportController({ markers, extraPoints = [] }: { markers: MapMarker[]; extraPoints?: GeoPoint[] }) {
+function ViewportController({
+  markers,
+  extraPoints = [],
+  freePan,
+}: {
+  markers: MapMarker[]
+  extraPoints?: GeoPoint[]
+  freePan: boolean
+}) {
   const map = useMap()
   // Two keys: positions move every few seconds once responders report live GPS,
   // and re-fitting the view on each move would yank the map away from wherever
@@ -129,6 +139,7 @@ function ViewportController({ markers, extraPoints = [] }: { markers: MapMarker[
   const membershipKey = markers.map((m) => m.id).join('|')
 
   useEffect(() => {
+    if (freePan) return
     // maxBounds is an init-only MapContainer prop, so it has to be re-applied
     // here whenever the data moves; otherwise the map stays clamped to whatever
     // was on screen at mount.
@@ -300,6 +311,7 @@ export function GeoMapCanvas({
   focusSelected = false,
   children,
   extraPoints,
+  freePan = false,
 }: GeoMapCanvasProps) {
   const centre = useMemo<LatLngExpression>(() => {
     if (!markers.length) return [10.315, 123.895]
@@ -318,10 +330,10 @@ export function GeoMapCanvas({
       <MapContainer
         center={centre}
         zoom={DEFAULT_ZOOM}
-        minZoom={MIN_ZOOM}
+        minZoom={freePan ? undefined : MIN_ZOOM}
         // Panning is rubber-banded back to the area the data covers: this map is
         // an operational picture of one AOI, not a world atlas to wander.
-        maxBounds={initialBounds}
+        maxBounds={freePan ? undefined : initialBounds}
         maxBoundsViscosity={1.0}
         scrollWheelZoom
         className="h-full w-full"
@@ -330,7 +342,7 @@ export function GeoMapCanvas({
         style={{ background: 'var(--color-surface-inverse)' }}
       >
         <BaseTileLayer />
-        <ViewportController markers={markers} extraPoints={extraPoints} />
+        <ViewportController markers={markers} extraPoints={extraPoints} freePan={freePan} />
         {children}
         {focusSelected ? <SelectionFocus markers={markers} selectedId={selectedId} /> : null}
 

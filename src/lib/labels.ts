@@ -114,3 +114,14 @@ export const SUPPORTING_CASUALTY_REASONS = new Set([
   'partly_buried',
   'stillness_measured',
 ])
+
+/**
+ * What an incident is called on every screen: "Casualty 19", "Damage 20 — Structural".
+ * The number is the incident's own, as in its page address and the alerts sent for it,
+ * so staff and responders mean the same person. (The # on a live feed's boxes is only
+ * the tracker's count for that feed, and starts over with it.)
+ */
+export function incidentName(id: string, category: DetectionCategory, damage?: DamageClassification): string {
+  const name = `${DETECTION_CATEGORY_LABEL[category]} ${id.replace(/^\D+/, '') || id}`
+  return damage ? `${name} — ${DAMAGE_CLASSIFICATION_LABEL[damage]}` : name
+}

@@ -19,7 +19,7 @@ import { getAgencyResponders } from '../../db/incidents'
 import { isDbId } from '../../lib/incidentClassification'
 import { distanceKm } from '../../lib/geo'
 import { formatDistance } from '../../lib/routing'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL } from '../../lib/labels'
+import { incidentName } from '../../lib/labels'
 import { notificationsFor } from '../../lib/notifications'
 import { ACTIVE_MISSION_STATUSES } from '../../lib/missionStatus'
 import { responseTeamFor } from '../../lib/responseTeams'
@@ -148,6 +148,7 @@ export function FieldResponderMapPage() {
             selectedId={selectedId}
             onSelect={(marker) => setSelectedId(marker.id)}
             selfResponderId={session.id}
+            freePan
             // Shorter than the desktop console's full-height map: the mobile shell
             // already spends vertical space on a top bar and a bottom tab bar, and
             // the cards below have to stay reachable without a long scroll.
@@ -182,9 +183,7 @@ export function FieldResponderMapPage() {
                 <p className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">Your mission</p>
                 <p className="mt-0.5 truncate text-base font-semibold text-foreground">
                   {missionDetection
-                    ? missionDetection.damageClassification
-                      ? `${DETECTION_CATEGORY_LABEL[missionDetection.category]} — ${DAMAGE_CLASSIFICATION_LABEL[missionDetection.damageClassification]}`
-                      : DETECTION_CATEGORY_LABEL[missionDetection.category]
+                    ? incidentName(missionIncident.id, missionDetection.category, missionDetection.damageClassification)
                     : 'Incident'}
                 </p>
               </div>

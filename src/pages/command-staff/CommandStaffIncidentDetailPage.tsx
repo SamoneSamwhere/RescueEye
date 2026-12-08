@@ -21,6 +21,7 @@ import {
   INCIDENT_STATUS_LABEL,
   SCENE_DAMAGE_LABEL,
   SCENE_SEVERITY_LABEL,
+  incidentName,
 } from '../../lib/labels'
 import type { Detection } from '../../types/detection'
 
@@ -116,8 +117,8 @@ export function CommandStaffIncidentDetailPage() {
   return (
     <>
       <PageHeader
-        title={incident.id}
-        description={`${DETECTION_CATEGORY_LABEL[detection.category]} incident — verified ${formatDateTime(incident.verifiedAt)}`}
+        title={incidentName(incident.id, detection.category, detection.damageClassification)}
+        description={`Verified ${formatDateTime(incident.verifiedAt)}`}
         actions={
           <div className="flex items-center gap-4">
             {/^d+$/.test(incident.id) ? (

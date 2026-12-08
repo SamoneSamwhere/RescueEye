@@ -3,7 +3,7 @@ import { ShieldCheck } from 'lucide-react'
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, PriorityBadge, Badge, EmptyState, Pagination } from '../ui'
 import { usePagination } from '../../hooks/usePagination'
 import { formatDateTime } from '../../lib/formatDateTime'
-import { DETECTION_CATEGORY_LABEL, INCIDENT_STATUS_LABEL } from '../../lib/labels'
+import { INCIDENT_STATUS_LABEL, incidentName } from '../../lib/labels'
 import { commandStaffIncidentDetailPath } from '../../routes/paths'
 import type { EnrichedIncident } from './types'
 
@@ -22,8 +22,8 @@ export function IncidentListTable({ incidents }: IncidentListTableProps) {
     <Table footer={<Pagination {...pagination} />}>
       <TableHeader>
         <TableRow>
+          <TableHead>Incident</TableHead>
           <TableHead>Priority</TableHead>
-          <TableHead>Type</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Location</TableHead>
           <TableHead>Verified</TableHead>
@@ -33,10 +33,12 @@ export function IncidentListTable({ incidents }: IncidentListTableProps) {
       <TableBody>
         {pageItems.map((incident) => (
           <TableRow key={incident.id}>
+            <TableCell className="font-medium">
+              {incidentName(incident.id, incident.detectionCategory, incident.damageClassification)}
+            </TableCell>
             <TableCell>
               <PriorityBadge priority={incident.priority} />
             </TableCell>
-            <TableCell>{DETECTION_CATEGORY_LABEL[incident.detectionCategory]}</TableCell>
             <TableCell>
               <Badge tone="neutral">{INCIDENT_STATUS_LABEL[incident.status] ?? incident.status}</Badge>
             </TableCell>

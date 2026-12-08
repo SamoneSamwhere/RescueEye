@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
-import { MapContainer, CircleMarker, Polyline, useMap } from 'react-leaflet'
+import { MapContainer, CircleMarker, Polyline, useMap, useMapEvents } from 'react-leaflet'
+import type { Map as LeafletMap } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import {
   ArrowUp,
@@ -13,7 +14,10 @@ import {
   CornerUpRight,
   Flag,
   Loader2,
+  LocateFixed,
+  Minus,
   Navigation,
+  Plus,
   RefreshCw,
   RotateCcw,
 } from 'lucide-react'
@@ -26,6 +30,7 @@ import { useFieldResponderData } from '../../features/field-responder'
 import { useIncidentStore } from '../../state/IncidentStore'
 import { useDetectionStore } from '../../state/DetectionStore'
 import { fieldResponderMissionDetailPath, ROUTES } from '../../routes/paths'
+import { cn } from '../../lib/cn'
 import { ARRIVE_RADIUS_M } from '../../lib/navigation'
 import {
   bearingDegrees,
@@ -60,14 +65,44 @@ const MANEUVER_ICON: Record<ManeuverIcon, LucideIcon> = {
   arrive: Flag,
 }
 
-/** Keeps the map centred on the responder as they move. */
-function FollowResponder({ position }: { position: GeoPoint | null }) {
+/**
+ * Keeps the map centred on the responder while following. Dragging it lets go,
+ * so they can look around; zooming does not, and then stays on the responder.
+ */
+function Camera({
+  position,
+  following,
+  onLetGo,
+}: {
+  position: GeoPoint | null
+  following: boolean
+  onLetGo: () => void
+}) {
   const map = useMap()
+  const [zooming, setZooming] = useState(false)
+  useMapEvents({
+    dragstart: onLetGo,
+    zoomstart: () => setZooming(true),
+    zoomend: () => setZooming(false),
+  })
+
   useEffect(() => {
-    if (position) map.panTo([position.lat, position.lng], { animate: true, duration: 0.8 })
-  }, [map, position])
+    // Around the fingers when looking around, around the responder when following.
+    const around = following ? 'center' : true
+    map.options.touchZoom = around
+    map.options.scrollWheelZoom = around
+    map.options.doubleClickZoom = around
+  }, [map, following])
+
+  useEffect(() => {
+    // Moving the map mid-pinch would cut the pinch short.
+    if (position && following && !zooming) map.panTo([position.lat, position.lng], { animate: true, duration: 0.8 })
+  }, [map, position, following, zooming])
   return null
 }
+
+const MAP_BUTTON =
+  'flex size-11 cursor-pointer items-center justify-center text-foreground transition-colors hover:bg-surface-secondary active:bg-surface-secondary disabled:pointer-events-none disabled:opacity-40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus'
 
 /**
  * Turns a compass heading into a map rotation that always takes the short way
@@ -87,8 +122,9 @@ function useContinuousRotation(heading: number): number {
  *
  * The map follows the responder heading-up: it is drawn on an oversized square
  * that is rotated against the direction of travel, so the road ahead is always
- * "up" (Leaflet has no rotation of its own). The camera is locked while
- * navigating, as in Google Maps' driving mode. The route comes from OSRM and is
+ * "up" (Leaflet has no rotation of its own). Dragging the map stops it following
+ * and turns it north-up (Leaflet can't be dragged while rotated), until
+ * Re-centre. The route comes from OSRM and is
  * fetched again automatically when the responder leaves it.
  *
  * Position comes from the same continuous GPS watch that shares the
@@ -187,7 +223,11 @@ export function FieldResponderNavigationPage() {
   if (location.heading !== null) heading = location.heading
   else if (route && progress) heading = bearingDegrees(pointAlongRoute(route, progress.along), pointAlongRoute(route, progress.along + 30))
   else if (position && destination) heading = bearingDegrees(position, destination)
-  const rotation = useContinuousRotation(heading)
+  const headingUp = useContinuousRotation(heading)
+  const [map, setMap] = useState<LeafletMap | null>(null)
+  const [following, setFollowing] = useState(true)
+  // North-up at the nearest full turn, so Re-centre turns back the short way.
+  const rotation = following ? headingUp : Math.round(headingUp / 360) * 360
 
   if (!session) return null
   if (!mission || !destination) return <Navigate to={ROUTES.fieldResponder} replace />
@@ -197,6 +237,11 @@ export function FieldResponderNavigationPage() {
   const StepIcon = nextStep ? MANEUVER_ICON[nextStep.icon] : Navigation
   const arrival = arrivalCheck(mission.id)
   const center = position ?? destination
+
+  function recentre() {
+    setFollowing(true)
+    map?.setView([center.lat, center.lng], NAV_ZOOM)
+  }
 
   function handleArrive() {
     if (!mission) return
@@ -208,7 +253,11 @@ export function FieldResponderNavigationPage() {
       {/* Oversized and rotated so no corner shows at any angle; the responder sits
           a little below centre so more of the road ahead is visible. */}
       <div
-        className="absolute left-1/2 top-[60%] size-[150vmax] motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out"
+        className={cn(
+          'absolute left-1/2 top-[60%] size-[150vmax]',
+          // At once when let go: the map has to be straight under the finger dragging it.
+          following && 'motion-safe:transition-transform motion-safe:duration-700 motion-safe:ease-out',
+        )}
         style={{ transform: `translate(-50%, -50%) rotate(${rotation}deg)` }}
       >
         <MapContainer
@@ -216,10 +265,8 @@ export function FieldResponderNavigationPage() {
           zoom={NAV_ZOOM}
           zoomControl={false}
           attributionControl={false}
-          dragging={false}
-          scrollWheelZoom={false}
-          doubleClickZoom={false}
-          touchZoom={false}
+          ref={setMap}
+          minZoom={5}
           boxZoom={false}
           keyboard={false}
           className="h-full w-full"
@@ -232,19 +279,22 @@ export function FieldResponderNavigationPage() {
               <Polyline positions={route.points.map((p) => [p.lat, p.lng])} pathOptions={{ color: '#2563eb', weight: 7, opacity: 0.95 }} />
             </>
           ) : null}
+          {/* Keyed by the route being there: Leaflet stacks in the order added, and the dots belong on top of the line. */}
           <CircleMarker
+            key={route ? 'incident-over-route' : 'incident'}
             center={[destination.lat, destination.lng]}
             radius={11}
             pathOptions={{ color: '#ffffff', weight: 3, fillColor: MARKER_COLOR.INCIDENT, fillOpacity: 1 }}
           />
           {position ? (
             <CircleMarker
+              key={route ? 'me-over-route' : 'me'}
               center={[position.lat, position.lng]}
               radius={9}
               pathOptions={{ color: '#ffffff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }}
             />
           ) : null}
-          <FollowResponder position={position} />
+          <Camera position={position} following={following} onLetGo={() => setFollowing(false)} />
         </MapContainer>
       </div>
 
@@ -288,6 +338,28 @@ export function FieldResponderNavigationPage() {
 
       {/* Trip summary + arrive */}
       <div className="absolute inset-x-0 bottom-0 z-[1000] flex flex-col gap-3 rounded-t-2xl border-t border-border bg-surface px-4 pb-5 pt-4 shadow-xl">
+        <div className="pointer-events-none absolute inset-x-3 bottom-full mb-3 flex items-end justify-between">
+          {following ? (
+            <span />
+          ) : (
+            <button
+              type="button"
+              onClick={recentre}
+              className="pointer-events-auto inline-flex h-11 cursor-pointer items-center gap-2 rounded-full border border-border-strong bg-surface px-4 text-sm font-semibold text-foreground shadow-xl hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            >
+              <LocateFixed className="size-4" />
+              Re-centre
+            </button>
+          )}
+          <div className="pointer-events-auto flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border-strong bg-surface shadow-xl">
+            <button type="button" aria-label="Zoom in" className={MAP_BUTTON} onClick={() => map?.zoomIn()}>
+              <Plus className="size-5" />
+            </button>
+            <button type="button" aria-label="Zoom out" className={MAP_BUTTON} onClick={() => map?.zoomOut()}>
+              <Minus className="size-5" />
+            </button>
+          </div>
+        </div>
         <div className="flex items-baseline justify-between gap-3">
           <div>
             <p className="text-2xl font-bold text-foreground">

@@ -3,7 +3,7 @@ import { ShieldAlert } from 'lucide-react'
 import { EmptyState, PriorityBadge } from '../ui'
 import { cn } from '../../lib/cn'
 import { formatDateTime } from '../../lib/formatDateTime'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL, INCIDENT_STATUS_LABEL } from '../../lib/labels'
+import { INCIDENT_STATUS_LABEL, incidentName } from '../../lib/labels'
 import type { IncidentMapMarker } from './types'
 import type { IncidentPriority } from '../../types/incident'
 
@@ -47,9 +47,6 @@ export function IncidentListPanel({ incidents, selectedId, onSelect, totalIncide
   return (
     <ul className="flex flex-col gap-2 p-3">
       {sorted.map((incident) => {
-        const type = incident.damageClassification
-          ? `${DETECTION_CATEGORY_LABEL[incident.detectionCategory]} — ${DAMAGE_CLASSIFICATION_LABEL[incident.damageClassification]}`
-          : DETECTION_CATEGORY_LABEL[incident.detectionCategory]
         const selected = incident.id === selectedId
         return (
           <li key={incident.id}>
@@ -64,7 +61,9 @@ export function IncidentListPanel({ incidents, selectedId, onSelect, totalIncide
               )}
             >
               <span className="flex w-full items-start justify-between gap-2">
-                <span className="text-sm font-medium text-foreground">{type}</span>
+                <span className="text-sm font-medium text-foreground">
+                  {incidentName(incident.incidentId, incident.detectionCategory, incident.damageClassification)}
+                </span>
                 <PriorityBadge priority={incident.priority} />
               </span>
               <span className="text-xs text-foreground-secondary">

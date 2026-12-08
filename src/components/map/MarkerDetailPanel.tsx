@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, MapPin, MapPinned } from 'lucide-react'
 import { Button, Panel, EmptyState, PriorityBadge, DetectionStatusBadge, Badge } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL, INCIDENT_PRIORITY_LABEL, INCIDENT_STATUS_LABEL } from '../../lib/labels'
+import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL, INCIDENT_PRIORITY_LABEL, INCIDENT_STATUS_LABEL, incidentName } from '../../lib/labels'
 import type { IncidentPriority } from '../../types/incident'
 import { RESPONDER_STATUS_LABEL } from '../../lib/missionStatus'
 import { ROUTES, commandStaffIncidentDetailPath } from '../../routes/paths'
@@ -170,14 +170,12 @@ export function MarkerDetailPanel({
   }
 
   if (marker.kind === 'INCIDENT') {
-    const detectionTypeLabel = marker.damageClassification
-      ? `${DETECTION_CATEGORY_LABEL[marker.detectionCategory]} — ${DAMAGE_CLASSIFICATION_LABEL[marker.damageClassification]}`
-      : DETECTION_CATEGORY_LABEL[marker.detectionCategory]
-
     return (
       <Frame onBack={onBack} title="Incident">
         <div className="flex flex-col gap-3">
-          <p className="text-base font-semibold text-foreground">{detectionTypeLabel}</p>
+          <p className="text-base font-semibold text-foreground">
+            {incidentName(marker.incidentId, marker.detectionCategory, marker.damageClassification)}
+          </p>
           <div className="flex items-center gap-2 border-b border-border pb-3">
             <PriorityBadge priority={marker.priority} />
             <Badge tone={marker.status === 'CLOSED' ? 'neutral' : 'info'}>{INCIDENT_STATUS_LABEL[marker.status]}</Badge>

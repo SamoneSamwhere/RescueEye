@@ -1,7 +1,7 @@
 import { BellRing, MapPin, Check, X, Clock, Route } from 'lucide-react'
 import { Card, Button, PriorityBadge } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL } from '../../lib/labels'
+import { incidentName } from '../../lib/labels'
 import type { PendingMissionSummary } from './types'
 
 interface MissionNotificationCardProps {
@@ -13,9 +13,7 @@ interface MissionNotificationCardProps {
 }
 
 export function MissionNotificationCard({ mission, distance, onAccept, onDecline }: MissionNotificationCardProps) {
-  const detectionTypeLabel = mission.damageClassification
-    ? `${DETECTION_CATEGORY_LABEL[mission.detectionCategory]} — ${DAMAGE_CLASSIFICATION_LABEL[mission.damageClassification]}`
-    : DETECTION_CATEGORY_LABEL[mission.detectionCategory]
+  const detectionTypeLabel = incidentName(mission.incidentId, mission.detectionCategory, mission.damageClassification)
   const priorityColor = `var(--color-priority-${mission.priority.toLowerCase()})`
 
   return (

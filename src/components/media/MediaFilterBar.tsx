@@ -66,7 +66,7 @@ export function MediaFilterBar({
   const set = (patch: Partial<MediaFilters>) => onChange({ ...filters, ...patch })
 
   return (
-    <div className="mb-3 flex flex-wrap items-end gap-3 rounded-md border border-border bg-surface-secondary px-3 py-2">
+    <div className="mb-4 flex flex-wrap items-end gap-3">
       <Select
         label="Drone"
         value={filters.droneId}
@@ -81,7 +81,7 @@ export function MediaFilterBar({
           value={filters.from}
           max={filters.to || undefined}
           onChange={(e) => set({ from: e.target.value })}
-          className="rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-foreground"
+          className="rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-foreground [color-scheme:dark]"
         />
       </label>
       <label className="flex flex-col gap-1">
@@ -91,19 +91,19 @@ export function MediaFilterBar({
           value={filters.to}
           min={filters.from || undefined}
           onChange={(e) => set({ to: e.target.value })}
-          className="rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-foreground"
+          className="rounded-md border border-border bg-surface px-2 py-1.5 text-sm text-foreground [color-scheme:dark]"
         />
       </label>
 
-      <span className="ml-auto flex items-center gap-3 text-xs text-foreground-secondary">
-        Showing {shown} of {total}
-        {hasActiveFilters(filters) ? (
+      {hasActiveFilters(filters) ? (
+        <span className="flex items-center gap-2 text-xs text-foreground-secondary">
           <Button variant="ghost" size="sm" onClick={() => onChange(EMPTY_MEDIA_FILTERS)}>
             <FilterX className="size-3.5" />
             Clear
           </Button>
-        ) : null}
-      </span>
+          {shown} of {total} clips
+        </span>
+      ) : null}
     </div>
   )
 }

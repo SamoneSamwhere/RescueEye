@@ -1,6 +1,6 @@
 import { Fragment, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
-import { Archive, ChevronDown, Film, MonitorPlay, Play, RefreshCw, ServerCrash, SearchX, Trash2 } from 'lucide-react'
+import { Archive, MonitorPlay, Play, RefreshCw, ServerCrash, SearchX, Trash2, X } from 'lucide-react'
 import {
   Panel,
   Table,
@@ -19,7 +19,6 @@ import { formatDateTime } from '../../lib/formatDateTime'
 import { mediaThumbnailUrl, mediaFileUrl } from '../../features/media'
 import { VIDEO_GEO_METHOD_LABEL } from '../../types/media'
 import type { StoredMedia } from '../../types/media'
-import { cn } from '../../lib/cn'
 
 export interface StoredMediaTableProps {
   items: StoredMedia[]
@@ -46,10 +45,11 @@ function formatBytes(bytes: number): string {
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`
 }
 
-function formatDuration(seconds: number | null): string {
-  if (!seconds) return '—'
+function formatDuration(seconds: number): string {
   const s = Math.floor(seconds)
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
+  const pad = (n: number) => String(n).padStart(2, '0')
+  const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)]
+  return h > 0 ? `${h}:${pad(m)}:${pad(s % 60)}` : `${m}:${pad(s % 60)}`
 }
 
 /**
@@ -134,32 +134,29 @@ export function StoredMediaTable({
         <Table footer={<Pagination {...pagination} />}>
           <TableHeader>
             <TableRow>
-              <TableHead>Clip</TableHead>
-              <TableHead>Drone</TableHead>
-              <TableHead>Filmed at</TableHead>
-              <TableHead>Uploaded By</TableHead>
-              <TableHead>Duration</TableHead>
-              <TableHead>Size</TableHead>
-              <TableHead>Stored</TableHead>
-              <TableHead className="sticky right-0 z-20 min-w-[7rem] border-l border-border bg-surface-secondary sm:min-w-[10rem]">
-                Actions
-              </TableHead>
+              <TableHead className="px-4">Clip</TableHead>
+              <TableHead className="hidden px-4 md:table-cell">Location</TableHead>
+              <TableHead className="hidden px-4 md:table-cell">Added</TableHead>
+              <TableHead className="px-4 text-right">Actions</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {pageItems.map((item) => {
               const isPlaying = playingId === item.id
+              const droneName = droneNameById(item.drone_id)
               return (
               <Fragment key={item.id}>
-              <TableRow className="group/row">
-                <TableCell>
-                  <div className="flex items-center gap-2.5">
+              <TableRow>
+                {/* max-w-0 with w-full: this column takes what the others leave, and a long name is cut, not wrapped. */}
+                <TableCell className="w-full max-w-0 py-3 pl-3 pr-0 sm:px-4">
+                  <div className="flex items-center gap-3 sm:gap-4">
                     <button
                       type="button"
                       onClick={() => play(isPlaying ? null : item.id)}
                       aria-expanded={isPlaying}
-                      aria-label={isPlaying ? `Stop ${item.original_name}` : `Play ${item.original_name}`}
-                      className="group relative h-9 w-16 shrink-0 overflow-hidden rounded border border-border bg-black"
+                      aria-label={isPlaying ? `Close ${item.original_name}` : `Play ${item.original_name}`}
+                      title={isPlaying ? 'Close player' : 'Play'}
+                      className="group relative aspect-video w-20 shrink-0 cursor-pointer overflow-hidden rounded-md bg-black focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus sm:w-28"
                     >
                       <img
                         src={mediaThumbnailUrl(item.id)}
@@ -172,34 +169,43 @@ export function StoredMediaTable({
                           e.currentTarget.style.visibility = 'hidden'
                         }}
                       />
-                      <span className="absolute inset-0 flex items-center justify-center bg-black/35 text-white opacity-0 transition-opacity group-hover:opacity-100">
-                        {isPlaying ? <ChevronDown className="size-4" /> : <Play className="size-4" />}
+                      <span className="absolute inset-0 flex items-center justify-center">
+                        <span className="flex size-7 items-center justify-center rounded-full bg-black/60 text-white transition-colors group-hover:bg-black/85">
+                          {isPlaying ? <X className="size-3.5" /> : <Play className="size-3.5 fill-current" />}
+                        </span>
                       </span>
+                      {item.duration_sec ? (
+                        <span className="absolute bottom-1 right-1 rounded bg-black/75 px-1 text-[11px] leading-4 tabular-nums text-white">
+                          {formatDuration(item.duration_sec)}
+                        </span>
+                      ) : null}
                     </button>
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <Film className="size-3.5 shrink-0 text-foreground-muted" />
-                      {/* Capped so a long file name cannot push Monitor and Play off-screen; the full name shows on hover. */}
-                      <span className="max-w-[12rem] truncate text-sm text-foreground" title={item.original_name}>
+                    <div className="min-w-0">
+                      <p className="line-clamp-2 break-all text-sm font-medium text-foreground md:line-clamp-1" title={item.original_name}>
                         {item.original_name}
-                      </span>
-                    </span>
+                      </p>
+                      <p className="mt-1 truncate text-xs text-foreground-secondary">
+                        {droneName ? `${droneName} · ` : ''}
+                        {formatBytes(item.size_bytes)}
+                      </p>
+                      <p className="mt-1 text-xs text-foreground-secondary md:hidden">
+                        {formatDateTime(item.uploaded_at)}
+                      </p>
+                    </div>
                   </div>
                 </TableCell>
-                <TableCell className="text-foreground-secondary">
-                  {droneNameById(item.drone_id) ?? '—'}
-                </TableCell>
-                <TableCell>
+                <TableCell className="hidden whitespace-nowrap px-4 py-3 md:table-cell">
                   <FilmedAt media={item} />
                 </TableCell>
-                <TableCell className="text-foreground-secondary">{item.uploaded_by_name ?? '—'}</TableCell>
-                <TableCell className="text-foreground-secondary tabular-nums">
-                  {formatDuration(item.duration_sec)}
+                <TableCell className="hidden whitespace-nowrap px-4 py-3 md:table-cell">
+                  {formatDateTime(item.uploaded_at)}
+                  {item.uploaded_by_name ? (
+                    <span className="mt-1 block max-w-40 truncate text-xs text-foreground-secondary" title={item.uploaded_by_name}>
+                      {item.uploaded_by_name}
+                    </span>
+                  ) : null}
                 </TableCell>
-                <TableCell className="text-foreground-secondary tabular-nums">
-                  {formatBytes(item.size_bytes)}
-                </TableCell>
-                <TableCell className="text-foreground-secondary">{formatDateTime(item.uploaded_at)}</TableCell>
-                <TableCell className="sticky right-0 z-10 min-w-[7rem] border-l border-border bg-surface group-hover/row:bg-surface-secondary sm:min-w-[10rem]">
+                <TableCell className="px-2 py-3 sm:px-4">
                   <div className="flex items-center justify-end gap-1 sm:gap-2">
                     <Button
                       variant="secondary"
@@ -207,20 +213,10 @@ export function StoredMediaTable({
                       disabled={monitoringId === item.id}
                       onClick={() => onMonitor(item)}
                       aria-label={monitoringId === item.id ? 'Opening monitor' : `Monitor ${item.original_name}`}
-                      title={monitoringId === item.id ? 'Opening monitor' : 'Monitor'}
+                      title="Play it with AI detection"
                     >
                       <MonitorPlay className="size-3.5" />
                       <span className="hidden sm:inline">{monitoringId === item.id ? 'Opening…' : 'Monitor'}</span>
-                    </Button>
-                    <Button
-                      variant={isPlaying ? 'secondary' : 'outline'}
-                      size="sm"
-                      onClick={() => play(isPlaying ? null : item.id)}
-                      aria-label={`${isPlaying ? 'Close' : 'Play'} ${item.original_name}`}
-                      title={isPlaying ? 'Close player' : 'Play'}
-                    >
-                      {isPlaying ? <ChevronDown className="size-3.5" /> : <Play className="size-3.5" />}
-                      <span className="hidden sm:inline">{isPlaying ? 'Close' : 'Play'}</span>
                     </Button>
                     <Button
                       variant="ghost"
@@ -243,7 +239,7 @@ export function StoredMediaTable({
                 <TableRow>
                   {/* Spans the whole row so the player gets the table's full width
                       rather than being squeezed into the thumbnail column. */}
-                  <TableCell colSpan={8} className={cn('bg-surface-secondary')}>
+                  <TableCell colSpan={4} className="bg-surface-secondary p-4">
                     <video
                       ref={videoRef}
                       src={mediaFileUrl(item.id)}
@@ -271,19 +267,18 @@ function FilmedAt({ media }: { media: StoredMedia }) {
   const geo = media.geo
   if (!geo) return <span className="text-foreground-muted">Unknown</span>
   return (
-    <span className="flex flex-col leading-tight">
+    <>
       <a
         href={`https://www.openstreetmap.org/?mlat=${geo.lat}&mlon=${geo.lng}#map=18/${geo.lat}/${geo.lng}`}
         target="_blank"
         rel="noreferrer"
-        className="text-sm tabular-nums text-accent hover:underline"
+        className="tabular-nums text-accent hover:underline"
       >
         {geo.lat.toFixed(5)}, {geo.lng.toFixed(5)}
       </a>
-      <span className={cn('text-xs', geo.source === 'simulated' ? 'text-warning' : 'text-foreground-muted')}>
-        {VIDEO_GEO_METHOD_LABEL[geo.method]}
-        {geo.track.length > 1 ? ` · ${geo.track.length}-point track` : ''}
+      <span className="mt-1 block text-xs text-foreground-secondary" title={VIDEO_GEO_METHOD_LABEL[geo.method]}>
+        {geo.source === 'simulated' ? 'Simulated' : geo.method === 'iso6709' ? 'Camera GPS' : 'Drone GPS'}
       </span>
-    </span>
+    </>
   )
 }

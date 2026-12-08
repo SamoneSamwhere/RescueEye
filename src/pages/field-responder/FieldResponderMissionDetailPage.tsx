@@ -11,7 +11,7 @@ import { formatDateTime } from '../../lib/formatDateTime'
 import { ARRIVE_RADIUS_M, googleMapsDirectionsUrl } from '../../lib/navigation'
 import { formatDistance } from '../../lib/routing'
 import { notificationsFor } from '../../lib/notifications'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL } from '../../lib/labels'
+import { incidentName } from '../../lib/labels'
 import { useNotificationStore } from '../../state/NotificationStore'
 import { useIncidentStore } from '../../state/IncidentStore'
 import { useDetectionStore } from '../../state/DetectionStore'
@@ -79,9 +79,7 @@ export function FieldResponderMissionDetailPage() {
     )
   }
 
-  const detectionTypeLabel = detection.damageClassification
-    ? `${DETECTION_CATEGORY_LABEL[detection.category]} — ${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]}`
-    : DETECTION_CATEGORY_LABEL[detection.category]
+  const detectionTypeLabel = incidentName(incident.id, detection.category, detection.damageClassification)
   const directionsUrl = googleMapsDirectionsUrl(detection.location)
   // This device's live fix; the profile location only until the first fix arrives.
   const myLocation = location.position ?? currentUser?.currentLocation

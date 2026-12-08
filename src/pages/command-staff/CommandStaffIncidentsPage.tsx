@@ -8,6 +8,7 @@ import { useCommandStaffData } from '../../features/command-staff'
 import { mockDrones } from '../../data/mockDrones'
 import { mockUsers } from '../../data/mockUsers'
 import { sourceLabelFor } from '../../lib/sourceLabel'
+import { incidentName } from '../../lib/labels'
 import { incidentDetection } from '../../types/detection'
 
 export function CommandStaffIncidentsPage() {
@@ -60,8 +61,7 @@ export function CommandStaffIncidentsPage() {
       if (!query) return true
       const haystack = [
         incident.id,
-        incident.detectionCategory,
-        incident.damageClassification ?? '',
+        incidentName(incident.id, incident.detectionCategory, incident.damageClassification),
         incident.sourceLabel,
         `${incident.location.lat}`,
         `${incident.location.lng}`,

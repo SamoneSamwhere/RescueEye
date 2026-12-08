@@ -13,7 +13,7 @@ import { formatDateTime } from '../../lib/formatDateTime'
 import { distanceKm } from '../../lib/geo'
 import { formatDistance } from '../../lib/routing'
 import { notificationsFor } from '../../lib/notifications'
-import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL } from '../../lib/labels'
+import { incidentName } from '../../lib/labels'
 import { useNotificationStore } from '../../state/NotificationStore'
 import { useIncidentStore } from '../../state/IncidentStore'
 import { useDetectionStore } from '../../state/DetectionStore'
@@ -21,7 +21,6 @@ import { FIELD_RESPONDER_ACTIVE_STATUSES } from '../../lib/missionStatus'
 import { fieldResponderMissionDetailPath } from '../../routes/paths'
 import { cn } from '../../lib/cn'
 import type { GeoPoint } from '../../types/geo'
-import type { Detection } from '../../types/detection'
 import { incidentDetection } from '../../types/detection'
 
 const TONE_TILE = {
@@ -29,13 +28,6 @@ const TONE_TILE = {
   warning: 'bg-warning-bg text-warning-fg',
   danger: 'bg-danger-bg text-danger-fg',
 } as const
-
-
-function typeLabel(detection: Detection): string {
-  return detection.damageClassification
-    ? `${DETECTION_CATEGORY_LABEL[detection.category]} — ${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]}`
-    : DETECTION_CATEGORY_LABEL[detection.category]
-}
 
 export function FieldResponderHomePage() {
   const { session } = useAuth()
@@ -109,7 +101,9 @@ export function FieldResponderHomePage() {
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <p className="text-lg font-semibold leading-tight text-foreground">
-                      {activeDetection ? typeLabel(activeDetection) : 'Incident'}
+                      {activeDetection
+                        ? incidentName(activeIncident.id, activeDetection.category, activeDetection.damageClassification)
+                        : 'Incident'}
                     </p>
                     <p className="mt-1 text-xs text-foreground-muted">Dispatched {formatDateTime(activeMission.dispatchedAt)}</p>
                   </div>
