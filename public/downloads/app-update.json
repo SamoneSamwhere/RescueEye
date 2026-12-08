@@ -1,7 +1,7 @@
 {
-  "build": 1796729831,
+  "build": 1796732616,
   "native": 2,
   "bundle": "app-bundle.zip",
-  "sha256": "5346482758650a10997074942e2036f4c6cbcf3e1a8f1396d16f56905e4c4434",
+  "sha256": "44429f0c056ae48064c47f6afd0353bbbed4c15ff8c34504737ba106ea5b5007",
   "apk": "RescueEye-FieldResponder.apk"
 }
