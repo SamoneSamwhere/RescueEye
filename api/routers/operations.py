@@ -1,5 +1,5 @@
 """
-/operations - organizations working the same area (services/operations_registry.py).
+/operations - organizations working the same area (services/response/operations_registry.py).
 
   PUT    /operations/mine     share this agency's open incidents and responder positions
   DELETE /operations/mine     stop sharing (the console closed or the operation ended)
@@ -15,7 +15,9 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from routers.deps import require_roles
-from services import auth, operations_registry as ops, supabase_db, validation
+from services.accounts import auth, validation
+from services.response import operations_registry as ops
+from services.system import supabase_db
 
 router = APIRouter()
 COMMAND = require_roles("COMMAND_STAFF", "AGENCY_ADMIN", "SYSTEM_ADMIN")

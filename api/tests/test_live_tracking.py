@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 from auth_helpers import AUTH_HEADERS
 
 from routers import live, missions, responders
-from services import auth, mission_store, responder_registry
+from services.accounts import auth
+from services.response import mission_store, responder_registry
 
 # Missions are dispatched by Command Staff and moved along by their responder.
 STAFF = {"Authorization": f"Bearer {auth.issue_token('usr-staff', 'COMMAND_STAFF', 'agency-1')}"}

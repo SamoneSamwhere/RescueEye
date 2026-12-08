@@ -15,8 +15,8 @@ from fastapi.testclient import TestClient
 from auth_helpers import AUTH_HEADERS
 
 from main import app
-from services.drone_telemetry import CEBU_LAT, CEBU_LNG
-from services import drone_telemetry
+from services.location.drone_telemetry import CEBU_LAT, CEBU_LNG
+from services.location import drone_telemetry
 
 
 @pytest.fixture(autouse=True)

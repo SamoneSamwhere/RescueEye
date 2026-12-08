@@ -1,9 +1,9 @@
 """
-Unit tests for services/yolo_model.py's pure/filesystem-only functions.
+Unit tests for services/detection/yolo_model.py's pure/filesystem-only functions.
 Deliberately never calls load_all()/reload_victim()/reload_damage() — those
 load real ONNX/PyTorch weights and are out of scope for a fast unit suite.
 """
-from services import yolo_model
+from services.detection import yolo_model
 
 
 def test_model_status_shape_without_loading_anything():

@@ -1,7 +1,7 @@
-"""Unit tests for services/tracker.py (SORT) — pure numeric logic, no model I/O."""
+"""Unit tests for services/detection/tracker.py (SORT) — pure numeric logic, no model I/O."""
 import numpy as np
 import pytest
-from services.tracker import Sort, _iou
+from services.detection.tracker import Sort, _iou
 
 
 def test_iou_identical_boxes_is_one():

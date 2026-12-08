@@ -25,7 +25,7 @@ ALONE, WITH_STILLNESS = 0.69, 0.25
 
 def main() -> None:
     from routers import detect
-    from services import casualty, yolo_model
+    from services.detection import casualty, yolo_model
     yolo_model.load_all()
     yolo_model._load_casualty_ort(str(API / "runs/candidates/casualty_v3_544x960_fp16.onnx"))
     rows = []   # (truly down, keypoint posture or None, model down or None)

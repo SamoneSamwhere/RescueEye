@@ -17,8 +17,10 @@ from fastapi import APIRouter, Body, Depends, HTTPException, Query
 from fastapi.responses import Response
 
 from routers.deps import current_user, require_roles
-from services import auth, casualty_assessment, detection_store, responder_registry
-from services.detection_store import get_recent, get_snapshot
+from services.accounts import auth
+from services.detection import casualty_assessment, detection_store
+from services.response import responder_registry
+from services.detection.detection_store import get_recent, get_snapshot
 
 router = APIRouter()
 
@@ -30,7 +32,7 @@ async def assess_casualty(
 ):
     """
     How urgent this casualty is and how many responders it needs - a
-    suggestion for Command Staff (services/casualty_assessment.py).
+    suggestion for Command Staff (services/detection/casualty_assessment.py).
 
     Body: what the web app knows about the casualty - confidence,
     casualtyScore, casualtyReasons, scene. No image or location is taken.
@@ -41,11 +43,11 @@ async def assess_casualty(
 @router.get("/recent")
 async def recent_detections(limit: int = Query(default=20, ge=1, le=100),
                             user: auth.Principal = Depends(current_user)):
-    from services import detection_loop
+    from services.detection import detection_loop
     return {
         "detections": get_recent(limit, user.agency_id),
         # True when the server itself queues this agency's casualties for review
-        # (services/detection_persist.py): screens then show its records instead
+        # (services/detection/detection_persist.py): screens then show its records instead
         # of building their own from this list.
         "serverQueue": detection_loop.running() and str(user.agency_id or "").isdigit(),
     }

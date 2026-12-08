@@ -1,4 +1,4 @@
-"""Suggested priority and team size (services/casualty_assessment.py)."""
+"""Suggested priority and team size (services/detection/casualty_assessment.py)."""
 import asyncio
 
 import httpx
@@ -7,7 +7,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from routers import detections
-from services import auth, casualty_assessment as ca
+from services.accounts import auth
+from services.detection import casualty_assessment as ca
 
 BURIED = {"confidence": 0.8, "casualtyScore": 0.9, "casualtyReasons": ["partly_buried", "not_moving"],
           "scene": {"label": "structural_damage", "severity": "CRITICAL", "confidence": 0.8}}
@@ -58,7 +59,7 @@ def test_only_facts_are_sent_to_jev(monkeypatch):
         return FakeClient()
 
     monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
-    monkeypatch.setattr("services.http_client.get_client", fake_client)
+    monkeypatch.setattr("services.system.http_client.get_client", fake_client)
     r = run({**BURIED, "lat": 10.3, "lng": 123.9, "snapshotUrl": "http://x/y.jpg"})
     assert (r["priority"], r["responders"], r["source"], r["model"]) == ("HIGH", "3", "jev", "jev-1.13.0")
     assert set(sent) == {"state", "model", "questions"}
@@ -75,7 +76,7 @@ def test_jev_failure_falls_back_to_rules(monkeypatch):
         return Broken()
 
     monkeypatch.setenv("TYPESAFE_API_KEY", "test-key")
-    monkeypatch.setattr("services.http_client.get_client", broken)
+    monkeypatch.setattr("services.system.http_client.get_client", broken)
     r = run(BURIED)
     assert r["source"] == "rules" and "could not be reached" in r["note"]
 

@@ -19,7 +19,7 @@ from pathlib import Path
 
 import imageio_ffmpeg
 
-from services.video_location import read_location
+from services.location.video_location import read_location
 
 VIDEO_EXTS = {".mp4", ".mov"}
 

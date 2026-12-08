@@ -33,7 +33,7 @@ CLIPS = {
 
 def run(label: str) -> None:
     from routers import detect
-    from services import casualty
+    from services.detection import casualty
     print(f"\n{label}")
     for name, (path, pitch, _) in CLIPS.items():
         if not path.exists():
@@ -62,7 +62,7 @@ def main() -> None:
     ap.add_argument("--model", type=Path, default=API / "runs/candidates/casualty_v3_544x960_fp16.onnx")
     ap.add_argument("--victim", type=Path, help="candidate person detector (ONNX); runs the live setup only")
     args = ap.parse_args()
-    from services import yolo_model
+    from services.detection import yolo_model
     yolo_model.load_all()
     if args.victim:
         import onnxruntime as ort

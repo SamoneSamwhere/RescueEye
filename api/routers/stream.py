@@ -1,7 +1,7 @@
 """
 Drone feeds — MJPEG multipart streaming for up to four concurrent sources.
 
-Each feed is an independent entry in `services.feed_registry` with its own
+Each feed is an independent entry in `services.video.feed_registry` with its own
 FFmpeg process and frame buffer, so adding an uploaded clip or a live RTSP URL
 opens a new panel instead of replacing the one that was already running.
 
@@ -28,9 +28,11 @@ from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, W
 from fastapi.responses import Response, StreamingResponse
 
 from routers.deps import current_user, require_roles, websocket_user
-from services import auth, drone_ingest, supabase_db
-from services import feed_registry as registry
-from services.feed_registry import (
+from services.accounts import auth
+from services.system import supabase_db
+from services.video import drone_ingest
+from services.video import feed_registry as registry
+from services.video.feed_registry import (
     FeedLimitReached,
     FeedNotFound,
     MAX_FEEDS,
@@ -331,7 +333,7 @@ async def publish_target(port: int = DEFAULT_RTMP_PORT, key: str = "dji", drone_
     """
     Where a push-only aircraft should send its stream.
 
-    With always-on ingest (services/drone_ingest.py, mode "server") each
+    With always-on ingest (services/video/drone_ingest.py, mode "server") each
     registered drone (`drone_id`) gets its own address, and the feed opens by
     itself when the drone goes live; streams to any other address are ignored. `publishUrls` are what the pilot
     puts into the drone app, which must name a routable address rather than
@@ -367,7 +369,7 @@ async def publish_target(port: int = DEFAULT_RTMP_PORT, key: str = "dji", drone_
 @router.get("/history")
 async def feed_history_list(user: auth.Principal = Depends(current_user)):
     """The caller's agency's past (and running) feeds, newest first, with their recordings."""
-    from services import feed_history
+    from services.video import feed_history
     return {"sessions": feed_history.list_for(user.agency_id)}
 
 
@@ -444,7 +446,7 @@ async def delete_feed(feed_id: str, user: auth.Principal = FEED_MANAGER):
     except FeedNotFound:
         raise HTTPException(404, f"No such feed '{feed_id}'")
     from routers.detect import drop_stream
-    from services import detection_loop
+    from services.detection import detection_loop
     drop_stream(feed_id)
     detection_loop.forget(feed_id)
     return {"ok": True, "removed": feed_id, "count": registry.count()}
@@ -472,11 +474,11 @@ async def stream_feed(feed_id: str, user: auth.Principal = Depends(current_user)
 @ws_router.websocket("/feeds/{feed_id}/video")
 async def feed_video(ws: WebSocket, feed_id: str):
     """
-    The feed as H.264 for the live view (services/video_stream.py): 1.2
+    The feed as H.264 for the live view (services/video/video_stream.py): 1.2
     Mbit/s at 30 fps where the MJPEG view needs ~9 at 15. The browser falls
     back to /mjpeg when it cannot decode it.
     """
-    from services import video_stream
+    from services.video import video_stream
 
     user = websocket_user(ws)
     if user is None:
@@ -545,10 +547,10 @@ async def detect_on_feed(feed_id: str, after: int | None = None, user: auth.Prin
     keeps working.
     """
     feed = _feed_for(feed_id, user)
-    # With server-side detection running (services/detection_loop.py) the
+    # With server-side detection running (services/detection/detection_loop.py) the
     # page reads the latest pass instead of starting another: feeding the same
     # frame to the tracker twice would distort motion and stillness.
-    from services import detection_loop
+    from services.detection import detection_loop
     if detection_loop.running():
         # `after`: the pass the page already shows. Wait for the next one and
         # answer the moment it lands, so the page never sits on a timer.

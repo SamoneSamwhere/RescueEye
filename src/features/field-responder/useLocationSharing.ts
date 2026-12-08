@@ -42,7 +42,7 @@ const HEARTBEAT_MS = 5_000
  */
 export function useLocationSharing(
   responder: { id: string; name: string } | null,
-  /** Name of the drone this responder is flying, if any (see api/services/drone_locations.py). */
+  /** Name of the drone this responder is flying, if any (see api/services/location/drone_locations.py). */
   pilotOf: string | null = null,
 ): LocationSharingState {
   const { send } = useLiveUpdates()

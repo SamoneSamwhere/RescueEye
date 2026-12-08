@@ -14,7 +14,7 @@ import numpy as np
 from fastapi import APIRouter, Body, HTTPException
 from PIL import Image
 
-from services.yolo_model import (
+from services.detection.yolo_model import (
     DAMAGE_CLASS_NAMES,
     DAMAGE_PROXY_CLASSES,
     PERSON_CLASS,

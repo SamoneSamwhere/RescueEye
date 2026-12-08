@@ -1,5 +1,5 @@
 """
-The casualty hold (services/casualty.CASUALTY_HOLD_S): a tracked subject is
+The casualty hold (services/detection/casualty.CASUALTY_HOLD_S): a tracked subject is
 reported as a casualty only once it has been judged one, without a break, for
 that long. On the 17 Nov 2026 staged footage a striped pole and walkers were
 called casualties for one to three seconds; the staged victims stayed
@@ -7,7 +7,7 @@ casualties frame after frame.
 """
 import pytest
 
-from services import casualty
+from services.detection import casualty
 
 FRAME = (720, 1280, 3)
 LYING = {"bbox": {"x": 500, "y": 300, "w": 120, "h": 40}, "track_id": 7, "model_down": 0.99}

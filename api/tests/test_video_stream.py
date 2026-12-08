@@ -8,8 +8,9 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from routers import stream
-from services import auth, video_stream
-from services import feed_registry as registry
+from services.accounts import auth
+from services.video import video_stream
+from services.video import feed_registry as registry
 
 AUD = b"\x00\x00\x00\x01\x09\xf0"
 IDR = b"\x00\x00\x00\x01\x65\x88\x84"     # NAL type 5

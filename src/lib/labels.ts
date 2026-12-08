@@ -71,7 +71,7 @@ export const AGENCY_REGISTRATION_STATUS_TONE: Record<AgencyRegistrationStatus, '
 }
 
 /**
- * Plain wording for the casualty gate's reason codes (api/services/casualty.py).
+ * Plain wording for the casualty gate's reason codes (api/services/detection/casualty.py).
  *
  * The codes are written for logs and tests. A commander deciding whether to
  * send responders needs to know which evidence fired, so each one gets a short

@@ -1,5 +1,5 @@
 """
-Alert endpoints (see services/alert_service.py for the delivery rules).
+Alert endpoints (see services/response/alert_service.py for the delivery rules).
 
 POST /alerts/dispatch           Command Staff dispatched a verified incident: record the
                                 assignment and send SMS + PUSH + DASHBOARD alerts.
@@ -16,7 +16,9 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
 from routers.deps import current_user, require_roles
-from services import alert_service, auth, supabase_db
+from services.accounts import auth
+from services.response import alert_service
+from services.system import supabase_db
 
 router = APIRouter()
 

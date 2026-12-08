@@ -69,7 +69,7 @@ def replay(path: Path, every_s: float = 3.0, max_frames: int = 80):
 def pipeline(conf: float) -> None:
     """Each clip through the full live path (tracker, casualty gate) at one frame per 3 s."""
     from routers import detect
-    from services import casualty
+    from services.detection import casualty
     detect.BURIED_CONF = conf
     print(f"\nFull pipeline, buried conf >= {conf}: casualties raised from a partly buried box")
     for name, path in CLIPS.items():
@@ -142,7 +142,7 @@ def main() -> None:
     ap.add_argument("--crops", help="folder to save crops of surviving boxes, for a look by eye")
     args = ap.parse_args()
 
-    from services import yolo_model
+    from services.detection import yolo_model
     yolo_model.load_all()
     yolo_model._load_buried_ort(args.model)
     from routers import detect

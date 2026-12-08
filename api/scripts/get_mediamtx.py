@@ -1,5 +1,5 @@
 """
-Downloads MediaMTX, the always-on drone video receiver (services/drone_ingest.py),
+Downloads MediaMTX, the always-on drone video receiver (services/video/drone_ingest.py),
 into api/bin/mediamtx/. The download is checked against the release's published
 SHA-256 before anything is unpacked.
 

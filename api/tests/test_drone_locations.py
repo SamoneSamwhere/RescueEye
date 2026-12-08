@@ -1,5 +1,5 @@
 """
-Drone positions (services/drone_locations.py, GET /drone/positions).
+Drone positions (services/location/drone_locations.py, GET /drone/positions).
 
 What must hold: the drone's own GPS beats the pilot's phone; a pilot position
 carries the wide accuracy it deserves; a fix belongs only to the drone it was
@@ -14,8 +14,9 @@ from fastapi.testclient import TestClient
 
 from auth_helpers import AUTH_HEADERS
 from routers import drone, responders
-from services import drone_locations, feed_registry, telemetry_sources
-from services.telemetry_sources import TelemetryFix
+from services.location import drone_locations, telemetry_sources
+from services.video import feed_registry
+from services.location.telemetry_sources import TelemetryFix
 
 
 @pytest.fixture(autouse=True)

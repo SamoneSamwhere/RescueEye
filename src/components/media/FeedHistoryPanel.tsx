@@ -5,7 +5,7 @@ import { api } from '../../lib/apiClient'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { mediaFileUrl } from '../../features/media/useMediaLibrary'
 
-/** One feed an agency opened, as api/services/feed_history.py records it. */
+/** One feed an agency opened, as api/services/video/feed_history.py records it. */
 export interface FeedSession {
   id: string
   feedId: string

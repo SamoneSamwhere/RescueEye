@@ -27,7 +27,7 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from routers import detect, classify, detections, models as models_router, logs as logs_router
-from services import detection_store
+from services.detection import detection_store
 
 
 def _build_test_app() -> FastAPI:
@@ -56,7 +56,7 @@ def _evidence_elsewhere(tmp_path_factory, monkeypatch):
 @pytest.fixture(autouse=True)
 def _feed_history_elsewhere(tmp_path_factory, monkeypatch):
     """Feeds opened by tests never write to the real feed history or record anything."""
-    from services import feed_history
+    from services.video import feed_history
     own = tmp_path_factory.mktemp("feed_history")   # not the test's tmp_path, which it may count
     monkeypatch.setattr(feed_history, "HISTORY_FILE", own / "feed_history.json")
     monkeypatch.setattr(feed_history, "RECORDINGS_DIR", own / "recordings")
@@ -67,8 +67,8 @@ def _feed_history_elsewhere(tmp_path_factory, monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _fresh_login_limits():
-    """Each test starts with no failed sign-ins on record (services/login_limiter.py)."""
-    from services import login_limiter
+    """Each test starts with no failed sign-ins on record (services/accounts/login_limiter.py)."""
+    from services.accounts import login_limiter
     login_limiter.reset()
     yield
     login_limiter.reset()
@@ -81,7 +81,7 @@ def _no_casualty_hold(monkeypatch):
     test posture, stillness or motion, not the hold that makes a tracked
     casualty wait CASUALTY_HOLD_S. tests/test_casualty_hold.py turns it back on.
     """
-    from services import casualty
+    from services.detection import casualty
     monkeypatch.setattr(casualty, "CASUALTY_HOLD_S", 0.0)
 
 
@@ -126,7 +126,7 @@ def prone_victim(monkeypatch):
     # A body already seen lying still on an earlier pass: these tests are about
     # endpoint mechanics, and the second-sighting rule is pinned in
     # test_casualty_gate.py.
-    from services import casualty
+    from services.detection import casualty
     monkeypatch.setattr(casualty.StillnessMonitor, "recent_motion", lambda self, track_id: 0.0)
     return bbox
 

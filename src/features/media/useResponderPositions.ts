@@ -3,7 +3,7 @@
  *
  * The detector cannot tell a rescuer from a casualty — both are people to it —
  * but the system already knows where the rescuers are, because it draws them
- * on the Damage Map. Sending those positions lets `api/services/casualty.py`
+ * on the Damage Map. Sending those positions lets `api/services/detection/casualty.py`
  * veto a "casualty" that is standing exactly where one of our own responders
  * reported in. Without this feed the veto is inert: it is not wrong, it simply
  * never fires.

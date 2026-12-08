@@ -1,5 +1,5 @@
 """
-The tracker under a moving camera (services/tracker.Sort.advance_camera).
+The tracker under a moving camera (services/detection/tracker.Sort.advance_camera).
 
 A still person seen from a flying drone slides across the image. Detection
 frames are about a second apart, so the slide is often wider than the box,
@@ -8,8 +8,8 @@ restarting the stillness test that decides whether they are a casualty.
 """
 import numpy as np
 
-from services.egomotion import CameraMotion
-from services.tracker import Sort
+from services.detection.egomotion import CameraMotion
+from services.detection.tracker import Sort
 
 FRAME = (720, 1280, 3)
 

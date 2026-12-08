@@ -1,10 +1,11 @@
-"""Standing response teams (services/team_store.py, routers/teams.py)."""
+"""Standing response teams (services/response/team_store.py, routers/teams.py)."""
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from routers import teams
-from services import agency_people, auth, team_store
+from services.accounts import agency_people, auth
+from services.response import team_store
 
 
 @pytest.fixture()
@@ -182,7 +183,7 @@ def test_any_commander_can_replace_on_an_automatic_team_but_nobody_disbands_it(c
 
 
 def test_reading_the_teams_groups_reported_responders(client, monkeypatch):
-    from services import mission_store, responder_registry
+    from services.response import mission_store, responder_registry
     responder_registry.reset()
     mission_store.reset()
     for rid, (lat, lng, name) in spots(**{"1": (0, 0), "2": (100, 0), "3": (0, 120)}).items():

@@ -4,7 +4,7 @@ import type { ResponderCandidate } from '../../components/responders'
 import type { GeoPoint } from '../../types/geo'
 
 /**
- * A standing response team (api/services/team_store.py). Teams form on their
+ * A standing response team (api/services/response/team_store.py). Teams form on their
  * own when 3-4 available responders are close together (`auto`); a commander
  * can still form one by hand, and then leads it.
  */

@@ -10,7 +10,7 @@ import math
 
 import pytest
 
-from services import georef
+from services.location import georef
 
 
 FRAME_W, FRAME_H = 1280, 720

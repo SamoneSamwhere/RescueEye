@@ -56,7 +56,7 @@ function AddressQr({ value }: { value: string }) {
  * consumer DJI serves nothing: the phone app pushes outward to an address you
  * give it.
  *
- * With the always-on ingest (api/services/drone_ingest.py) that push needs no
+ * With the always-on ingest (api/services/video/drone_ingest.py) that push needs no
  * Connect step: each drone gets its own address, which DJI Fly remembers, and
  * its feed opens on Live Monitoring by itself whenever it goes live. Without
  * it the old flow remains — arm a listener here, then go live.

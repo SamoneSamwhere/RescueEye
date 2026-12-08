@@ -17,7 +17,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Body, Depends, HTTPException
 
 from routers.deps import require_roles
-from services import auth, supabase_db
+from services.accounts import auth
+from services.system import supabase_db
 
 logger = logging.getLogger("rescueeye.review")
 router = APIRouter()
@@ -70,14 +71,14 @@ async def save_detection(
         "updatedAt": datetime.now(timezone.utc).isoformat(),
     }))
     if status == "VERIFIED" and isinstance(detection.get("apiDetectionId"), str):
-        from services import detection_store
+        from services.detection import detection_store
         try:
             detection_store.keep_snapshot(detection["apiDetectionId"], str(agency))
         except OSError as exc:      # the decision is saved; only its picture is not
             logger.warning(f"[review] picture of {detection_id} not kept: {exc}")
-    # Keep the server's own casualty queue (services/detection_persist.py) in
+    # Keep the server's own casualty queue (services/detection/detection_persist.py) in
     # step with what screens save and decide.
-    from services import detection_persist
+    from services.detection import detection_persist
     if status != "PENDING":
         detection_persist.reviewed(str(agency), detection_id)
     elif detection.get("category") == "CASUALTY":

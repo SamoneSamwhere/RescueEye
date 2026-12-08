@@ -4,7 +4,7 @@
 -- could read and change every row - including every user's password hash.
 --
 -- How it works: the API signs each user in and issues a token signed with
--- this project's JWT secret (api/services/auth.py). The website sends that
+-- this project's JWT secret (api/services/accounts/auth.py). The website sends that
 -- token to Supabase, which verifies it and exposes its claims through
 -- auth.jwt(): "sub" (user id), "app_role" and "agency_id". The policies below
 -- read those. The API itself uses the service-role key, which bypasses RLS,

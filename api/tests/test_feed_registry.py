@@ -13,8 +13,8 @@ from fastapi.testclient import TestClient
 from auth_helpers import AUTH_HEADERS
 
 from main import app
-from services import feed_registry as registry
-from services import supabase_db
+from services.video import feed_registry as registry
+from services.system import supabase_db
 
 SOURCE = "d:/RescueEye/api/data/demo_feed8_trim.mp4"
 
@@ -304,7 +304,7 @@ def test_camera_view_survives_a_drone_reconnecting(empty_registry):
 
 def test_angled_feed_selects_the_side_on_posture_rule(empty_registry):
     from routers import detect
-    from services import casualty
+    from services.detection import casualty
     feed = registry.add_feed(source="", label="x")
     assert detect._camera_pitch(feed.id, None) <= -casualty.POSTURE_NADIR_PITCH_DEG
     registry.set_camera_view(feed.id, "angled")
@@ -323,7 +323,7 @@ def test_browser_copy_is_smaller_than_the_frame_the_ai_reads():
     """The live view is what crosses the tunnel; /detect keeps the full frame."""
     import cv2
     import numpy as np
-    from services.feed_registry import DISPLAY_MAX_WIDTH, _downscale_jpeg
+    from services.video.feed_registry import DISPLAY_MAX_WIDTH, _downscale_jpeg
     rng = np.random.default_rng(0)
     frame = cv2.GaussianBlur(rng.integers(0, 255, (720, 1280, 3), dtype=np.uint8), (5, 5), 0)
     full = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 95])[1].tobytes()

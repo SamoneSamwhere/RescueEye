@@ -1,5 +1,5 @@
 """
-Always-on drone ingest (services/drone_ingest.py).
+Always-on drone ingest (services/video/drone_ingest.py).
 
 What must hold: a drone that goes live gets a feed on its own; a short drop
 keeps the panel; a drone gone for the grace period has its feed closed; a feed
@@ -9,7 +9,7 @@ drones get a feed at all.
 """
 import pytest
 
-from services import drone_ingest, feed_registry
+from services.video import drone_ingest, feed_registry
 
 
 @pytest.fixture(autouse=True)

@@ -26,10 +26,10 @@ from routers import records as records_router
 from routers import sms_inbound as sms_inbound_router
 from routers import reports as reports_router
 from routers.deps import SIGNED_IN
-from services import feed_registry
-from services import drone_ingest
-from services import telemetry_sources
-from services.yolo_model import load_all, model_info, model_status
+from services.video import feed_registry
+from services.video import drone_ingest
+from services.location import telemetry_sources
+from services.detection.yolo_model import load_all, model_info, model_status
 
 logging.basicConfig(
     level=logging.INFO,
@@ -64,8 +64,10 @@ async def lifespan(_app: FastAPI):
 
     # Background work that must not depend on someone having a page open:
     # detection on every live feed, follow-up on unanswered dispatches, and
-    # health warnings (services/detection_loop.py, mission_watch.py, health_monitor.py).
-    from services import detection_loop, health_monitor, mission_watch
+    # health warnings (services/detection/detection_loop.py, mission_watch.py, health_monitor.py).
+    from services.detection import detection_loop
+    from services.response import mission_watch
+    from services.system import health_monitor
     detection_loop.start()
     mission_watch.start()
     health_monitor.start()

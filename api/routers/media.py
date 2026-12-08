@@ -32,12 +32,13 @@ from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
 from routers.deps import current_user, require_roles
-from services import auth
-from services import feed_registry as registry
-from services import dji_meta, feed_history, media_store, upload_parts, video_location
-from services.responder_registry import haversine_m
-from services.feed_registry import FeedLimitReached
-from services.media_store import MediaInUse, MediaNotFound, MediaTooLarge, UnsupportedMedia
+from services.accounts import auth
+from services.video import feed_registry as registry
+from services.location import dji_meta, video_location
+from services.video import feed_history, media_store, upload_parts
+from services.response.responder_registry import haversine_m
+from services.video.feed_registry import FeedLimitReached
+from services.video.media_store import MediaInUse, MediaNotFound, MediaTooLarge, UnsupportedMedia
 
 logger = logging.getLogger("rescueeye.media")
 router = APIRouter()
@@ -193,7 +194,7 @@ async def upload_media(
     """
     Stores a recorded clip, optionally filed under the incident it was filmed at.
 
-    Where it was filmed is read from the video (services/video_location.py),
+    Where it was filmed is read from the video (services/location/video_location.py),
     or from DJI's .SRT flight captions uploaded as `captions`.
 
     With an incident: footage filmed more than MEDIA_MAX_DISTANCE_M from it is

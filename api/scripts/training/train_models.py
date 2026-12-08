@@ -67,7 +67,7 @@ RESULTS_VICTIM = RUNS_DIR / "victim"
 RESULTS_DAMAGE = RUNS_DIR / "damage"
 RESULTS_FIRE   = RUNS_DIR / "fire"
 
-# services/yolo_model.py runs the damage ONNX graph at a fixed 224 input.
+# services/detection/yolo_model.py runs the damage ONNX graph at a fixed 224 input.
 DAMAGE_IMGSZ = 224
 
 GREEN  = "\033[92m"

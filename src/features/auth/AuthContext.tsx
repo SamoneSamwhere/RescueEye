@@ -61,7 +61,7 @@ function loginErrorText(err: unknown): string {
 
 /**
  * The password is checked by the API, which returns a signed session token;
- * the browser never sees a password hash (api/services/auth.py).
+ * the browser never sees a password hash (api/services/accounts/auth.py).
  */
 async function loginWithApi(email: string, password: string): Promise<{ ok: true; session: AuthSession } | { ok: false; error: string }> {
   try {

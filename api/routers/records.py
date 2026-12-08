@@ -21,7 +21,8 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from routers.deps import require_roles
-from services import auth, supabase_db, validation
+from services.accounts import auth, validation
+from services.system import supabase_db
 
 router = APIRouter()
 
@@ -303,7 +304,7 @@ async def update_incident(incident_id: int, body: IncidentUpdate, user: auth.Pri
         raise HTTPException(409, "This incident is closed.")
     patch["updatedAt"] = _now()
     updated = await _run(supabase_db.update("incident", incident_id, patch))
-    from services import live_hub
+    from services.system import live_hub
     await live_hub.broadcast({"type": "incident_updated", "incidentId": str(incident_id),
                               **{k: v for k, v in patch.items() if k != "updatedAt"}}, str(agency))
     return updated or {**row, **patch}

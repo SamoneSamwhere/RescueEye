@@ -1,6 +1,6 @@
-"""Unit tests for services/detection_store.py — fully pure, no model/network I/O."""
+"""Unit tests for services/detection/detection_store.py — fully pure, no model/network I/O."""
 import pytest
-from services import detection_store as ds
+from services.detection import detection_store as ds
 
 
 @pytest.fixture(autouse=True)

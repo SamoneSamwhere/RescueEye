@@ -31,7 +31,7 @@ type LiveMessage =
   | { type: 'casualty_detected'; detection: Detection }
   | { type: 'damage_detected'; detection: Detection }
 
-/** A problem the server reports on its own (api/services/health_monitor.py). */
+/** A problem the server reports on its own (api/services/system/health_monitor.py). */
 export interface ServerIssue {
   key: string
   severity: 'warning' | 'critical'
@@ -65,7 +65,7 @@ interface LiveUpdatesContextValue {
   connected: boolean
   /** Sends a message if the socket is open; returns false (and sends nothing) otherwise. */
   send: (message: OutgoingLocationMessage) => boolean
-  /** Unanswered dispatches the server followed up on (api/services/mission_watch.py). */
+  /** Unanswered dispatches the server followed up on (api/services/response/mission_watch.py). */
   notices: ServerNotice[]
   /** Current system problems (feeds down, models not loaded, SMS failing...). */
   issues: ServerIssue[]

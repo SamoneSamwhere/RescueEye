@@ -32,7 +32,7 @@ Looking for the code behind a feature? See [api/README.md](api/README.md).
 ```
 src/                         Web app
   app/                       router, root layout, query client, role layouts
-  pages/                     one component per screen
+  pages/                     one component per screen, in a folder per role
   components/                UI, grouped by feature area
     ui/                      shared building blocks (Button, Panel, Table, …)
     landing/registration/    organization sign-up steps
@@ -49,7 +49,7 @@ src/                         Web app
 api/                         Detection API (FastAPI)
   main.py                    app entry point
   routers/                   HTTP endpoints (/detect, /classify, /stream, /detections, …)
-  services/                  model loading, casualty verdict, tracking, feeds, georeferencing
+  services/                  the work behind them: detection/ video/ location/ response/ accounts/ system/
   models/                    weights the server loads (see AI models below)
     base/                    stock Ultralytics weights (COCO, pose, classifier)
   scripts/small_video.py     smaller copies of drone videos that keep their GPS
@@ -109,7 +109,7 @@ python -m venv .venv
 
 When Command Staff dispatch a verified incident, the API sends each responder an
 SMS, a push notification and an in-app alert, and records them in the `alert` and
-`audit_history` tables ([api/services/alert_service.py](api/services/alert_service.py)).
+`audit_history` tables ([api/services/response/alert_service.py](api/services/response/alert_service.py)).
 Add these to `api/.env`:
 
 ```env
@@ -134,7 +134,7 @@ the built-in demo logins have no `user` row.
 ### Connecting drones
 
 The API runs an always-on video receiver, [MediaMTX](https://github.com/bluenviron/mediamtx)
-([api/services/drone_ingest.py](api/services/drone_ingest.py)). Install it once:
+([api/services/video/drone_ingest.py](api/services/video/drone_ingest.py)). Install it once:
 
 ```bash
 cd api && .venv/Scripts/python.exe -m scripts.get_mediamtx
@@ -155,10 +155,10 @@ closes 10 seconds after the drone stops. Several drones share port 1935.
 
 Video streams (RTMP/RTSP) carry no GPS, so each drone's position is gathered
 separately and the most accurate source wins
-([api/services/drone_locations.py](api/services/drone_locations.py)). Drones show
+([api/services/location/drone_locations.py](api/services/location/drone_locations.py)). Drones show
 on the Damage Map with an accuracy circle; each Live Monitoring panel says where
 its drone's position comes from. Uploaded videos are different: their GPS is read
-from the file ([api/services/video_location.py](api/services/video_location.py)).
+from the file ([api/services/location/video_location.py](api/services/location/video_location.py)).
 A drone is identified by its stream name
 (`rtmp://…/live/rescue-one` is drone `rescue-one`).
 
@@ -182,7 +182,7 @@ Outside demo mode nothing is simulated: the built-in flight model only runs with
 
 ### Sign-in and security
 
-Sign-in runs on the API, not in the browser ([api/services/auth.py](api/services/auth.py)).
+Sign-in runs on the API, not in the browser ([api/services/accounts/auth.py](api/services/accounts/auth.py)).
 The API checks the password (bcrypt; old SHA-256 hashes are upgraded on the
 next sign-in) and returns a signed session token. The web app sends it with
 every API call, on media URLs and the live WebSocket, and to Supabase, where

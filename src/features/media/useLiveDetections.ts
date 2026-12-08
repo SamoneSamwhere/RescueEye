@@ -34,7 +34,7 @@ export interface ApiDetection {
   confidence: number
   bbox: { x: number; y: number; w: number; h: number }
   timestamp: string
-  /** Null when nothing knew where the drone was (api/services/drone_locations.py). */
+  /** Null when nothing knew where the drone was (api/services/location/drone_locations.py). */
   lat: number | null
   lng: number | null
   /** drone_gps | pilot | simulated; null when the position is unknown. */
@@ -46,7 +46,7 @@ export interface ApiDetection {
   has_snapshot: boolean
   /** Same subject keeps this id across frames; null when untracked. */
   track_id: number | null
-  /** 0..1 evidence that this person is a casualty; see api/services/casualty.py. */
+  /** 0..1 evidence that this person is a casualty; see api/services/detection/casualty.py. */
   casualty_score?: number
   /** Which signals fired, e.g. ["posture_from_pose", "stillness_measured"]. */
   casualty_reasons?: string[]
@@ -63,7 +63,7 @@ interface RecentResponse {
   detections: ApiDetection[]
   /**
    * True when the server queues this agency's casualties itself
-   * (api/services/detection_persist.py). Screens then show the server's records,
+   * (api/services/detection/detection_persist.py). Screens then show the server's records,
    * which arrive over the live socket, instead of building their own here.
    */
   serverQueue?: boolean
@@ -85,7 +85,7 @@ function toCategory(cls: string): DetectionCategory {
 /**
  * The API now reports plain people as `person` and reserves `casualty` for
  * those its gate promoted (posture, stillness, responder veto — see
- * api/services/casualty.py). Only casualties belong in Detection Review:
+ * api/services/detection/casualty.py). Only casualties belong in Detection Review:
  * queueing every bystander and rescuer for a human decision is exactly the
  * flooding the queue cap elsewhere in this file exists to prevent.
  *

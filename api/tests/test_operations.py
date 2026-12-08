@@ -1,10 +1,12 @@
-"""Organizations working the same area, and who leads (services/operations_registry.py)."""
+"""Organizations working the same area, and who leads (services/response/operations_registry.py)."""
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from routers import operations
-from services import auth, operations_registry as ops, supabase_db
+from services.accounts import auth
+from services.response import operations_registry as ops
+from services.system import supabase_db
 
 UC_BANILAD = {"lat": 10.3385, "lng": 123.9118}
 

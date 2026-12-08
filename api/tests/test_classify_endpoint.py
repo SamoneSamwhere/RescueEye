@@ -3,7 +3,7 @@ HTTP contract tests for POST /classify against the minimal test app.
 get_damage_model() returns None since load_all() is never called, so
 classify_damage() takes its built-in stub path.
 """
-from services.yolo_model import DAMAGE_CLASS_NAMES
+from services.detection.yolo_model import DAMAGE_CLASS_NAMES
 
 
 def test_classify_returns_stub_label_and_severity_fields(client, bright_frame_b64):

@@ -10,7 +10,7 @@ import type { IncidentPriority } from '../types/incident'
  * place an Incident is created.
  *
  * Casualty detections are graded on the casualty gate's own confidence
- * (api/services/casualty.py) since that score already represents "how sure
+ * (api/services/detection/casualty.py) since that score already represents "how sure
  * is this a person needing help" — a stronger signal than raw detector
  * confidence for this category. Damage detections prefer the scene
  * classifier's severity verdict when present, falling back to the coarser

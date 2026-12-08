@@ -24,7 +24,7 @@ export interface PossibleCasualtyCardProps {
  * picture, not a percentage.
  *
  * The one number shown is the casualty score — "how sure am I this person is
- * a casualty" — which comes from the gate in api/services/casualty.py rather
+ * a casualty" — which comes from the gate in api/services/detection/casualty.py rather
  * than from any model. Detector confidence ("how sure am I this is a person")
  * is left to the full detection panel; a card that led with it left the gate's
  * entire decision invisible to the person being asked to act on it.

@@ -1,6 +1,6 @@
 /**
  * The password rule, shared by sign-up, staff creation and password change.
- * The API checks the same rule (api/services/auth.py password_problem).
+ * The API checks the same rule (api/services/accounts/auth.py password_problem).
  */
 export const PASSWORD_HINT = 'At least 8 characters, with a letter and a number.'
 

@@ -27,7 +27,7 @@ def test_detect_returns_the_casualty_in_visual_mode(client, prone_victim, bright
 
 
 def detect_min_score() -> float:
-    from services import casualty
+    from services.detection import casualty
     return casualty.CASUALTY_MIN_SCORE
 
 
@@ -40,7 +40,7 @@ def test_a_person_walking_around_is_not_reported_at_all(client, bright_frame_b64
     they collapse.
     """
     from routers import detect
-    from services import detection_store
+    from services.detection import detection_store
 
     monkeypatch.setattr(
         detect, "_run_victim",

@@ -1,5 +1,5 @@
 /**
- * The signed session token the API issues at sign-in (api/services/auth.py).
+ * The signed session token the API issues at sign-in (api/services/accounts/auth.py).
  *
  * Sent with every API request, appended to media URLs the browser loads by
  * itself (an <img> or <video> cannot carry a header), and - once the API signs

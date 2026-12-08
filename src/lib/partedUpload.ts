@@ -4,7 +4,7 @@
  * The online site reaches the API through a Cloudflare tunnel, which refuses a
  * request over 100 MB or longer than about two minutes. Each part is a small request of its own, sent again if
  * the connection drops, and the API puts them together
- * (api/services/upload_parts.py).
+ * (api/services/video/upload_parts.py).
  */
 import { ApiError, api, uploadWithProgress } from './apiClient'
 

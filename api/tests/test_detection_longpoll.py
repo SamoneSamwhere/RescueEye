@@ -1,7 +1,7 @@
 """The page waits for the next server pass instead of polling (detection_loop.next_after)."""
 import asyncio
 
-from services import detection_loop
+from services.detection import detection_loop
 
 
 def setup_function():

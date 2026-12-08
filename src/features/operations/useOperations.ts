@@ -5,7 +5,7 @@ import { useAuth } from '../auth'
 import { useDamageMapMarkers } from '../command-staff'
 import type { GeoPoint } from '../../types/geo'
 
-/** GET /operations/nearby (api/services/operations_registry.py). */
+/** GET /operations/nearby (api/services/response/operations_registry.py). */
 export interface NearbyAgency {
   agencyId: string
   name: string

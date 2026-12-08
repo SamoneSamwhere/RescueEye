@@ -15,8 +15,10 @@ import asyncio
 
 import pytest
 
-from services import alert_service, geocode, live_hub, push_gateway, supabase_db
-from services.sms_gateway import SendResult, normalize_ph_number
+from services.location import geocode
+from services.response import alert_service, push_gateway
+from services.system import live_hub, supabase_db
+from services.response.sms_gateway import SendResult, normalize_ph_number
 
 INCIDENT = {
     "id": 7, "agencyId": 1, "incidentType": "FIRE", "severity": "CRITICAL", "status": "OPEN",
@@ -218,7 +220,7 @@ def test_ph_number_normalization(raw, expected):
 
 # ── SMS provider selection ───────────────────────────────────────────────────
 
-from services import sms_gateway
+from services.response import sms_gateway
 
 
 def test_textbee_selected_when_configured(monkeypatch):

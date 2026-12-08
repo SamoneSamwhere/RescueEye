@@ -1,8 +1,8 @@
-"""Several SMS providers in a failover chain (services/sms_gateway.FailoverGateway)."""
+"""Several SMS providers in a failover chain (services/response/sms_gateway.FailoverGateway)."""
 import asyncio
 
-from services import sms_gateway
-from services.sms_gateway import FailoverGateway, SendResult
+from services.response import sms_gateway
+from services.response.sms_gateway import FailoverGateway, SendResult
 
 
 class Fake:

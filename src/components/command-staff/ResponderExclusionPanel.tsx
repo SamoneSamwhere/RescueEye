@@ -21,7 +21,7 @@ interface RespondersResponse {
  *
  * The detector cannot tell a rescuer from a casualty — both are people to it —
  * so the console publishes responder positions and the gate refuses to call
- * anyone standing on one a casualty (api/services/casualty.py). That veto was
+ * anyone standing on one a casualty (api/services/detection/casualty.py). That veto was
  * previously invisible: it either fired or it did not, and nothing on screen
  * said which, or whether any positions had reached the API at all.
  *
