@@ -75,7 +75,7 @@ export function CommandStaffIncidentsPage() {
   return (
     <>
       <PageHeader
-        title="Incident Management"
+        title="Incidents"
         description="Confirmed incidents created from verified AI detections."
       />
 
@@ -93,7 +93,7 @@ export function CommandStaffIncidentsPage() {
           />
         </Reveal>
         <Reveal delayMs={100}>
-          <Panel title={`Incidents (${filteredIncidents.length})`}>
+          <Panel title={`Active Incidents (${filteredIncidents.length})`}>
             <IncidentListTable incidents={filteredIncidents} />
           </Panel>
         </Reveal>
