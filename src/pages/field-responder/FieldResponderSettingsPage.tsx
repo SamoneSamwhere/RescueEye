@@ -1,9 +1,11 @@
 import { Link } from 'react-router-dom'
 import { ArrowLeft } from 'lucide-react'
+import { AppVersionRow } from '../../components/field-responder/AppUpdateCard'
 import { MobileShell } from '../../components/layout'
 import { AccountSettings, HelpSettingsLink, SettingsSection } from '../../components/profile'
 import { useAuth } from '../../features/auth'
 import { FIELD_RESPONDER_NAV_ITEMS } from '../../features/field-responder'
+import { canSelfUpdate } from '../../lib/appUpdate'
 import { notificationsFor } from '../../lib/notifications'
 import { useNotificationStore } from '../../state/NotificationStore'
 import { ROUTES } from '../../routes/paths'
@@ -32,6 +34,11 @@ export function FieldResponderSettingsPage() {
           <SettingsSection title="Support">
             <HelpSettingsLink to={ROUTES.fieldResponderHelp} />
           </SettingsSection>
+          {canSelfUpdate() ? (
+            <SettingsSection title="App version">
+              <AppVersionRow />
+            </SettingsSection>
+          ) : null}
         </AccountSettings>
       </div>
     </MobileShell>

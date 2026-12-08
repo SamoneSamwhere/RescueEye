@@ -4,12 +4,18 @@
 // The APK is then copied into public/downloads/ so the website's landing page
 // can offer it to Field Responders (see MobileAppSection.tsx).
 import { execSync } from 'node:child_process'
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const androidDir = resolve('android')
 const gradlew = resolve(androidDir, process.platform === 'win32' ? 'gradlew.bat' : 'gradlew')
-execSync(`"${gradlew}" assembleDebug`, { cwd: androidDir, stdio: 'inherit' })
+// Gradle needs JDK 17; Android Studio brings one, so use it unless told otherwise.
+const studioJdk = 'C:/Program Files/Android/Android Studio/jbr'
+const sdk = process.env.ANDROID_HOME || resolve(process.env.LOCALAPPDATA ?? '', 'Android/Sdk')
+const env = { ...process.env }
+if (!env.JAVA_HOME && existsSync(studioJdk)) env.JAVA_HOME = studioJdk
+if (!env.ANDROID_HOME && existsSync(sdk)) env.ANDROID_HOME = sdk
+execSync(`"${gradlew}" assembleDebug`, { cwd: androidDir, stdio: 'inherit', env })
 
 const apk = resolve(androidDir, 'app/build/outputs/apk/debug/app-debug.apk')
 const download = resolve('public/downloads/RescueEye-FieldResponder.apk')

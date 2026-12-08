@@ -19,6 +19,19 @@ const config: CapacitorConfig = {
     // capstone (see .env.mobile); without this the WebView blocks it as mixed content.
     allowMixedContent: true,
   },
+  plugins: {
+    // Self-update from our own website, driven by src/lib/appUpdate.ts. The
+    // plugin's own cloud service (update checks, statistics) is switched off.
+    CapacitorUpdater: {
+      autoUpdate: false,
+      updateUrl: '',
+      statsUrl: '',
+      channelUrl: '',
+      appReadyTimeout: 10000,
+      // Installing a newer APK drops downloaded versions and uses its own.
+      resetWhenUpdate: true,
+    },
+  },
 }
 
 export default config

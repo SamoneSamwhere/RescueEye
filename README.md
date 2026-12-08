@@ -226,11 +226,31 @@ npm run android:apk   # builds dist/ with .env.mobile, syncs, runs Gradle
 # -> android/app/build/outputs/apk/debug/app-debug.apk
 ```
 
-- Needs Android Studio's bundled JDK 17: `JAVA_HOME="C:/Program Files/Android/Android Studio/jbr"`,
-  plus `android/local.properties` with `sdk.dir=C:/Users/<you>/AppData/Local/Android/Sdk`.
+- Needs Android Studio with the Android 36 SDK platform. The script finds its JDK 17 and
+  SDK in their usual places; set `JAVA_HOME` and `ANDROID_HOME` if yours are elsewhere.
 - `.env.mobile` sets the API address the phone uses. `127.0.0.1` means the phone
   itself, so use the laptop's Wi-Fi IP (or a hosted/tunnelled URL) and rebuild when it changes.
 - Run the API with `--host 0.0.0.0` so the phone can reach it, on the same Wi-Fi.
+
+**Updates.** Installed apps update themselves from the website
+([src/lib/appUpdate.ts](src/lib/appUpdate.ts)): they check when opened, download a newer
+version in the background and switch to it the next time they are opened. A version that
+fails to start is rolled back.
+
+```bash
+npm run android:update   # no Android Studio needed
+git add public/downloads && git commit -m "Release app update" && git push
+```
+
+- Run it after changing anything the Field Responder app shows. Pushing without it updates
+  only the website.
+- A change to the Android side (a Capacitor plugin, permission, icon, anything in `android/`)
+  needs a new APK: raise `native` in `mobile-version.json`, run `npm run android:apk` and push
+  `public/downloads/`. Installed apps then show a Download card.
+- Android installs an APK over an existing app only if both were signed with the same key.
+  The APK is signed with the building laptop's `~/.android/debug.keystore`, so always build it
+  on the same laptop (or copy that file privately; never commit it). With another key,
+  responders must uninstall the old app first. `android:update` is not affected.
 
 **Website download.** `npm run android:apk` also copies the APK to
 `public/downloads/RescueEye-FieldResponder.apk`, which the landing page's

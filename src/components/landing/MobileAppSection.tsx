@@ -76,7 +76,7 @@ export function MobileAppSection() {
             </a>
             <p className="flex items-center gap-1.5 text-xs text-foreground-muted">
               <Smartphone className="size-3.5 shrink-0" aria-hidden="true" />
-              Android 5.1 or later · .apk installer · allow installs from your browser when prompted
+              Android 6 or later · .apk installer · updates itself after that
             </p>
           </div>
         </Reveal>
