@@ -83,6 +83,8 @@ async def put_mission(
                     return existing            # a repeated write-back of the same dispatch
                 raise HTTPException(403, "Only the assigned responder can move a mission along.")
             update = mission_store.new_dispatch(mission, user.user_id)
+            if mission_store.is_finished(update.get("incidentId", ""), user.agency_id):
+                raise HTTPException(409, "The rescue is complete and the incident is closed.")
         else:
             raise HTTPException(403, "Your role is not allowed to do this.")
         stored = mission_store.upsert(update, user.agency_id)
@@ -91,6 +93,8 @@ async def put_mission(
     await mission_store.persist(stored, user.agency_id)
     await live_hub.broadcast({"type": "mission", "mission": stored}, user.agency_id)
     await mission_store.mark_dispatched(stored, user.agency_id)
+    for cancelled in await mission_store.finish_incident(stored, user.agency_id):
+        await live_hub.broadcast({"type": "mission", "mission": cancelled}, user.agency_id)
     return stored
 
 

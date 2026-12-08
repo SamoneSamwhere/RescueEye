@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import threading
 
-VALID_STATUSES = {"PENDING", "ACCEPTED", "DECLINED", "EN_ROUTE", "ON_SITE", "COMPLETED"}
+VALID_STATUSES = {"PENDING", "ACCEPTED", "DECLINED", "EN_ROUTE", "ON_SITE", "COMPLETED", "CANCELLED"}
 REQUIRED_FIELDS = ("id", "incidentId", "responderUserId", "status", "dispatchedAt")
 
 _missions: dict[str, dict] = {}
@@ -35,10 +35,13 @@ TRANSITIONS = {
     "ON_SITE":   {"COMPLETED"},
     "DECLINED":  set(),
     "COMPLETED": set(),
+    "CANCELLED": set(),  # set only by finish_incident: the rescue ended before they answered
 }
+WORKING = {"ACCEPTED", "EN_ROUTE", "ON_SITE"}
 # The time each status is stamped with.
 STATUS_TIME_FIELD = {"ACCEPTED": "acceptedAt", "DECLINED": "declinedAt", "EN_ROUTE": "enRouteAt",
-                     "ON_SITE": "onSiteAt", "COMPLETED": "completedAt"}
+                     "ON_SITE": "onSiteAt", "COMPLETED": "completedAt",
+                     "CANCELLED": "cancelledAt"}
 # Set by Command Staff at dispatch; the responder can never change them.
 DISPATCH_FIELDS = ("id", "incidentId", "responderUserId", "dispatchedByUserId", "dispatchedAt", "teamId")
 _KNOWN_FIELDS = set(DISPATCH_FIELDS) | {"status"} | set(STATUS_TIME_FIELD.values())
@@ -159,7 +162,7 @@ async def mark_dispatched(mission: dict, agency_id: str | None) -> None:
     logged, never raised; the mission's next step tries again.
     """
     incident_id = str(mission.get("incidentId"))
-    if mission.get("status") not in ("ACCEPTED", "EN_ROUTE", "ON_SITE") or not incident_id.isdigit():
+    if mission.get("status") not in WORKING or not incident_id.isdigit():
         return
     if not agency_id or not str(agency_id).isdigit():
         return
@@ -170,6 +173,42 @@ async def mark_dispatched(mission: dict, agency_id: str | None) -> None:
             await supabase_db.update("incident", int(incident_id), {"status": "ASSIGNED", "updatedAt": _utc_now()})
     except (supabase_db.DatabaseError, supabase_db.DatabaseNotConfigured) as exc:
         logger.warning(f"[missions] could not mark incident {incident_id} dispatched: {exc}")
+
+
+def is_finished(incident_id: str, agency_id: str | None) -> bool:
+    """Every responder who accepted has completed, and at least one did. Unanswered alerts do not count."""
+    if not agency_id:
+        return False
+    statuses = {m["status"] for m in all_missions(agency_id) if str(m.get("incidentId")) == str(incident_id)}
+    return "COMPLETED" in statuses and not statuses & WORKING
+
+
+async def finish_incident(mission: dict, agency_id: str | None) -> list[dict]:
+    """
+    Closes the incident when this completed mission was the last one being
+    worked, and cancels alerts nobody answered so those responders are free
+    again. Returns the cancelled missions, for the caller to broadcast.
+    """
+    incident_id = str(mission.get("incidentId"))
+    if mission.get("status") != "COMPLETED" or not is_finished(incident_id, agency_id):
+        return []
+    # Before any await, so nobody can accept in between.
+    now = _utc_now()
+    cancelled = [upsert({**m, "status": "CANCELLED", "cancelledAt": now}, agency_id)
+                 for m in all_missions(agency_id)
+                 if str(m.get("incidentId")) == incident_id and m["status"] == "PENDING"]
+    for m in cancelled:
+        await persist(m, agency_id)
+    if incident_id.isdigit() and str(agency_id).isdigit():
+        from services.system import supabase_db
+        try:
+            rows = await supabase_db.select("incident", id=int(incident_id))
+            if rows and str(rows[0]["agencyId"]) == str(agency_id) and rows[0]["status"] != "RESOLVED":
+                await supabase_db.update("incident", int(incident_id), {"status": "RESOLVED", "updatedAt": now})
+                logger.info(f"[missions] incident {incident_id} closed: the rescue is complete")
+        except (supabase_db.DatabaseError, supabase_db.DatabaseNotConfigured) as exc:
+            logger.warning(f"[missions] could not close incident {incident_id}: {exc}")
+    return cancelled
 
 
 async def load_agency(agency_id: str | None) -> None:

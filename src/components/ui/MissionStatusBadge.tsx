@@ -13,6 +13,7 @@ const LABEL: Record<MissionStatus, string> = {
   EN_ROUTE: 'En Route',
   ON_SITE: 'On Site',
   COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
 }
 
 export function MissionStatusBadge({ status, className }: MissionStatusBadgeProps) {

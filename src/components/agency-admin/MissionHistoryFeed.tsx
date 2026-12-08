@@ -8,22 +8,24 @@ import { formatTime } from '../../lib/days'
 import type { IncidentHistoryItem } from '../../features/agency-admin'
 import type { MissionStatus } from '../../types/mission'
 
-type Tab = 'all' | 'active' | 'completed' | 'declined'
+type Tab = 'all' | 'active' | 'completed' | 'declined' | 'cancelled'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'active', label: 'In progress' },
   { key: 'completed', label: 'Completed' },
   { key: 'declined', label: 'Declined' },
+  { key: 'cancelled', label: 'Cancelled' },
 ]
 
 const tabOf = (status: MissionStatus): Tab =>
-  status === 'COMPLETED' ? 'completed' : status === 'DECLINED' ? 'declined' : 'active'
+  status === 'COMPLETED' ? 'completed' : status === 'DECLINED' ? 'declined' : status === 'CANCELLED' ? 'cancelled' : 'active'
 
 const LOOK: Record<Exclude<Tab, 'all'>, { icon: LucideIcon; tone: LogTone }> = {
   active: { icon: Navigation, tone: 'accent' },
   completed: { icon: CircleCheck, tone: 'success' },
   declined: { icon: CircleX, tone: 'danger' },
+  cancelled: { icon: CircleX, tone: 'neutral' },
 }
 
 const WHAT: Record<MissionStatus, string> = {
@@ -33,6 +35,7 @@ const WHAT: Record<MissionStatus, string> = {
   EN_ROUTE: 'is on the way',
   ON_SITE: 'is on site',
   COMPLETED: 'completed the mission',
+  CANCELLED: 'did not answer before the rescue was completed',
 }
 
 /** "35 min", "2 hr 5 min", "3 days". */

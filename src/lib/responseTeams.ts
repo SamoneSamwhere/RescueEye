@@ -22,7 +22,7 @@ export interface ResponseTeam {
   incidentId: string
   formedAt: string
   formedByUserId: string
-  /** Responders who did not decline, in dispatch order. */
+  /** Responders who did not decline and were not cancelled, in dispatch order. */
   members: Mission[]
   /** Responders who were alerted but declined — kept for the record, not part of the team. */
   declined: Mission[]
@@ -53,7 +53,7 @@ export function buildResponseTeams(missions: Mission[]): ResponseTeam[] {
   return [...byIncident.entries()]
     .map(([incidentId, group]): ResponseTeam => {
       const ordered = [...group].sort((a, b) => a.dispatchedAt.localeCompare(b.dispatchedAt))
-      const members = ordered.filter((m) => m.status !== 'DECLINED')
+      const members = ordered.filter((m) => m.status !== 'DECLINED' && m.status !== 'CANCELLED')
       return {
         id: incidentId,
         incidentId,

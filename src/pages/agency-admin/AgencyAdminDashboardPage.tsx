@@ -5,6 +5,7 @@ import { Reveal } from '../../components/landing/Reveal'
 import { useAuth } from '../../features/auth'
 import { useAgencyAdminData } from '../../features/agency-admin'
 import { lastMonths } from '../../lib/monthBuckets'
+import { ACTIVE_MISSION_STATUSES } from '../../lib/missionStatus'
 
 const STAFF_SERIES = [
   { label: 'Field Responders', color: 'var(--color-info)' },
@@ -41,7 +42,7 @@ export function AgencyAdminDashboardPage() {
 
   const missionOutcomes = [
     { label: 'Completed', value: incidentHistory.filter((m) => m.status === 'COMPLETED').length },
-    { label: 'In progress', value: incidentHistory.filter((m) => m.status !== 'COMPLETED' && m.status !== 'DECLINED').length },
+    { label: 'In progress', value: incidentHistory.filter((m) => ACTIVE_MISSION_STATUSES.has(m.status)).length },
     { label: 'Declined', value: incidentHistory.filter((m) => m.status === 'DECLINED').length },
   ]
 

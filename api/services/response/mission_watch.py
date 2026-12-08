@@ -72,7 +72,8 @@ def _age_s(mission: dict, now: datetime) -> float:
 def due(missions: list[dict], now: datetime | None = None) -> list[tuple[dict, str]]:
     """The missions to step in on now, each with the reason."""
     now = now or datetime.now(timezone.utc)
-    covered = {str(m.get("incidentId")) for m in missions if m.get("status") in ACTIVE}
+    # Someone is on it, or the rescue is over: an earlier decline needs no follow-up.
+    covered = {str(m.get("incidentId")) for m in missions if m.get("status") in ACTIVE | {"COMPLETED"}}
     out = []
     for m in missions:
         mid = str(m.get("id"))

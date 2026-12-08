@@ -104,7 +104,7 @@ export function CommandStaffIncidentDetailPage() {
   // Damage gets no team (older ones may have one), so it only waits for anyone still out.
   const isDamage = detection.category === 'DAMAGE'
   const team = responseTeamFor(missions, incident.id)
-  const canClose = isDamage ? team?.status !== 'ACTIVE' : team?.status === 'COMPLETED'
+  const canClose = team?.status !== 'ACTIVE'
 
   const showTeam = !isDamage || !!team
 
@@ -150,7 +150,7 @@ export function CommandStaffIncidentDetailPage() {
             <Badge tone="neutral">{INCIDENT_STATUS_LABEL[incident.status] ?? incident.status}</Badge>
             <DetectionStatusBadge status={detection.validationStatus} />
           </div>
-          {incident.status !== 'CLOSED' ? (
+          {incident.status === 'CLOSED' ? null : isDamage ? (
             <Button
               size="sm"
               variant="secondary"
@@ -161,7 +161,9 @@ export function CommandStaffIncidentDetailPage() {
               <Archive className="size-3.5" />
               Close Incident
             </Button>
-          ) : null}
+          ) : (
+            <p className="text-xs text-foreground-secondary">Closes once every responder who accepted completes the rescue.</p>
+          )}
         </Reveal>
 
         <Reveal delayMs={100} className="grid grid-cols-1 gap-4 xl:grid-cols-2">

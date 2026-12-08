@@ -15,7 +15,7 @@ import type { Drone } from '../../types/drone'
 import { useAuth } from '../auth'
 import { useMissionStore } from '../../state/MissionStore'
 import { useIncidentStore } from '../../state/IncidentStore'
-import { incidentStatusOf } from '../../lib/incidentStatus'
+import { incidentStatusOf, rescueCompletedAt } from '../../lib/incidentStatus'
 import { useDetectionStore } from '../../state/DetectionStore'
 import { useMediaAssetStore } from '../../state/MediaAssetStore'
 import { useNotificationStore } from '../../state/NotificationStore'
@@ -210,7 +210,10 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
       .map((i) => {
         const detectionId = verifiedFrom.get(i.id) ?? i.detectionId
         const status = incidentStatusOf(i, allMissions)
-        return detectionId !== i.detectionId || status !== i.status ? { ...i, detectionId, status } : i
+        const closedAt = i.closedAt ?? (status === 'CLOSED' ? rescueCompletedAt(i.id, allMissions) : undefined)
+        return detectionId !== i.detectionId || status !== i.status || closedAt !== i.closedAt
+          ? { ...i, detectionId, status, closedAt }
+          : i
       })
   }, [allIncidents, allDetections, allMissions, agencyId])
   const detections = useMemo(() => {
@@ -626,7 +629,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     return newMissions
   }
 
-  /** Command Staff confirm the incident is resolved (for a casualty, once its missions are done). Never deletes the record. */
+  /** Command Staff confirm damage is dealt with; a casualty's incident closes by itself (lib/incidentStatus.ts). Never deletes the record. */
   function closeIncident(incidentId: string) {
     if (!session) return
     updateIncident(incidentId, { status: 'CLOSED', closedByUserId: session.id, closedAt: now().toISOString() })

@@ -85,6 +85,7 @@ const RESPONDER_STATUS_TONE: Record<MissionStatus, 'neutral' | 'success' | 'warn
   EN_ROUTE: 'info',
   ON_SITE: 'warning',
   COMPLETED: 'success',
+  CANCELLED: 'neutral',
 }
 
 interface MarkerDetailPanelProps {

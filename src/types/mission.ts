@@ -5,6 +5,8 @@ export type MissionStatus =
   | 'EN_ROUTE'
   | 'ON_SITE'
   | 'COMPLETED'
+  /** The rescue was completed by others before this responder answered. Set by the server. */
+  | 'CANCELLED'
 
 /** The dispatch of a verified Incident to a specific Field Responder. */
 export interface Mission {
@@ -21,4 +23,5 @@ export interface Mission {
   enRouteAt?: string
   onSiteAt?: string
   completedAt?: string
+  cancelledAt?: string
 }

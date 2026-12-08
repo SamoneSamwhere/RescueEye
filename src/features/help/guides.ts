@@ -57,7 +57,7 @@ const COMMAND_STAFF: RoleHelp = {
     { label: 'Connect a drone', icon: Plane },
     { label: 'Watch live', icon: MonitorPlay },
     { label: 'Verify or reject', icon: ScanSearch },
-    { label: 'Close incident', icon: ShieldCheck },
+    { label: 'Incident closes', icon: ShieldCheck },
   ],
   guides: [
     {
@@ -104,9 +104,9 @@ const COMMAND_STAFF: RoleHelp = {
     },
     {
       id: 'incidents',
-      title: 'Close an incident',
+      title: 'Follow an incident',
       icon: ShieldCheck,
-      steps: ['Open Incidents and pick one.', 'Check the responders’ progress.', 'Press Close Incident when the rescue is over.'],
+      steps: ['Open Incidents and pick one.', 'Check the responders’ progress.', 'Casualty: it closes by itself once every responder who accepted completes the rescue.', 'Damage: press Close Incident when it is dealt with.'],
     },
     {
       id: 'damage-map',
@@ -152,7 +152,7 @@ const FIELD_RESPONDER: RoleHelp = {
         'Open the alert and tap Accept or Decline.',
         'Tap Start Navigation.',
         'Tap Arrive On-Site when you get there.',
-        'Tap Report Rescue Complete when done.',
+        'Tap Report Rescue Complete when done, then Yes, Complete.',
       ],
       tip: 'If you decline, the next nearest responder is sent.',
     },

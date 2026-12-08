@@ -1,7 +1,8 @@
+import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
 import { ChevronLeft, MapPin, Navigation, CheckCircle2, Flag, LifeBuoy, Users, ExternalLink, XCircle } from 'lucide-react'
 import { MobileShell } from '../../components/layout'
-import { Card, Button, PriorityBadge, MissionStatusBadge, StatusIndicator, EmptyState } from '../../components/ui'
+import { Card, Button, Modal, PriorityBadge, MissionStatusBadge, StatusIndicator, EmptyState } from '../../components/ui'
 import { MissionRouteMap } from '../../components/missions'
 import { useAuth } from '../../features/auth'
 import { FIELD_RESPONDER_NAV_ITEMS, LOCATION_STATUS_DISPLAY, useFieldResponderData } from '../../features/field-responder'
@@ -16,6 +17,7 @@ import { useIncidentStore } from '../../state/IncidentStore'
 import { useDetectionStore } from '../../state/DetectionStore'
 import { useMissionStore } from '../../state/MissionStore'
 import { responseTeamFor } from '../../lib/responseTeams'
+import { FIELD_RESPONDER_ACTIVE_STATUSES } from '../../lib/missionStatus'
 import { fieldResponderMissionNavigatePath, ROUTES } from '../../routes/paths'
 import { incidentDetection } from '../../types/detection'
 
@@ -29,6 +31,7 @@ export function FieldResponderMissionDetailPage() {
   const { incidents } = useIncidentStore()
   const { detections } = useDetectionStore()
   const { missions: allMissions } = useMissionStore()
+  const [confirmingComplete, setConfirmingComplete] = useState(false)
 
   const currentUser = session ? mockUsers.find((u) => u.id === session.id) : undefined
   const mission = missions.find((m) => m.id === missionId)
@@ -40,6 +43,8 @@ export function FieldResponderMissionDetailPage() {
   const teammates = mission
     ? (responseTeamFor(allMissions, mission.incidentId)?.members.filter((m) => m.id !== mission.id) ?? [])
     : []
+
+  const othersWorking = teammates.some((m) => FIELD_RESPONDER_ACTIVE_STATUSES.has(m.status))
 
   if (!session) return null
 
@@ -53,7 +58,7 @@ export function FieldResponderMissionDetailPage() {
     </Link>
   )
 
-  if (!mission || !incident || !detection || mission.status === 'DECLINED') {
+  if (!mission || !incident || !detection || mission.status === 'DECLINED' || mission.status === 'CANCELLED') {
     return (
       <MobileShell navItems={FIELD_RESPONDER_NAV_ITEMS} notifications={notifications}>
         <div className="flex flex-col gap-4 px-4 py-4">
@@ -62,7 +67,11 @@ export function FieldResponderMissionDetailPage() {
             <EmptyState
               icon={Flag}
               title="Incident not available"
-              description="This incident is no longer assigned to you. Return to Home to see your current status."
+              description={
+                mission?.status === 'CANCELLED'
+                  ? 'The rescue was completed, so you are no longer needed. Return to Home to see your current status.'
+                  : 'This incident is no longer assigned to you. Return to Home to see your current status.'
+              }
             />
           </Card>
         </div>
@@ -170,14 +179,39 @@ export function FieldResponderMissionDetailPage() {
               variant="primary"
               size="lg"
               className="w-full"
-              onClick={() => {
-                completeMission(mission.id)
-                navigate(ROUTES.fieldResponder)
-              }}
+              onClick={() => setConfirmingComplete(true)}
             >
               <CheckCircle2 className="size-4" />
               Report Rescue Complete
             </Button>
+            {/* It cannot be undone, and the last one to report closes the incident. */}
+            <Modal
+              open={confirmingComplete}
+              onClose={() => setConfirmingComplete(false)}
+              title="Is the rescue complete?"
+              footer={
+                <>
+                  <Button variant="outline" size="lg" onClick={() => setConfirmingComplete(false)}>
+                    Not Yet
+                  </Button>
+                  <Button
+                    size="lg"
+                    onClick={() => {
+                      completeMission(mission.id)
+                      navigate(ROUTES.fieldResponder)
+                    }}
+                  >
+                    <CheckCircle2 className="size-4" />
+                    Yes, Complete
+                  </Button>
+                </>
+              }
+            >
+              {othersWorking
+                ? 'Your mission will end. The incident stays open until your teammates finish too.'
+                : 'Your mission will end and the incident will close.'}{' '}
+              You can’t undo this.
+            </Modal>
           </>
         ) : null}
 

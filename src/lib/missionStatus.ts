@@ -40,4 +40,5 @@ export const RESPONDER_STATUS_LABEL: Record<MissionStatus, string> = {
   EN_ROUTE: 'En Route',
   ON_SITE: 'On Site',
   COMPLETED: 'Cleared',
+  CANCELLED: 'Cancelled',
 }

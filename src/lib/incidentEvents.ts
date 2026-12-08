@@ -1,5 +1,6 @@
 import { Sparkles, CheckCircle2, XCircle, Send, Archive, UserCheck, UserX, Navigation, MapPin, Flag } from 'lucide-react'
 import { DAMAGE_CLASSIFICATION_LABEL, DETECTION_CATEGORY_LABEL } from './labels'
+import { rescueCompletedAt } from './incidentStatus'
 import type { IncidentTimelineEvent } from '../components/incidents'
 import type { NameOf } from '../hooks/usePeopleNames'
 import type { Detection, DetectionCategory } from '../types/detection'
@@ -63,6 +64,7 @@ function responderUpdates(mission: Mission, incidentId: string, detectionId: str
     [mission.enRouteAt, `${who} is en route`, Navigation],
     [mission.onSiteAt, `${who} is on site`, MapPin],
     [mission.completedAt, `${who} completed the mission`, Flag],
+    [mission.cancelledAt, `${who} was no longer needed`, UserX],
   ]
   return steps
     .filter((step): step is [string, string, ActivityEvent['icon']] => !!step[0])
@@ -165,6 +167,7 @@ export function buildIncidentEvents(
       detectionId: detection.id,
       icon: Archive,
       label: by('Incident closed', nameOf(incident.closedByUserId)),
+      detail: rescueCompletedAt(incident.id, missions) ? 'Every responder who accepted completed the rescue.' : undefined,
       timestamp: incident.closedAt,
       tone: 'human',
     })

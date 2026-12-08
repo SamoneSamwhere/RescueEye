@@ -25,6 +25,7 @@ const MISSION_DOT: Record<MissionStatus, string> = {
   EN_ROUTE: 'bg-mission-en-route ring-mission-en-route-border',
   ON_SITE: 'bg-mission-on-site ring-mission-on-site-border',
   COMPLETED: 'bg-mission-completed ring-mission-completed-border',
+  CANCELLED: 'bg-mission-pending ring-mission-pending-border',
 }
 
 /** Casualty = urgent / human, Damage = property — kept visually distinct by both icon and color. */

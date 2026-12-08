@@ -26,7 +26,8 @@ router = APIRouter()
 READER = Depends(require_roles("COMMAND_STAFF", "AGENCY_ADMIN"))
 MISSION_STEPS = (("dispatchedAt", "Mission dispatched"), ("acceptedAt", "Mission accepted"),
                  ("declinedAt", "Mission declined"), ("enRouteAt", "Responder en route"),
-                 ("onSiteAt", "Responder on site"), ("completedAt", "Rescue completed"))
+                 ("onSiteAt", "Responder on site"), ("completedAt", "Rescue completed"),
+                 ("cancelledAt", "Alert cancelled, rescue already complete"))
 
 
 def _name(users: dict, uid) -> str:
@@ -60,9 +61,10 @@ async def timeline(incident_id: int, agency_id: str) -> tuple[dict, list[dict]]:
             if not m.get(field):
                 continue
             by = (_name(users, m.get("dispatchedByUserId")) + (" (automatic follow-up)" if auto else "")
-                  if field == "dispatchedAt" else _name(users, m.get("responderUserId")))
+                  if field == "dispatchedAt" else "System" if field == "cancelledAt"
+                  else _name(users, m.get("responderUserId")))
             events.append({"at": m[field], "event": label, "by": by,
-                           "to": _name(users, m.get("responderUserId")) if field == "dispatchedAt" else "",
+                           "to": _name(users, m.get("responderUserId")) if field in ("dispatchedAt", "cancelledAt") else "",
                            "details": f"mission {m.get('id')}" + (f", team {m['teamId']}" if m.get("teamId") else "")})
 
     alerts = await supabase_db.select("alert", incidentId=incident_id)
