@@ -1,4 +1,4 @@
-# RescueEye :D
+# RescueEye
 
 RescueEye is a web platform for drone-based search-and-rescue. Drone footage is
 analysed by AI to flag possible casualties and damage; Command Staff verify what
@@ -27,6 +27,8 @@ Each role has its own route group in [src/app/router.tsx](src/app/router.tsx), g
 
 ## Project structure
 
+Looking for the code behind a feature? See [api/README.md](api/README.md).
+
 ```
 src/                         Web app
   app/                       router, root layout, query client, role layouts
@@ -48,9 +50,9 @@ api/                         Detection API (FastAPI)
   main.py                    app entry point
   routers/                   HTTP endpoints (/detect, /classify, /stream, /detections, …)
   services/                  model loading, casualty verdict, tracking, feeds, georeferencing
-  models/                    weights the server loads (victim, damage, fire)
+  models/                    weights the server loads (see AI models below)
     base/                    stock Ultralytics weights (COCO, pose, classifier)
-    archive/                 retired weights kept for reference
+  scripts/small_video.py     smaller copies of drone videos that keep their GPS
   scripts/training/          dataset preparation, training and evaluation scripts
   runs/                      training runs and candidate models (not in git)
   data/                      datasets, uploads and media (not in git)
@@ -155,7 +157,9 @@ Video streams (RTMP/RTSP) carry no GPS, so each drone's position is gathered
 separately and the most accurate source wins
 ([api/services/drone_locations.py](api/services/drone_locations.py)). Drones show
 on the Damage Map with an accuracy circle; each Live Monitoring panel says where
-its drone's position comes from. A drone is identified by its stream name
+its drone's position comes from. Uploaded videos are different: their GPS is read
+from the file ([api/services/video_location.py](api/services/video_location.py)).
+A drone is identified by its stream name
 (`rtmp://…/live/rescue-one` is drone `rescue-one`).
 
 1. **Drone GPS (1–5 m):** anything that can read the aircraft's GPS posts it,
@@ -172,7 +176,7 @@ its drone's position comes from. A drone is identified by its stream name
    phone then stands in for the drone, drawn as a wide dashed circle.
    `PILOT_STANDOFF_M` (default 150) is how far a drone is assumed to fly from its pilot.
 3. **Unknown:** the drone is listed as "location unknown". Its detections still
-   show on the live feed but don't enter Detection Review, which needs a position.
+   enter Detection Review; Command Staff enter the location when they verify one.
 
 Outside demo mode nothing is simulated: the built-in flight model only runs with `DEMO_MODE=true`.
 
@@ -240,9 +244,11 @@ the SPA rewrite, so a missing APK is a 404 rather than index.html saved as
 
 | Model | File | Trained on | Used for |
 |---|---|---|---|
-| Person detector | `models/victim_best.pt` (+ `victim_fast.onnx`) | VisDrone | finding people; a separate casualty check (posture + stillness) decides who is a casualty |
-| Damage classifier | `models/damage_best.pt/.onnx` | AIDER + demo clips | labelling a frame as fire / flood / structural / no damage |
-| Fire/smoke detector | `models/fire_best.pt/.onnx` | D-Fire | boxes around fire and smoke |
+| Person detector (YOLOv8s) | `models/victim_best.pt/.onnx`, `victim_fast.onnx` | VisDrone, HERIDAL, SeaDronesSee, Okutama-Action | finding people; a separate casualty check (posture + stillness) decides who is a casualty |
+| Posture detector | `models/casualty_best.onnx` | Okutama-Action, VisDrone and composites | upright or down, when the camera is tilted |
+| Partly buried person (YOLOv8n) | `models/buried_best.onnx` | composites and the team's staged clips | people partly hidden by debris; only proven on scenes like the staged ones |
+| Damage classifier (YOLOv8n-cls) | `models/damage_best.pt/.onnx` | AIDER + demo clips | labelling a frame as fire / flood / structural / no damage |
+| Fire/smoke detector (YOLOv8n) | `models/fire_best.pt/.onnx` | D-Fire | boxes around fire and smoke |
 
 Training and evaluation scripts are in [api/scripts/training/](api/scripts/training/)
 and run in a separate GPU venv (`api/.venv-train`, CUDA PyTorch). Each script's

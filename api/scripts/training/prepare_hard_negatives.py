@@ -32,7 +32,7 @@ from pathlib import Path
 
 import cv2
 
-FOOTAGE = Path("D:/RE RescueEye/footage-2026-11-17")
+FOOTAGE = Path("D:/RE RescueEye/Footage/2026-11-17/originals")
 OUT = Path("C:/RescueEyeData/hardneg")
 API = Path(__file__).resolve().parents[2]
 SMALL = API / "data/small_person/images"

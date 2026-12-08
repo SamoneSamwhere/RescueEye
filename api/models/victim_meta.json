@@ -27,6 +27,6 @@
     "uav_sar_ap_iou03": 0.624,
     "uav_sar_recall": 0.581,
     "uav_sar_precision": 0.805,
-    "backup": "models/backup_victim_2026-11-16/"
+    "backup": "Backups/models/backup_victim_2026-11-16/ (beside the repo folder)"
   }
 }

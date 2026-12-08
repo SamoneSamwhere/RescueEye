@@ -20,7 +20,7 @@ from pathlib import Path
 
 import cv2
 
-FOOTAGE = Path("D:/RE RescueEye/footage-2026-11-17")
+FOOTAGE = Path("D:/RE RescueEye/Footage/2026-11-17/originals")
 SCENES = {
     "trunk": [("trunk_0105.json", "dji_fly_20261117_144232_0105.mp4", (40.5, 57.5))],
     "sheet": [("sheet_0102_early.json", "dji_fly_20261117_142134_0102.mp4", (6.5, 10.0)),
