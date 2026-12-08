@@ -19,7 +19,9 @@ export function CommandStaffIncidentsPage() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('ALL')
 
   const enrichedIncidents: EnrichedIncident[] = useMemo(() => {
+    // Closed incidents leave the list; Logs still link to them.
     return incidents
+      .filter((incident) => incident.status !== 'CLOSED')
       .map((incident): EnrichedIncident | null => {
         const detection = incidentDetection(detections, incident.detectionId)
         if (!detection) return null

@@ -20,7 +20,8 @@ interface IncidentFiltersBarProps {
 }
 
 const PRIORITIES: IncidentPriority[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
-const STATUSES: IncidentStatus[] = ['OPEN', 'DISPATCHED', 'IN_PROGRESS', 'CLOSED']
+// Closed incidents are not listed (see CommandStaffIncidentsPage).
+const STATUSES: IncidentStatus[] = ['OPEN', 'DISPATCHED', 'IN_PROGRESS']
 const TYPES: DetectionCategory[] = ['CASUALTY', 'DAMAGE']
 
 const selectClasses =

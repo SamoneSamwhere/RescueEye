@@ -162,17 +162,6 @@ const FIELD_RESPONDER: RoleHelp = {
       icon: Smartphone,
       steps: ['Sign in with the login from your Agency Admin.', 'Allow location.', 'Allow notifications.'],
     },
-    {
-      id: 'pilot',
-      title: 'Fly the drone',
-      icon: Plane,
-      steps: [
-        'On Home, find the Drone pilot card.',
-        'Type the drone’s name and tap I’m flying it.',
-        'Tap Stop — I’ve landed when you land.',
-      ],
-      tip: 'Your phone’s location is used as the drone’s.',
-    },
   ],
   problems: [
     { term: 'Alerts are not arriving', meaning: 'Allow notifications for RescueEye and check that you are signed in.' },

@@ -6,6 +6,7 @@ POST /alerts/dispatch           Command Staff dispatched a verified incident: re
 GET  /alerts?recipientId=&incidentId=
                                 Alert history - a responder's own, or one incident's.
 POST /alerts/{id}/read          The responder opened the alert: READ + acknowledgedAt.
+POST /alerts/{id}/delivered      The responder's phone showed the notification (PUSH only).
 POST /alerts/acknowledge        The responder accepted or declined: acknowledgedAt on
                                 their alerts for that incident.
 POST /alerts/push-token         A responder's device registers its Expo push token.
@@ -95,6 +96,11 @@ async def list_alerts(
 @router.post("/{alert_id}/read")
 async def mark_read(alert_id: int, body: ReadRequest, user: auth.Principal = Depends(current_user)) -> dict:
     return await _run(alert_service.mark_read(alert_id, _real_id(user)))
+
+
+@router.post("/{alert_id}/delivered")
+async def push_shown(alert_id: int, user: auth.Principal = Depends(current_user)) -> dict:
+    return await _run(alert_service.push_shown(alert_id, _real_id(user)))
 
 
 @router.post("/acknowledge")

@@ -59,6 +59,11 @@ def delivery_failed(incident_id, recipient_id, channel: str) -> None:
     _failed_channels.setdefault((str(incident_id), str(recipient_id)), set()).add(channel)
 
 
+def delivery_confirmed(incident_id, recipient_id, channel: str) -> None:
+    """An alert counted as failed did arrive after all."""
+    _failed_channels.get((str(incident_id), str(recipient_id)), set()).discard(channel)
+
+
 def _age_s(mission: dict, now: datetime) -> float:
     try:
         sent = datetime.fromisoformat(str(mission.get("dispatchedAt")).replace("Z", "+00:00"))

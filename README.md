@@ -171,9 +171,9 @@ A drone is identified by its stream name
    `mavlink` or `gps`. ArduPilot/PX4 need no bridge: set `MAVLINK_CONNECTION`
    (and `DRONE_ID` to the stream name). With altitude and heading, detections
    are placed at the person, not under the drone.
-2. **Pilot's phone (±150 m and up):** in the Field Responder app's Map tab, the
-   pilot enters the drone's name under **Drone pilot → I'm flying it**. Their
-   phone then stands in for the drone, drawn as a wide dashed circle.
+2. **Operator's phone (±150 m and up):** when the drone's record has an
+   `assignedOperatorId` and that responder is signed in to the app, their phone
+   stands in for the drone, drawn as a wide dashed circle.
    `PILOT_STANDOFF_M` (default 150) is how far a drone is assumed to fly from its pilot.
 3. **Unknown:** the drone is listed as "location unknown". Its detections still
    enter Detection Review; Command Staff enter the location when they verify one.

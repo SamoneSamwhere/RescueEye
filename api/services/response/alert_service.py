@@ -8,7 +8,9 @@ detection straight to an alert.
 
 On dispatch, each responder gets three alert rows, one per channel:
   SMS        via the SMS gateway (reaches phones with no data coverage)
-  PUSH       via Expo push (phones with a data connection and a registered token)
+  PUSH       a notification on the phone. The Android app shows it itself when the
+             mission reaches it over the live socket, then confirms it (push_shown);
+             a device with a registered Expo token gets it through Expo instead
   DASHBOARD  the record shown in the responder's in-app notification history
 The channels are independent: a failed SMS is marked FAILED and the PUSH and
 DASHBOARD alerts still go out.
@@ -53,7 +55,7 @@ DEFAULT_LABEL = {
     "UNKNOWN": "Incident Reported",
 }
 
-# Progress order; FAILED is terminal and READ is the end of the happy path.
+# Progress order; FAILED is terminal (except for push_shown) and READ is the end of the happy path.
 _RANK = {"SENT": 0, "DELIVERED": 1, "READ": 2}
 
 # Seconds after sending at which the provider is asked whether it delivered.
@@ -62,6 +64,8 @@ SMS_CHECKS_S = (10, 30, 60, 120, 300)
 # after this long before the alert is marked FAILED.
 SMS_RETRY_S = float(os.getenv("SMS_RETRY_S", "20"))
 PUSH_CHECKS_S = (15, 60, 300)
+# How long the Android app has to confirm it showed the notification.
+PUSH_CONFIRM_S = float(os.getenv("PUSH_CONFIRM_S", "30"))
 
 
 class AlertError(ValueError):
@@ -283,10 +287,20 @@ async def _retry_sms(alert: dict, number: str, actor_id: int) -> None:
         asyncio.create_task(_follow_delivery(alert, gateway.delivery_state, result.provider_id, SMS_CHECKS_S, actor_id))
 
 
+async def _expect_push_shown(alert: dict, actor_id: int) -> None:
+    """FAILED unless the responder's app confirms in time that it showed the notification."""
+    await asyncio.sleep(PUSH_CONFIRM_S)
+    current = await supabase_db.select("alert", id=alert["id"])
+    if current and current[0]["status"] == "SENT":
+        logger.info(f"[alerts] PUSH alert {alert['id']} failed: the app did not confirm it")
+        await set_status(current[0], "FAILED", actor_id)
+
+
 async def _deliver_push(alert: dict, token: str | None, actor_id: int) -> dict:
     if not push_gateway.is_expo_token(token):
-        logger.info(f"[alerts] PUSH alert {alert['id']} failed: responder has no registered device")
-        return await set_status(alert, "FAILED", actor_id)
+        # The Android app has no Expo token: it shows the notification itself and confirms it.
+        asyncio.create_task(_expect_push_shown(alert, actor_id))
+        return alert
     result = await push_gateway.send(
         token, "RescueEye mission alert", alert["message"],
         {"incidentId": alert["incidentId"], "alertId": alert["id"]},
@@ -382,6 +396,31 @@ async def mark_read(alert_id: int, user_id: int) -> dict:
     if alert["recipientId"] != user_id:
         raise AlertError("only the recipient can mark an alert read")
     return to_client(await set_status(alert, "READ", user_id, acknowledge=True))
+
+
+async def push_shown(alert_id: int, user_id: int) -> dict:
+    """
+    The responder's phone showed the notification: DELIVERED. The one case where
+    FAILED is taken back: it only meant no confirmation yet, and a phone that was
+    out of signal confirms late.
+    """
+    rows = await supabase_db.select("alert", id=alert_id)
+    if not rows:
+        raise AlertNotFound(f"alert {alert_id} not found")
+    alert = rows[0]
+    if alert["recipientId"] != user_id:
+        raise AlertForbidden("only the recipient can confirm an alert")
+    if alert["alertType"] != "PUSH":
+        raise AlertError("only a push alert is confirmed by the phone")
+    if alert["status"] == "FAILED":
+        from services.response import mission_watch
+        mission_watch.delivery_confirmed(alert["incidentId"], alert["recipientId"], "PUSH")
+        patch = {"status": "DELIVERED", "updatedAt": _now()}
+        updated = await supabase_db.update("alert", alert_id, patch) or {**alert, **patch}
+        await _audit(alert_id, "status", "FAILED", "DELIVERED", user_id)
+        await _publish(updated)
+        return to_client(updated)
+    return to_client(await set_status(alert, "DELIVERED", user_id))
 
 
 async def acknowledge(incident_id: int, user_id: int) -> list[dict]:

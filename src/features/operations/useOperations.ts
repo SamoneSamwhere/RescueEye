@@ -45,7 +45,7 @@ export function useShareOperation() {
 
   const summary = useMemo(() => {
     const incidents = markers.flatMap((m) =>
-      m.kind === 'INCIDENT' && m.status !== 'CLOSED'
+      m.kind === 'INCIDENT'
         ? [{ id: m.incidentId, lat: m.location.lat, lng: m.location.lng, verifiedAt: m.verifiedAt }]
         : [],
     )

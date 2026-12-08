@@ -64,11 +64,10 @@ export function NotificationArea({ notifications = [], historyHref }: Notificati
               <ul className="divide-y divide-border">
                 {notifications.map((notification) => {
                   const Icon = notification.type ? NOTIFICATION_TYPE_ICON[notification.type] : Bell
-                  return (
-                    <li
-                      key={notification.id}
-                      className={cn('flex gap-2 px-3 py-2', !notification.read && 'bg-accent-subtle/40')}
-                    >
+                  const { onOpen } = notification
+                  const row = cn('flex w-full gap-2 px-3 py-2 text-left', !notification.read && 'bg-accent-subtle/40')
+                  const content = (
+                    <>
                       <Icon className="mt-0.5 size-4 shrink-0 text-foreground-muted" />
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
@@ -82,6 +81,27 @@ export function NotificationArea({ notifications = [], historyHref }: Notificati
                         ) : null}
                         <p className="mt-0.5 text-xs text-foreground-muted">{notification.timestamp}</p>
                       </div>
+                    </>
+                  )
+                  return (
+                    <li key={notification.id}>
+                      {onOpen ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpen(false)
+                            onOpen()
+                          }}
+                          className={cn(
+                            row,
+                            'cursor-pointer hover:bg-surface-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus',
+                          )}
+                        >
+                          {content}
+                        </button>
+                      ) : (
+                        <div className={row}>{content}</div>
+                      )}
                     </li>
                   )
                 })}

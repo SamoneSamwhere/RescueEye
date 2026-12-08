@@ -310,7 +310,7 @@ function DroneLocationBadge({ droneId }: { droneId: string }) {
   const location = drones.find((d) => d.droneId === droneId)?.location
   if (!location) {
     return (
-      <Badge tone="warning" title="This drone reports no GPS. Connect a telemetry bridge, or have its pilot turn on 'I'm flying this drone' in the Field Responder app.">
+      <Badge tone="warning" title="This drone reports no GPS. Connect a telemetry bridge, or pinpoint each casualty in Detection Review.">
         Drone location unknown
       </Badge>
     )

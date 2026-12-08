@@ -4,6 +4,7 @@ export {
   dispatchAlerts,
   markAlertRead,
   acknowledgeAlerts,
+  confirmPushShown,
   ALERT_TYPE_LABEL,
   ALERT_STATUS_LABEL,
   ALERT_STATUS_TONE,

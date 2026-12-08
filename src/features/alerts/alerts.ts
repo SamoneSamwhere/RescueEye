@@ -58,6 +58,11 @@ export function markAlertRead(alertId: number, userId: number) {
   return api.post<AlertRecord>(`/alerts/${alertId}/read`, { userId })
 }
 
+/** This phone showed the notification for a PUSH alert. */
+export function confirmPushShown(alertId: number) {
+  return api.post<AlertRecord>(`/alerts/${alertId}/delivered`, {})
+}
+
 export function acknowledgeAlerts(incidentId: number, userId: number) {
   return api.post<{ alerts: AlertRecord[] }>('/alerts/acknowledge', { incidentId, userId })
 }

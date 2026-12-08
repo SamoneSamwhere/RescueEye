@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { PageHeader } from '../../components/layout'
 import { Reveal } from '../../components/landing/Reveal'
 import {
@@ -26,6 +26,7 @@ import { useCasualtyAssessment, TEAM_SIZE_LABEL } from '../../features/assessmen
 import { membersOfOtherTeams, nearestTeam, useAddBackup, useTeams } from '../../features/teams/useTeams'
 import type { DetectionValidationStatus } from '../../types/detection'
 import { hasLocation } from '../../types/detection'
+import { commandStaffIncidentDetailPath } from '../../routes/paths'
 
 type StatusFilter = DetectionValidationStatus | 'ALL'
 
@@ -128,6 +129,7 @@ export function CommandStaffDetectionReviewPage() {
     arrival?.pinpoint && detections.some((d) => d.id === arrivedWith && !hasLocation(d)) ? 'pinpoint-verify' : null,
   )
   const toast = useToast()
+  const navigate = useNavigate()
   // The nearest team with someone available: verifying sends the casualty to it.
   // Teams form on their own from where responders are, so there is nothing to set up.
   const allTeams = useTeams().data
@@ -184,15 +186,20 @@ export function CommandStaffDetectionReviewPage() {
     // Damage is only verified and prioritised; responders are sent to casualties.
     if (selectedDetection.category === 'DAMAGE') return
     const alerted = alert(incidentId, responderIds, detectionId, backupIds)
-    if (alerted) toast.success(alerted, myTeam ? `Team ${myTeam.name} alerted` : 'Responders alerted')
-    else toast.info('No responders alerted yet — use Alert Responders when you are ready.')
+    if (alerted) {
+      toast.success(alerted, myTeam ? `Team ${myTeam.name} alerted` : 'Responders alerted')
+      // From here on the question is who answered, which the incident page shows.
+      navigate(commandStaffIncidentDetailPath(incidentId))
+    } else toast.info('No responders alerted yet — use Alert Responders when you are ready.')
   }
 
   function handleDispatchSubmit({ responderIds, backupIds }: VerifyDispatchSubmit) {
     if (!linkedIncident) return
     const alerted = alert(linkedIncident.id, responderIds, undefined, backupIds)
-    if (alerted) toast.success(alerted, 'Responders alerted')
     setDialog(null)
+    if (!alerted) return
+    toast.success(alerted, 'Responders alerted')
+    navigate(commandStaffIncidentDetailPath(linkedIncident.id))
   }
 
   function handleReject(notes: string) {

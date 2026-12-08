@@ -15,7 +15,7 @@ export function IncidentListTable({ incidents }: IncidentListTableProps) {
   const { pageItems, pagination } = usePagination(incidents)
 
   if (incidents.length === 0) {
-    return <EmptyState icon={ShieldCheck} title="No incidents match these filters" />
+    return <EmptyState icon={ShieldCheck} title="No open incidents found" />
   }
 
   return (

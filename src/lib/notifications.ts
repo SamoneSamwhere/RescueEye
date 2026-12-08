@@ -5,5 +5,5 @@ export function notificationsFor(all: Notification[], recipientUserId: string): 
   return all
     .filter((n) => n.recipientUserId === recipientUserId)
     .sort((a, b) => b.sentAt.localeCompare(a.sentAt))
-    .map((n) => ({ id: n.id, title: n.message, timestamp: n.sentAt, read: n.read, type: n.type }))
+    .map((n) => ({ id: n.id, title: n.message, timestamp: n.sentAt, read: n.read, type: n.type, missionId: n.missionId }))
 }

@@ -25,8 +25,8 @@ export const EMPTY_MARKER_FILTERS: MarkerFilters = { statuses: [], priorities: [
 
 export const FILTERABLE_CATEGORIES: DetectionCategory[] = ['CASUALTY', 'DAMAGE']
 
-/** Listed in workflow order so the row reads the way an incident progresses. */
-export const FILTERABLE_STATUSES: IncidentStatus[] = ['OPEN', 'DISPATCHED', 'IN_PROGRESS', 'CLOSED']
+/** Listed in workflow order so the row reads the way an incident progresses. Closed incidents are not on the map. */
+export const FILTERABLE_STATUSES: IncidentStatus[] = ['OPEN', 'DISPATCHED', 'IN_PROGRESS']
 
 /** Most urgent first — the priority a responder scans for is the one under their thumb. */
 export const FILTERABLE_PRIORITIES: IncidentPriority[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']

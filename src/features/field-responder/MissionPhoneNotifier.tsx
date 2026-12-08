@@ -1,6 +1,9 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { useAuth } from '../auth'
+import { confirmPushShown, upsertAlert, useAlerts } from '../alerts'
+import { isDbId } from '../../lib/incidentClassification'
 import { useMissionStore } from '../../state/MissionStore'
 import { useIncidentStore } from '../../state/IncidentStore'
 import { INCIDENT_PRIORITY_LABEL } from '../../lib/labels'
@@ -35,7 +38,8 @@ function remember(shown: Set<string>) {
 /**
  * Shows a phone notification for each new mission dispatched to the signed-in
  * responder (see lib/phoneNotifications.ts), and opens the mission when it is
- * tapped. Renders nothing; mounted once for the responder app.
+ * tapped. It then tells the server the notification was shown, which is how
+ * Command Staff see "Push: Delivered". Renders nothing; mounted once for the responder app.
  */
 export function MissionPhoneNotifier() {
   const { session } = useAuth()
@@ -43,6 +47,13 @@ export function MissionPhoneNotifier() {
   const { incidents } = useIncidentStore()
   const navigate = useNavigate()
   const shown = useRef<Set<string>>(readShown())
+  const queryClient = useQueryClient()
+  const { data: alerts } = useAlerts(
+    canNotify() && session && isDbId(session.id) ? { recipientId: Number(session.id) } : null,
+  )
+  /** Incidents this phone really showed a notification for. */
+  const [displayed, setDisplayed] = useState<ReadonlySet<string>>(new Set())
+  const confirming = useRef(new Set<number>())
 
   useEffect(() => {
     if (canNotify()) void preparePhoneNotifications()
@@ -66,9 +77,26 @@ export function MissionPhoneNotifier() {
         title: 'RescueEye: new mission',
         body: `${priority}Incident ${mission.incidentId}. Tap to accept or decline.`,
         route: fieldResponderMissionDetailPath(mission.id),
+      }).then((ok) => {
+        if (!ok) return
+        setDisplayed((prev) => new Set(prev).add(mission.incidentId))
+        // After a lost connection the mission comes back with the snapshot, its alerts do not.
+        void queryClient.invalidateQueries({ queryKey: ['alerts'] })
       })
     }
-  }, [missions, incidents, session])
+  }, [missions, incidents, session, queryClient])
+
+  // The mission can arrive before its alert does, so this waits for both.
+  useEffect(() => {
+    for (const incidentId of displayed) {
+      const push = alerts?.find((a) => a.alertType === 'PUSH' && String(a.incidentId) === incidentId)
+      if (!push || (push.status !== 'SENT' && push.status !== 'FAILED') || confirming.current.has(push.id)) continue
+      confirming.current.add(push.id)
+      confirmPushShown(push.id)
+        .then((updated) => upsertAlert(queryClient, updated))
+        .catch(() => confirming.current.delete(push.id)) // tried again when the alerts next change
+    }
+  }, [alerts, displayed, queryClient])
 
   return null
 }

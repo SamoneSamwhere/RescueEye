@@ -38,7 +38,7 @@ export function IncidentListPanel({ incidents, selectedId, onSelect, totalIncide
       <div className="p-4">
         <EmptyState
           icon={ShieldAlert}
-          title={totalIncidents === 0 ? 'No confirmed incidents yet' : 'No incidents match these filters'}
+          title={totalIncidents === 0 ? 'No open incidents' : 'No incidents match these filters'}
         />
       </div>
     )

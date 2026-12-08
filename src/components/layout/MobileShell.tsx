@@ -1,11 +1,12 @@
 import { useLayoutEffect } from 'react'
 import type { ReactNode } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../features/auth'
 import { useAlerts } from '../../features/alerts'
+import { useOpenAlert } from '../../features/field-responder/useOpenAlert'
 import { isDbId } from '../../lib/incidentClassification'
 import { formatDateTime } from '../../lib/formatDateTime'
-import { ROUTES } from '../../routes/paths'
+import { ROUTES, fieldResponderMissionDetailPath } from '../../routes/paths'
 import { MobileTopBar } from './MobileTopBar'
 import { MobileBottomNav } from './MobileBottomNav'
 import { DashboardBackdrop } from './DashboardBackdrop'
@@ -35,6 +36,8 @@ export function MobileShell({ navItems, notifications = [], children }: MobileSh
 
   // The responder's in-app (DASHBOARD) alerts lead the bell; the full list is the history page.
   const { session } = useAuth()
+  const navigate = useNavigate()
+  const openAlert = useOpenAlert()
   const { data: alerts = [] } = useAlerts(session && isDbId(session.id) ? { recipientId: Number(session.id) } : null)
   const alertNotifications: AppNotification[] = alerts
     .filter((alert) => alert.alertType === 'DASHBOARD')
@@ -45,13 +48,18 @@ export function MobileShell({ navItems, notifications = [], children }: MobileSh
       timestamp: formatDateTime(alert.sentAt),
       read: alert.status === 'READ',
       type: 'MISSION_DISPATCH',
+      onOpen: () => openAlert(alert),
     }))
+  const otherNotifications = notifications.map((n): AppNotification => {
+    const { missionId } = n
+    return missionId ? { ...n, onOpen: () => navigate(fieldResponderMissionDetailPath(missionId)) } : n
+  })
 
   return (
     // overflow-x-clip, not overflow-hidden: hidden makes this div a scroll
     // container, which stops the sticky top bar from sticking to the screen.
     <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col overflow-x-clip border-x border-border bg-background">
-      <MobileTopBar notifications={[...alertNotifications, ...notifications]} historyHref={ROUTES.fieldResponderNotifications} />
+      <MobileTopBar notifications={[...alertNotifications, ...otherNotifications]} historyHref={ROUTES.fieldResponderNotifications} />
       {/* Bottom padding = the floating nav's height, so the last content clears it. */}
       <main className="relative flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
         <DashboardBackdrop />

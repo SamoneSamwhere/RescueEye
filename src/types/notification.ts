@@ -54,4 +54,8 @@ export interface AppNotification {
   timestamp: string
   read: boolean
   type?: NotificationType
+  /** The mission it is about, when there is one to open. */
+  missionId?: string
+  /** Makes the row a button in the bell's list. */
+  onOpen?: () => void
 }

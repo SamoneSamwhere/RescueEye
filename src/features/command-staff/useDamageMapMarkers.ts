@@ -47,7 +47,10 @@ export function useDamageMapMarkers(): MapMarker[] {
   const { data: drones = [] } = useDronePositions()
 
   return useMemo(() => {
+    // A closed incident is finished work: it leaves the map, and the detection behind it with it.
+    const closedDetectionIds = new Set(incidents.filter((i) => i.status === 'CLOSED').map((i) => i.detectionId))
     const incidentMarkers: MapMarker[] = incidents
+      .filter((incident) => incident.status !== 'CLOSED')
       .map((incident): IncidentMapMarker | null => {
         const detection = incidentDetection(detections, incident.detectionId)
         if (!detection) return null
@@ -87,7 +90,7 @@ export function useDamageMapMarkers(): MapMarker[] {
           (detection.validationStatus === 'PENDING' && detection.geolocationStatus === 'MANUALLY_ASSIGNED'),
       )
       .filter(hasLocation)
-      .filter((detection) => !mappedDetectionIds.has(detection.id))
+      .filter((detection) => !mappedDetectionIds.has(detection.id) && !closedDetectionIds.has(detection.id))
       .map((detection) => ({
         kind: 'DETECTION' as const,
         id: `detection-marker-${detection.id}`,

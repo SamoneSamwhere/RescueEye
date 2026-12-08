@@ -1,15 +1,15 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { BellRing, ChevronRight, Inbox, MessageSquare, Smartphone, MonitorSmartphone } from 'lucide-react'
 import { MobileShell } from '../../components/layout'
 import { Card, Badge, PriorityBadge, EmptyState, LoadingState } from '../../components/ui'
 import { Reveal } from '../../components/landing/Reveal'
 import { useAuth } from '../../features/auth'
 import { FIELD_RESPONDER_NAV_ITEMS, useFieldResponderData } from '../../features/field-responder'
-import { useAlerts, markAlertRead, upsertAlert, ALERT_STATUS_LABEL, ALERT_STATUS_TONE } from '../../features/alerts'
+import { useAlerts, ALERT_STATUS_LABEL, ALERT_STATUS_TONE } from '../../features/alerts'
 import type { AlertRecord, AlertType } from '../../features/alerts'
-import { useToast } from '../../features/toast'
+import { useOpenAlert } from '../../features/field-responder/useOpenAlert'
 import { getIncidentsByIds } from '../../db/incidents'
 import { isDbId } from '../../lib/incidentClassification'
 import { formatDateTime } from '../../lib/formatDateTime'
@@ -160,8 +160,7 @@ function demoAlertCards(
 export function FieldResponderNotificationsPage() {
   const { session } = useAuth()
   const navigate = useNavigate()
-  const toast = useToast()
-  const queryClient = useQueryClient()
+  const openAlert = useOpenAlert()
   const { missions } = useFieldResponderData()
   const { notifications: allNotifications } = useNotificationStore()
 
@@ -194,22 +193,6 @@ export function FieldResponderNotificationsPage() {
       },
     )
   }, [userId, missions, incidents, detections])
-
-  async function open(group: AlertGroup) {
-    if (userId === null) return
-    if (group.primary.status !== 'READ') {
-      try {
-        upsertAlert(queryClient, await markAlertRead(group.primary.id, userId))
-      } catch {
-        // Opening the mission matters more than the read receipt; the socket will catch up.
-      }
-    }
-    const mission = missions
-      .filter((m) => m.incidentId === String(group.incidentId))
-      .sort((a, b) => b.dispatchedAt.localeCompare(a.dispatchedAt))[0]
-    if (mission) navigate(fieldResponderMissionDetailPath(mission.id))
-    else toast.info('This mission is no longer assigned to you.', 'Mission unavailable')
-  }
 
   if (!session) return null
 
@@ -258,7 +241,7 @@ export function FieldResponderNotificationsPage() {
                 status: group.primary.status,
                 channels: group.channels.map((a) => ({ key: String(a.id), type: a.alertType, status: a.status })),
               }
-              return <AlertCard key={group.key} card={card} onOpen={() => open(group)} />
+              return <AlertCard key={group.key} card={card} onOpen={() => openAlert(group.primary)} />
             })}
           </Reveal>
         )}

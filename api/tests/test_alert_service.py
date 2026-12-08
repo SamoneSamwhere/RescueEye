@@ -108,11 +108,11 @@ def test_dispatch_sends_all_three_channels_and_audits(env, monkeypatch):
 
     assert sorted(a["alertType"] for a in alerts) == ["DASHBOARD", "PUSH", "SMS"]
     assert sms.sent and sms.sent[0][0] == "09171234567"
-    # No push token registered, so PUSH fails while SMS and DASHBOARD stay SENT.
+    # No Expo token: the Android app shows the notification and has PUSH_CONFIRM_S to say so.
     by_type = {a["alertType"]: a for a in alerts}
     assert by_type["SMS"]["status"] == "SENT"
     assert by_type["DASHBOARD"]["status"] == "SENT"
-    assert by_type["PUSH"]["status"] == "FAILED"
+    assert by_type["PUSH"]["status"] == "SENT"
     assert all(a["sentAt"].endswith("Z") for a in alerts)
 
     audit = db.tables["audit_history"]
@@ -121,6 +121,57 @@ def test_dispatch_sends_all_three_channels_and_audits(env, monkeypatch):
     assert db.tables["response"][0]["responseStatus"] == "ASSIGNED"
     assert db.tables["incident"][0]["status"] == "OPEN"  # alerted is not dispatched: someone must accept
     assert any(b["type"] == "alert" for b in broadcasts)
+
+
+def _dispatched_push(monkeypatch):
+    _use_sms(monkeypatch, FakeSms())
+    alerts = asyncio.run(alert_service.dispatch(7, [21], dispatched_by=3))
+    return next(a for a in alerts if a["alertType"] == "PUSH")
+
+
+def _confirm_window_ends(monkeypatch, push):
+    monkeypatch.setattr(alert_service, "PUSH_CONFIRM_S", 0)
+    asyncio.run(alert_service._expect_push_shown(push, 3))
+
+
+def _push_status(db, push):
+    return next(a for a in db.tables["alert"] if a["id"] == push["id"])["status"]
+
+
+def test_a_push_the_phone_confirms_is_delivered_and_stays_so(env, monkeypatch):
+    db, broadcasts = env
+    push = _dispatched_push(monkeypatch)
+    assert asyncio.run(alert_service.push_shown(push["id"], 21))["status"] == "DELIVERED"
+    assert broadcasts[-1]["alert"]["status"] == "DELIVERED"
+    _confirm_window_ends(monkeypatch, push)
+    assert _push_status(db, push) == "DELIVERED"
+
+
+def test_a_push_nobody_confirms_fails_and_a_late_confirmation_corrects_it(env, monkeypatch):
+    from services.response import mission_watch
+    db, broadcasts = env
+    mission_watch._failed_channels.clear()
+    push = _dispatched_push(monkeypatch)
+    _confirm_window_ends(monkeypatch, push)
+    assert _push_status(db, push) == "FAILED"
+    assert mission_watch._failed_channels[("7", "21")] == {"PUSH"}
+
+    assert asyncio.run(alert_service.push_shown(push["id"], 21))["status"] == "DELIVERED"
+    assert _push_status(db, push) == "DELIVERED"
+    assert mission_watch._failed_channels[("7", "21")] == set()
+    assert broadcasts[-1]["alert"]["status"] == "DELIVERED"
+
+
+def test_only_the_recipients_phone_confirms_and_only_a_push(env, monkeypatch):
+    db, _ = env
+    push = _dispatched_push(monkeypatch)
+    with pytest.raises(alert_service.AlertForbidden):
+        asyncio.run(alert_service.push_shown(push["id"], 99))
+    sms = next(a for a in db.tables["alert"] if a["alertType"] == "SMS")
+    with pytest.raises(alert_service.AlertError):
+        asyncio.run(alert_service.push_shown(sms["id"], 21))
+    with pytest.raises(alert_service.AlertNotFound):
+        asyncio.run(alert_service.push_shown(12345, 21))
 
 
 def test_failed_sms_still_delivers_push_and_dashboard(env, monkeypatch):

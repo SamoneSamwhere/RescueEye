@@ -50,7 +50,7 @@ export function CommandStaffMapPage() {
   const agencies = useMemo(() => nearby.data?.agencies ?? [], [nearby.data])
   const agencyPoints = useMemo(() => agencies.flatMap((a) => [...a.incidents, ...a.responders]), [agencies])
   const firstOpenIncident = useMemo(() => {
-    const open = markers.find((m): m is IncidentMapMarker => m.kind === 'INCIDENT' && m.status !== 'CLOSED')
+    const open = markers.find((m): m is IncidentMapMarker => m.kind === 'INCIDENT')
     return open ? open.location : null
   }, [markers])
   // The dashboard preview links here as ?marker=<id>, so a marker clicked
