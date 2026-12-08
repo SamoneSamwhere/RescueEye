@@ -83,7 +83,9 @@ def test_the_record_follows_a_casualty_that_stays_in_view(queue, quiet_hub, cloc
     assert (data["apiDetectionId"], data["confidence"]) == ("third", 0.8)
     assert row["detectedAt"] == data["detectedAt"] == "2026-12-07T10:00:06+00:00"
     assert data["firstDetectedAt"] == "2026-12-07T10:00:00+00:00"
-    assert data["location"] == {"lat": 10.3, "lng": 123.9}      # kept: this sighting had none
+    at = data["sourcePosition"]
+    assert (at["lat"], at["lng"]) == (10.3, 123.9)              # kept: this sighting had none
+    assert "location" not in data                               # where the drone was is not where the casualty is
     assert quiet_hub[-1][1]["detection"]["apiDetectionId"] == "third"
 
 

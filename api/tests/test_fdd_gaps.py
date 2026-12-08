@@ -146,7 +146,9 @@ def test_damage_is_saved_for_review_with_its_picture(damage, hub):
     rows = _pending(damage)
     assert len(rows) == 1 and rows[0]["data"]["category"] == "DAMAGE"
     assert rows[0]["data"]["sceneDamage"]["label"] == "fire_damage"
-    assert rows[0]["data"]["location"] == {"lat": 10.3, "lng": 123.9}
+    # The drone's position is kept as that, never as the damage's own.
+    assert "location" not in rows[0]["data"] and rows[0]["data"]["geolocationStatus"] == "UNLOCATED"
+    assert rows[0]["data"]["sourcePosition"] == {"lat": 10.3, "lng": 123.9, "source": "drone_gps", "accuracyM": 5.0}
     assert detection_store.get_snapshot(rid, "16") is not None
     assert detection_store.get_snapshot(rid, "17") is None          # another agency
     assert hub[-1][1]["type"] == "damage_detected"

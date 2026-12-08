@@ -1,13 +1,14 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, MapPinned } from 'lucide-react'
-import { Panel, EmptyState, PriorityBadge, DetectionStatusBadge, Badge } from '../ui'
+import { ArrowLeft, ArrowRight, MapPin, MapPinned } from 'lucide-react'
+import { Button, Panel, EmptyState, PriorityBadge, DetectionStatusBadge, Badge } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL, INCIDENT_PRIORITY_LABEL, INCIDENT_STATUS_LABEL } from '../../lib/labels'
 import type { IncidentPriority } from '../../types/incident'
 import { RESPONDER_STATUS_LABEL } from '../../lib/missionStatus'
-import { commandStaffIncidentDetailPath } from '../../routes/paths'
-import type { MapMarker } from './types'
+import { ROUTES, commandStaffIncidentDetailPath } from '../../routes/paths'
+import { GeolocationBadge } from '../detections/GeolocationBadge'
+import type { DetectionMapMarker, IncidentMapMarker, MapMarker } from './types'
 import type { MissionStatus } from '../../types/mission'
 
 interface DetailRowProps {
@@ -21,6 +22,51 @@ function DetailRow({ label, children }: DetailRowProps) {
       <span className="shrink-0 text-sm text-foreground-secondary">{label}</span>
       <span className="text-right text-sm text-foreground">{children}</span>
     </div>
+  )
+}
+
+interface DetectionRowsProps {
+  marker: IncidentMapMarker | DetectionMapMarker
+  onEditLocation?: (detectionId: string) => void
+}
+
+/** What the AI saw, where it is, and who says so. */
+function DetectionRows({ marker, onEditLocation }: DetectionRowsProps) {
+  const { detection, location } = marker
+  const closed = marker.kind === 'INCIDENT' && marker.status === 'CLOSED'
+  return (
+    <>
+      {detection ? (
+        <>
+          <DetailRow label="Detection ID">
+            <span className="break-all">{marker.detectionId}</span>
+          </DetailRow>
+          <DetailRow label="Confidence">{Math.round(detection.confidence * 100)}%</DetailRow>
+          <DetailRow label="Detected">{formatDateTime(detection.detectedAt)}</DetailRow>
+        </>
+      ) : null}
+      <DetailRow label="Latitude">{location.lat.toFixed(6)}</DetailRow>
+      <DetailRow label="Longitude">{location.lng.toFixed(6)}</DetailRow>
+      {detection ? (
+        <>
+          <DetailRow label="Location status">
+            <GeolocationBadge status={detection.geolocationStatus} />
+          </DetailRow>
+          {detection.assignedAt ? (
+            <DetailRow label="Assigned by">
+              {detection.assignedByName ?? 'Command Staff'}
+              <span className="block text-xs text-foreground-secondary">{formatDateTime(detection.assignedAt)}</span>
+            </DetailRow>
+          ) : null}
+          {onEditLocation && !closed ? (
+            <Button variant="outline" onClick={() => onEditLocation(marker.detectionId)}>
+              <MapPin className="size-4" />
+              Edit Location
+            </Button>
+          ) : null}
+        </>
+      ) : null}
+    </>
   )
 }
 
@@ -47,6 +93,8 @@ interface MarkerDetailPanelProps {
   showIncidentLink?: boolean
   /** Command Staff only: re-prioritise an open incident from the map. */
   onChangePriority?: (incidentId: string, priority: IncidentPriority) => void
+  /** Command Staff only: correct where a detection is. */
+  onEditLocation?: (detectionId: string) => void
   /** Shows a Back button and no card frame, for use inside another panel. */
   onBack?: () => void
 }
@@ -74,7 +122,13 @@ function Frame({ title, onBack, children }: { title: string; onBack?: () => void
   )
 }
 
-export function MarkerDetailPanel({ marker, showIncidentLink = true, onChangePriority, onBack }: MarkerDetailPanelProps) {
+export function MarkerDetailPanel({
+  marker,
+  showIncidentLink = true,
+  onChangePriority,
+  onEditLocation,
+  onBack,
+}: MarkerDetailPanelProps) {
   if (!marker) {
     return (
       <Frame onBack={onBack} title="Marker Details">
@@ -149,10 +203,8 @@ export function MarkerDetailPanel({ marker, showIncidentLink = true, onChangePri
               </select>
             </div>
           ) : null}
-          <DetailRow label="Location">
-            {marker.location.lat.toFixed(4)}, {marker.location.lng.toFixed(4)}
-          </DetailRow>
           <DetailRow label="Verified">{formatDateTime(marker.verifiedAt)}</DetailRow>
+          <DetectionRows marker={marker} onEditLocation={onEditLocation} />
           {showIncidentLink ? (
             <Link
               to={commandStaffIncidentDetailPath(marker.incidentId)}
@@ -179,15 +231,16 @@ export function MarkerDetailPanel({ marker, showIncidentLink = true, onChangePri
             <span className="text-sm font-medium text-foreground">{detectionTypeLabel}</span>
             <DetectionStatusBadge status={marker.validationStatus} />
           </div>
-          <DetailRow label="Confidence">{Math.round(marker.confidence * 100)}%</DetailRow>
-          <DetailRow label="Location">
-            {marker.location.lat.toFixed(4)}, {marker.location.lng.toFixed(4)}
-          </DetailRow>
-          <DetailRow label="Detected">{formatDateTime(marker.detectedAt)}</DetailRow>
+          <DetectionRows marker={marker} onEditLocation={onEditLocation} />
           {marker.validationStatus === 'PENDING' ? (
-            <p className="text-xs text-foreground-muted">
-              Not yet reviewed — review in Detection Review to confirm or reject.
-            </p>
+            <Link
+              to={ROUTES.commandStaffDetections}
+              state={{ selectDetectionId: marker.detectionId }}
+              className="flex items-center justify-center gap-1.5 rounded-md border border-accent bg-accent px-3 py-2 text-sm font-medium text-foreground-inverse hover:bg-accent-hover"
+            >
+              Review detection
+              <ArrowRight className="size-3.5" />
+            </Link>
           ) : null}
         </div>
       </Frame>

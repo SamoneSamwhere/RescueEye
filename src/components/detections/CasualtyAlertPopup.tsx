@@ -98,6 +98,10 @@ export function CasualtyAlertPopup() {
   )
 
   async function handleVerify(id: string) {
+    if (casualty && !casualty.location) {
+      navigate(ROUTES.commandStaffDetections, { state: { selectDetectionId: id, pinpoint: true } })
+      return
+    }
     setVerifying(true)
     try {
       await verifyDetection(id, 'MEDIUM', '')

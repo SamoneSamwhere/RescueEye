@@ -135,6 +135,7 @@ async def create_demo_casualty(
         snapshot=source.snapshot if source else None,
         location_source="simulated",
         location_accuracy_m=5.0,
+        subject_located=True,
         drone_id="demo",
         agency_id=str(user.agency_id) if user.agency_id is not None else None,
     ))

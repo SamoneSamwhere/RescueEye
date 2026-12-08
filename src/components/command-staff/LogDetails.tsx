@@ -51,8 +51,14 @@ export function LogDetails({ detection, incident, reviewerName, isLiveFeed }: Lo
           <Row label="Location">
             {detection.location
               ? `${detection.location.lat.toFixed(4)}, ${detection.location.lng.toFixed(4)}`
-              : 'Not known'}
+              : 'Unlocated'}
           </Row>
+          {detection.locationAssignedAt ? (
+            <Row label="Location assigned">
+              {detection.locationAssignedByName ? `${detection.locationAssignedByName}, ` : ''}
+              {formatDateTime(detection.locationAssignedAt)}
+            </Row>
+          ) : null}
           {detection.reviewedAt ? (
             <Row label="Reviewed">
               {reviewerName ? `${reviewerName}, ` : ''}

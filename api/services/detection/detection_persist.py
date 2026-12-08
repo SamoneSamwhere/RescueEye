@@ -27,6 +27,10 @@ and for merging by place or feed: ones left undecided for weeks used to fill the
 queue for good and hide every new casualty. They stay in Detection Review. Past that, new ones wait - logged - rather than flood the queue.
 A record a commander already verified or rejected is never reopened.
 
+A record's own location is where the casualty is, not where the drone was
+(services/detection/detection_location.py). One Command Staff pinpointed is kept
+through every later sighting.
+
 While a casualty stays in view its record follows it: at once for a surer
 sighting, otherwise every REFRESH_S.
 
@@ -44,6 +48,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from services.detection import detection_location as where
 from services.system import live_hub, supabase_db
 
 logger = logging.getLogger("rescueeye.detect_persist")
@@ -71,6 +76,7 @@ class _Pending:
     saved_at: float = 0.0           # monotonic
     first_detected_at: str | None = None
     position: dict = field(default_factory=dict)   # the record's location fields, kept if a later sighting has none
+    source_position: dict | None = None            # where the camera was, likewise
 
 
 # agency id -> {record id: what is known of that pending casualty}
@@ -127,15 +133,19 @@ def to_record(det: dict, result: dict, agency_id: str) -> tuple[dict, dict]:
         "casualtyScore": det.get("casualty_score"),
         "casualtyReasons": det.get("casualty_reasons"),
         "sceneDamage": {k: scene[k] for k in ("label", "confidence", "severity") if k in scene} if scene else None,
-        "locationSource": det.get("location_source"),
-        "locationAccuracyM": det.get("location_accuracy_m"),
         "foundBy": "server",
     }
-    if det.get("lat") is not None and det.get("lng") is not None:
-        detection["location"] = {"lat": det["lat"], "lng": det["lng"]}
+    where.place(detection, det.get("lat"), det.get("lng"), det.get("location_source"),
+                det.get("location_accuracy_m"), is_subject=bool(det.get("subject_located")))
     media = {"id": f"media-live-{agency_id}", "agencyId": str(agency_id), "sourceType": "LIVE_FEED",
              "url": "live://drone-feed", "capturedAt": detection["detectedAt"]}
     return detection, media
+
+
+def _source(feed) -> dict:
+    """Which feed, and so which drone, a detection was seen on."""
+    return {"feedId": feed.id, "feedLabel": getattr(feed, "label", None),
+            "droneId": getattr(feed, "drone_id", None) or getattr(feed, "media_drone_id", None)}
 
 
 async def _load(agency_id: str) -> dict[str, _Pending]:
@@ -143,14 +153,15 @@ async def _load(agency_id: str) -> dict[str, _Pending]:
         rows = await supabase_db.select("review_detection", agencyId=int(agency_id), validationStatus="PENDING")
         _pending[agency_id] = {}
         for r in rows:
-            data = r.get("data") or {}
+            data = where.read(r)
             if data.get("category") != "CASUALTY":
                 continue
-            loc = data.get("location") or {}
+            lat, lng = where.seen_from(data)
             _pending[agency_id][r["id"]] = _Pending(
-                confidence=float(data.get("confidence") or 0), lat=loc.get("lat"), lng=loc.get("lng"),
+                confidence=float(data.get("confidence") or 0), lat=lat, lng=lng,
                 seen_at=_wall_time(data.get("detectedAt") or r.get("detectedAt")),
-                first_detected_at=data.get("firstDetectedAt") or data.get("detectedAt"), position=_position(data))
+                first_detected_at=data.get("firstDetectedAt") or data.get("detectedAt"), position=where.fields(data),
+                source_position=data.get("sourcePosition"))
     return _pending[agency_id]
 
 
@@ -159,12 +170,6 @@ def _wall_time(iso: str | None) -> float:
         return datetime.fromisoformat((iso or "").replace("Z", "+00:00")).timestamp()
     except ValueError:
         return 0.0
-
-
-def _position(detection: dict) -> dict:
-    if not detection.get("location"):
-        return {}
-    return {k: detection.get(k) for k in ("location", "locationSource", "locationAccuracyM")}
 
 
 def _recent(pending: dict[str, _Pending]) -> dict[str, _Pending]:
@@ -219,6 +224,7 @@ async def consider(result: dict, feed) -> None:
 
 async def _one(det: dict, result: dict, feed, agency: str) -> None:
     detection, media = to_record(det, result, agency)
+    detection.update(_source(feed))
     key = detection["id"]
     if not agency.isdigit():
         # Demo agency: nothing is saved, but open screens still hear about it.
@@ -253,12 +259,13 @@ async def _one(det: dict, result: dict, feed, agency: str) -> None:
     await supabase_db.upsert("review_detection", {
         "id": rid, "agencyId": int(agency), "validationStatus": "PENDING",
         "detectedAt": detection["detectedAt"], "data": detection, "mediaAsset": media,
-        "updatedAt": datetime.now(timezone.utc).isoformat(),
+        "updatedAt": datetime.now(timezone.utc).isoformat(), **where.columns(detection),
     })
-    loc = detection.get("location") or {}
+    lat, lng = where.seen_from(detection)
     pending[rid] = _Pending(confidence=float(detection["confidence"] or 0), feed_id=feed.id, track_key=key,
-                            last_seen=now, lat=loc.get("lat"), lng=loc.get("lng"), seen_at=time.time(), saved_at=now,
-                            first_detected_at=detection["firstDetectedAt"], position=_position(detection))
+                            last_seen=now, lat=lat, lng=lng, seen_at=time.time(), saved_at=now,
+                            first_detected_at=detection["firstDetectedAt"], position=where.fields(detection),
+                            source_position=detection.get("sourcePosition"))
     logger.info(f"[detect-persist] agency {agency}: casualty {rid} queued for review "
                 f"({detection['confidence']:.0%}) from {feed.id}")
     await live_hub.broadcast({"type": "casualty_detected", "detection": detection}, agency)
@@ -268,20 +275,24 @@ async def _refresh(p: _Pending, rid: str, detection: dict, agency: str, now: flo
     """Brings a pending record up to its latest sighting."""
     detection["id"] = rid
     detection["firstDetectedAt"] = p.first_detected_at or detection["detectedAt"]
-    if not detection.get("location"):
+    if where.is_manual(p.position) or not detection.get("location"):
         detection.update(p.position)
+    if p.source_position and not detection.get("sourcePosition"):
+        detection["sourcePosition"] = p.source_position
     p.saved_at = now                     # before the write: a failing database is retried later, not every pass
     # Only while still pending: a commander may be deciding on it at this moment.
     saved = await supabase_db.update_if("review_detection", rid, {
         "detectedAt": detection["detectedAt"], "data": detection,
-        "updatedAt": datetime.now(timezone.utc).isoformat(),
+        "updatedAt": datetime.now(timezone.utc).isoformat(), **where.columns(detection),
     }, validationStatus="PENDING")
     if saved is None:
         reviewed(agency, rid)
         return
-    loc = detection.get("location") or {}
     p.confidence = float(detection["confidence"] or 0)
-    p.lat, p.lng, p.position = loc.get("lat"), loc.get("lng"), _position(detection)
+    if not where.is_manual(p.position):  # pinpointed while this was being saved: keep the pin
+        p.position = where.fields(detection)
+    p.lat, p.lng = where.seen_from(detection)
+    p.source_position = detection.get("sourcePosition")
     await live_hub.broadcast({"type": "casualty_detected", "detection": detection}, agency)
 
 
@@ -298,17 +309,26 @@ def reviewed(agency_id: str, record_id_: str) -> None:
         aliases.pop(k)
 
 
+def located(agency_id: str, record_id_: str, position: dict) -> None:
+    """Command Staff pinpointed this record: later sightings keep its location."""
+    for queue in (_pending, _damage_pending):
+        entry = queue.get(str(agency_id), {}).get(record_id_)
+        if entry is not None:
+            entry.position = position
+
+
 def screen_saved(agency_id: str, record_id_: str, detection: dict) -> None:
     """A screen saved a pending casualty itself (demo path, or an older client): track it too."""
     pending = _pending.get(str(agency_id))
     if pending is None or record_id_ in pending:
         return
-    loc = detection.get("location") or {}
+    lat, lng = where.seen_from(detection)
     pending[record_id_] = _Pending(confidence=float(detection.get("confidence") or 0),
-                                   lat=loc.get("lat"), lng=loc.get("lng"),
+                                   lat=lat, lng=lng,
                                    seen_at=_wall_time(detection.get("detectedAt")),
                                    first_detected_at=detection.get("firstDetectedAt") or detection.get("detectedAt"),
-                                   position=_position(detection))
+                                   position=where.fields(detection),
+                                   source_position=detection.get("sourcePosition"))
 
 
 # ── Damage ──────────────────────────────────────────────────────────────────
@@ -342,6 +362,7 @@ class _Damage:
     lat: float | None
     lng: float | None
     last_seen: float = 0.0
+    position: dict = field(default_factory=dict)   # set when Command Staff pinpointed it
 
 
 _damage_pending: dict[str, dict[str, _Damage]] = {}   # agency -> {record id: finding}
@@ -379,14 +400,14 @@ async def _load_damage(agency_id: str) -> dict[str, _Damage]:
         rows = await supabase_db.select("review_detection", agencyId=int(agency_id), validationStatus="PENDING")
         _damage_pending[agency_id] = {}
         for r in rows:
-            data = r.get("data") or {}
+            data = where.read(r)
             if data.get("category") != "DAMAGE":
                 continue
-            loc = data.get("location") or {}
+            lat, lng = where.seen_from(data)
             _damage_pending[agency_id][r["id"]] = _Damage(
                 label=(data.get("sceneDamage") or {}).get("label", ""),
                 confidence=float(data.get("confidence") or 0), feed_id=data.get("feedId"),
-                lat=loc.get("lat"), lng=loc.get("lng"))
+                lat=lat, lng=lng, position=where.fields(data))
     return _damage_pending[agency_id]
 
 
@@ -456,20 +477,20 @@ async def consider_damage(result: dict, feed, jpeg: bytes | None = None) -> str 
         "apiDetectionId": rid if jpeg else None,
         "sceneDamage": {"label": found["label"], "confidence": round(found["confidence"], 3),
                         "severity": found["severity"]},
-        "locationSource": source,
-        "locationAccuracyM": accuracy,
-        "feedId": feed.id,
+        **_source(feed),
         "foundBy": "server",
     }
-    if lat is not None and lng is not None:
-        detection["location"] = {"lat": lat, "lng": lng}
+    # The whole frame was judged, so nothing says where in it the damage is.
+    where.place(detection, lat, lng, source, accuracy, is_subject=False)
+    position = pending[rid].position if rid in pending else {}
+    detection.update(position)
     if jpeg:
         from services.detection import detection_store
         detection_store.add_frame(rid, jpeg, agency)
 
     is_new = rid not in pending
     pending[rid] = _Damage(label=found["label"], confidence=found["confidence"], feed_id=feed.id,
-                           lat=lat, lng=lng, last_seen=now)
+                           lat=lat, lng=lng, last_seen=now, position=position)
     if real:
         media = {"id": f"media-live-{agency}", "agencyId": agency, "sourceType": "LIVE_FEED",
                  "url": "live://drone-feed", "capturedAt": detected_at}

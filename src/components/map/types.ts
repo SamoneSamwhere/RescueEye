@@ -1,8 +1,17 @@
 import type { GeoPoint } from '../../types/geo'
 import type { IncidentPriority, IncidentStatus } from '../../types/incident'
-import type { DetectionCategory, DamageClassification, DetectionValidationStatus } from '../../types/detection'
+import type { DetectionCategory, DamageClassification, DetectionValidationStatus, GeolocationStatus } from '../../types/detection'
 import type { MissionStatus } from '../../types/mission'
 import type { UserAccountStatus } from '../../types/user'
+
+/** The AI detection behind a marker, and who says it is there. */
+export interface MarkerDetection {
+  confidence: number
+  detectedAt: string
+  geolocationStatus: GeolocationStatus
+  assignedByName?: string | null
+  assignedAt?: string | null
+}
 
 export interface IncidentMapMarker {
   kind: 'INCIDENT'
@@ -15,6 +24,8 @@ export interface IncidentMapMarker {
   detectionCategory: DetectionCategory
   damageClassification?: DamageClassification
   verifiedAt: string
+  /** Command Staff only, and absent for an incident whose detection was not kept. */
+  detection?: MarkerDetection
 }
 
 export interface DetectionMapMarker {
@@ -24,9 +35,8 @@ export interface DetectionMapMarker {
   detectionId: string
   category: DetectionCategory
   damageClassification?: DamageClassification
-  confidence: number
   validationStatus: DetectionValidationStatus
-  detectedAt: string
+  detection: MarkerDetection
 }
 
 export interface ResponderMapMarker {

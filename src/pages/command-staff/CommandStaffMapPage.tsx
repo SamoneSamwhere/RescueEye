@@ -12,6 +12,7 @@ import {
   hasActiveMarkerFilters,
 } from '../../components/map'
 import type { IncidentMapMarker, MapMarker, MarkerFilters } from '../../components/map'
+import { PinpointLocationModal } from '../../components/detections'
 import { useCommandStaffData, useDamageMapMarkers } from '../../features/command-staff'
 import { useToast } from '../../features/toast'
 import { cn } from '../../lib/cn'
@@ -33,7 +34,9 @@ export function CommandStaffMapPage() {
   const markers = useDamageMapMarkers()
   const [listOpen, setListOpen] = useState(true)
   const [tab, setTab] = useState<Tab>('incidents')
-  const { updateIncidentPriority } = useCommandStaffData()
+  const { detections, updateIncidentPriority } = useCommandStaffData()
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const editing = detections.find((d) => d.id === editingId)
   const toast = useToast()
   async function changePriority(incidentId: string, priority: IncidentPriority) {
     try {
@@ -202,6 +205,7 @@ export function CommandStaffMapPage() {
                 <MarkerDetailPanel
                   marker={detailMarker}
                   onChangePriority={changePriority}
+                  onEditLocation={setEditingId}
                   onBack={() => setSelectedId(null)}
                 />
               ) : null}
@@ -229,6 +233,7 @@ export function CommandStaffMapPage() {
           </GeoMapCanvas>
         </section>
       </div>
+      {editing ? <PinpointLocationModal detection={editing} onClose={() => setEditingId(null)} /> : null}
     </div>
   )
 }

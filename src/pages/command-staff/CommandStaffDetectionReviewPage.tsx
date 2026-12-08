@@ -1,14 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 import { PageHeader } from '../../components/layout'
 import { Reveal } from '../../components/landing/Reveal'
 import {
   DetectionQueueList,
   DetectionDetailPanel,
+  PinpointLocationModal,
   VerifyDispatchModal,
   RejectDetectionModal,
 } from '../../components/detections'
 import type { EnrichedDetection, VerifyDispatchSubmit } from '../../components/detections'
+import type { LocationFilter } from '../../components/detections/DetectionQueueList'
 import { useAuth } from '../../features/auth'
 import { useCommandStaffData } from '../../features/command-staff'
 import { useToast } from '../../features/toast'
@@ -48,9 +50,11 @@ export function CommandStaffDetectionReviewPage() {
   // Arriving from Live Monitoring's "Verify casualty": open on that detection.
   // It is VERIFIED by then, so the PENDING default would hide it from the queue.
   const location = useLocation()
-  const arrivedWith = (location.state as { selectDetectionId?: string } | null)?.selectDetectionId
+  const arrival = location.state as { selectDetectionId?: string; pinpoint?: boolean } | null
+  const arrivedWith = arrival?.selectDetectionId
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(arrivedWith ? 'ALL' : 'PENDING')
+  const [locationFilter, setLocationFilter] = useState<LocationFilter>('ALL')
   const [selectedId, setSelectedId] = useState<string | null>(() => {
     if (arrivedWith) return arrivedWith
     const pending = [...detections]
@@ -66,7 +70,9 @@ export function CommandStaffDetectionReviewPage() {
         .sort((a, b) => b.detectedAt.localeCompare(a.detectedAt))
         .map((detection) => ({
           ...detection,
-          sourceLabel: sourceLabelFor(detection.mediaAssetId, mediaAssets, mockDrones),
+          sourceLabel: detection.feedLabel
+            ? `Live Feed — ${detection.feedLabel}`
+            : sourceLabelFor(detection.mediaAssetId, mediaAssets, mockDrones),
         })),
     [detections, mediaAssets],
   )
@@ -96,7 +102,10 @@ export function CommandStaffDetectionReviewPage() {
   // form the incident's response team; alerting more later adds to it.
   // Both decisions happen in a window over the page, so the evidence stays put.
   const responderCandidates = useResponderCandidates(selectedDetection, session?.agencyId, incidents, missions)
-  const [dialog, setDialog] = useState<'verify' | 'dispatch' | 'reject' | null>(null)
+  // 'pinpoint-verify': an incident needs a place, so verifying an unlocated one asks for it first.
+  const [dialog, setDialog] = useState<'pinpoint' | 'pinpoint-verify' | 'verify' | 'dispatch' | 'reject' | null>(() =>
+    arrival?.pinpoint && detections.some((d) => d.id === arrivedWith && !hasLocation(d)) ? 'pinpoint-verify' : null,
+  )
   const toast = useToast()
   // The nearest team with someone available: verifying sends the casualty to it.
   // Teams form on their own from where responders are, so there is nothing to set up.
@@ -107,10 +116,6 @@ export function CommandStaffDetectionReviewPage() {
   )
   const addBackup = useAddBackup()
   const suggestedCount = assessment.data ? (assessment.data.responders === '4+' ? 4 : Number(assessment.data.responders)) : undefined
-
-  useEffect(() => {
-    setDialog(null)
-  }, [selectedId])
 
   const team = linkedIncident ? responseTeamFor(missions, linkedIncident.id) : null
   // Database responders are not in mockUsers; the candidate list carries their names.
@@ -139,12 +144,12 @@ export function CommandStaffDetectionReviewPage() {
     } — each mission starts as PENDING.`
   }
 
-  async function handleVerifySubmit({ priority, notes, responderIds, backupIds, location, damageLabel }: VerifyDispatchSubmit) {
+  async function handleVerifySubmit({ priority, notes, responderIds, backupIds, damageLabel }: VerifyDispatchSubmit) {
     if (!selectedDetection) return
     const detectionId = selectedDetection.id
     let incidentId: string | null
     try {
-      incidentId = await verifyDetection(detectionId, priority, notes, location, damageLabel)
+      incidentId = await verifyDetection(detectionId, priority, notes, damageLabel)
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : 'The incident could not be saved. The detection is still pending.',
@@ -196,7 +201,12 @@ export function CommandStaffDetectionReviewPage() {
             reviewerName={reviewerName}
             linkedIncident={linkedIncident}
             teamMemberNames={teamMemberNames}
-            onOpenVerify={() => setDialog('verify')}
+            onOpenPinpoint={
+              selectedDetection && selectedDetection.validationStatus !== 'REJECTED' && linkedIncident?.status !== 'CLOSED'
+                ? () => setDialog('pinpoint')
+                : undefined
+            }
+            onOpenVerify={() => setDialog(selectedDetection && hasLocation(selectedDetection) ? 'verify' : 'pinpoint-verify')}
             onOpenReject={() => setDialog('reject')}
             onOpenDispatch={
               selectedDetection?.category === 'CASUALTY' && linkedIncident && linkedIncident.status !== 'CLOSED'
@@ -210,6 +220,8 @@ export function CommandStaffDetectionReviewPage() {
             statusFilter={statusFilter}
             onSelect={setSelectedId}
             onStatusFilterChange={setStatusFilter}
+            locationFilter={locationFilter}
+            onLocationFilterChange={setLocationFilter}
           />
         </Reveal>
       </div>
@@ -227,11 +239,18 @@ export function CommandStaffDetectionReviewPage() {
           otherTeamMemberIds={membersOfOtherTeams(allTeams, myTeam?.id)}
           candidates={responderCandidates}
           hasTeam={teamMemberNames.length > 0}
-          needsLocation={!hasLocation(selectedDetection)}
           aiDamageLabel={
             selectedDetection.category === 'DAMAGE' ? (selectedDetection.sceneDamage?.label ?? 'structural_damage') : undefined
           }
           onSubmit={dialog === 'verify' ? handleVerifySubmit : handleDispatchSubmit}
+        />
+      ) : null}
+
+      {selectedDetection && (dialog === 'pinpoint' || dialog === 'pinpoint-verify') ? (
+        <PinpointLocationModal
+          detection={selectedDetection}
+          onClose={() => setDialog(null)}
+          onSaved={() => setDialog(dialog === 'pinpoint-verify' ? 'verify' : null)}
         />
       ) : null}
 

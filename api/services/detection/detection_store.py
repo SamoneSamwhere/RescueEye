@@ -55,6 +55,8 @@ class StoredDetection:
     # off it may be, so the map can draw the uncertainty instead of a false pin.
     location_source: str | None = None
     location_accuracy_m: float | None = None
+    # True when lat/lng is where the subject is; False when it is only where the drone was.
+    subject_located: bool = False
     drone_id: str | None = None
     # The agency whose feed or browser produced it. Only that agency reads it back.
     agency_id: str | None = None
@@ -129,6 +131,7 @@ def add_detections(detections: list[dict], inference_time_ms: float,
                 scene=scene_fields,
                 location_source=det.get("location_source"),
                 location_accuracy_m=det.get("location_accuracy_m"),
+                subject_located=bool(det.get("subject_located")),
                 drone_id=det.get("drone_id"),
                 agency_id=str(agency_id) if agency_id is not None else None,
             )
@@ -166,6 +169,7 @@ def get_recent(limit: int = 20, agency_id: str | None = None, *, all_agencies: b
             "scene": d.scene,
             "location_source": d.location_source,
             "location_accuracy_m": d.location_accuracy_m,
+            "subject_located": d.subject_located,
             "drone_id": d.drone_id,
         }
         for d in reversed(items)

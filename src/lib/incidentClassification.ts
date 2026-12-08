@@ -47,3 +47,6 @@ export function alertLabelFor(detection: Detection): string {
 export function isDbId(id: string | undefined | null): boolean {
   return !!id && /^\d+$/.test(id)
 }
+
+/** The stand-in detection for an incident loaded from the database (hooks/useDbIncidentHydration.ts). */
+export const dbIncidentDetectionId = (incidentId: number | string) => `db-incident-${incidentId}`

@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import type { MapMarker, IncidentMapMarker } from '../../components/map'
+import type { MarkerDetection } from '../../components/map/types'
 import { getAgencyResponders } from '../../db/incidents'
-import { isDbId } from '../../lib/incidentClassification'
+import { dbIncidentDetectionId, isDbId } from '../../lib/incidentClassification'
+import { geolocationStatusOf } from '../../lib/detectionLocation'
 import { useAuth } from '../auth'
 import { mockUsers } from '../../data/mockUsers'
 import { MAP_VISIBLE_MISSION_STATUSES } from '../../lib/missionStatus'
@@ -10,6 +12,17 @@ import { useCommandStaffData } from './CommandStaffDataProvider'
 import { useLiveUpdates } from '../../state/LiveUpdatesStore'
 import { droneMarker, useDronePositions } from '../media/useDronePositions'
 import { hasLocation, incidentDetection } from '../../types/detection'
+import type { Detection } from '../../types/detection'
+
+function markerDetection(detection: Detection): MarkerDetection {
+  return {
+    confidence: detection.confidence,
+    detectedAt: detection.detectedAt,
+    geolocationStatus: geolocationStatusOf(detection),
+    assignedByName: detection.locationAssignedByName,
+    assignedAt: detection.locationAssignedAt,
+  }
+}
 
 /**
  * Every marker on the Command Staff Damage Map.
@@ -49,14 +62,15 @@ export function useDamageMapMarkers(): MapMarker[] {
           detectionCategory: detection.category,
           damageClassification: detection.damageClassification,
           verifiedAt: incident.verifiedAt,
+          // An incident rebuilt from the database has a stand-in, which says nothing about what the AI saw.
+          detection: detection.id === dbIncidentDetectionId(incident.id) ? undefined : markerDetection(detection),
         }
       })
       .filter((m): m is IncidentMapMarker => m !== null)
 
-    // Only Command Staff-verified casualties are mapped. A PENDING detection is
-    // raw AI output that nobody has confirmed, and a REJECTED one was actively
-    // dismissed — plotting either would send responders to a location no human
-    // has stood behind.
+    // Only detections a person has stood behind are mapped: verified ones, and
+    // pending ones Command Staff have pinpointed themselves. Any other PENDING
+    // detection is raw AI output, and a REJECTED one was actively dismissed.
     //
     // Verifying a detection also opens an Incident at the same coordinate (see
     // verifyDetection), so a verified detection that already has an incident
@@ -67,7 +81,11 @@ export function useDamageMapMarkers(): MapMarker[] {
       incidentMarkers.map((marker) => (marker as IncidentMapMarker).detectionId),
     )
     const detectionMarkers: MapMarker[] = detections
-      .filter((detection) => detection.validationStatus === 'VERIFIED')
+      .filter(
+        (detection) =>
+          detection.validationStatus === 'VERIFIED' ||
+          (detection.validationStatus === 'PENDING' && detection.geolocationStatus === 'MANUALLY_ASSIGNED'),
+      )
       .filter(hasLocation)
       .filter((detection) => !mappedDetectionIds.has(detection.id))
       .map((detection) => ({
@@ -77,9 +95,8 @@ export function useDamageMapMarkers(): MapMarker[] {
         detectionId: detection.id,
         category: detection.category,
         damageClassification: detection.damageClassification,
-        confidence: detection.confidence,
         validationStatus: detection.validationStatus,
-        detectedAt: detection.detectedAt,
+        detection: markerDetection(detection),
       }))
 
     // A responder's live GPS (pushed over WebSocket from their device) wins over

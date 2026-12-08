@@ -2,7 +2,7 @@ import { useEffect, useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { getDamageIncidents, getIncidentsByIds } from '../db/incidents'
 import type { IncidentRow } from '../db/incidents'
-import { detectionCategoryFor, isDbId } from '../lib/incidentClassification'
+import { dbIncidentDetectionId, detectionCategoryFor, isDbId } from '../lib/incidentClassification'
 import { useIncidentStore } from '../state/IncidentStore'
 import { useDetectionStore } from '../state/DetectionStore'
 import type { Incident, IncidentStatus } from '../types/incident'
@@ -60,7 +60,7 @@ export function useDbIncidentHydration(missions: Mission[], damageAgencyId?: str
       const incidentId = String(row.id)
       if (knownIncidents.has(incidentId)) continue
       knownIncidents.add(incidentId)
-      const detectionId = `db-incident-${row.id}`
+      const detectionId = dbIncidentDetectionId(row.id)
       if (!knownDetections.has(detectionId)) {
         const detection: Detection = {
           id: detectionId,

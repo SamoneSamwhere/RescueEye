@@ -1,8 +1,6 @@
 import { useState } from 'react'
 import { CheckCircle2, ChevronDown, ShieldCheck, Send, UsersRound } from 'lucide-react'
-import { Modal, Button, Field, Input } from '../ui'
-import { useFieldErrors } from '../../hooks/useFieldErrors'
-import type { FieldErrors } from '../../hooks/useFieldErrors'
+import { Modal, Button } from '../ui'
 import { cn } from '../../lib/cn'
 import { INCIDENT_PRIORITY_LABEL, SCENE_DAMAGE_LABEL } from '../../lib/labels'
 import type { SceneDamageLabel } from '../../types/detection'
@@ -33,8 +31,6 @@ export interface VerifyDispatchSubmit {
   responderIds: string[]
   /** Of those, the ones who are not on the commander's team yet: they join it as backup. */
   backupIds: string[]
-  /** Entered here when the detection has no position of its own. */
-  location?: { lat: number; lng: number }
   /** Damage only: the type the reviewer confirmed (may differ from the AI's). */
   damageLabel?: SceneDamageLabel
 }
@@ -70,8 +66,6 @@ interface VerifyDispatchModalProps {
   candidates: ResponderCandidate[]
   /** True once the incident already has a response team — new picks join it. */
   hasTeam: boolean
-  /** The detection has no position (the drone sent no GPS): ask where the casualty is. */
-  needsLocation?: boolean
   /**
    * Damage only: what the classifier called it. Shows the damage-type choice, set to this, and no
    * responders: damage is verified and prioritised, only casualties are dispatched to.
@@ -100,19 +94,12 @@ export function VerifyDispatchModal({
   otherTeamMemberIds,
   candidates,
   hasTeam,
-  needsLocation = false,
   aiDamageLabel,
   onSubmit,
 }: VerifyDispatchModalProps) {
   const [damageLabel, setDamageLabel] = useState<SceneDamageLabel>(
     aiDamageLabel && aiDamageLabel !== 'no_damage' ? aiDamageLabel : 'structural_damage',
   )
-  const [latText, setLatText] = useState('')
-  const [lngText, setLngText] = useState('')
-  const lat = Number(latText)
-  const lng = Number(lngText)
-  const { errors, showErrors, clearOnChange } = useFieldErrors()
-  const askLocation = needsLocation && mode === 'verify'
   const [priority, setPriority] = useState<IncidentPriority>(suggestedPriority)
   const [notes, setNotes] = useState('')
   // With a team, its available members are already chosen, plus the nearest
@@ -138,12 +125,6 @@ export function VerifyDispatchModal({
   }
 
   function submit() {
-    const problems: FieldErrors = {}
-    if (askLocation) {
-      if (!latText.trim() || !(Math.abs(lat) <= 90)) problems['verify-lat'] = 'Enter a number from -90 to 90.'
-      if (!lngText.trim() || !(Math.abs(lng) <= 180)) problems['verify-lng'] = 'Enter a number from -180 to 180.'
-    }
-    if (showErrors(problems)) return
     const responderIds = isDamage
       ? []
       : candidates.filter((c) => c.isAvailable && selectedIds.includes(c.id)).map((c) => c.id)
@@ -152,7 +133,6 @@ export function VerifyDispatchModal({
       notes,
       responderIds,
       backupIds: myTeam ? responderIds.filter((id) => !myTeam.memberIds.includes(id)) : [],
-      location: askLocation ? { lat, lng } : undefined,
       damageLabel: aiDamageLabel && mode === 'verify' ? damageLabel : undefined,
     })
   }
@@ -183,7 +163,7 @@ export function VerifyDispatchModal({
         </>
       }
     >
-      <div className="flex flex-col gap-3" onChange={clearOnChange}>
+      <div className="flex flex-col gap-3">
         {isVerify ? (
           <section className="shrink-0 overflow-hidden rounded-md border border-accent-border bg-surface">
             <header className="flex items-center gap-2 border-b border-accent-border bg-accent-subtle px-4 py-2.5 text-sm font-semibold text-accent">
@@ -204,38 +184,6 @@ export function VerifyDispatchModal({
                   className="w-full resize-none rounded-md border border-border-strong bg-surface-secondary px-3 py-2 text-sm text-foreground placeholder:text-foreground-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                 />
               </div>
-
-              {askLocation ? (
-                <fieldset>
-                  <legend className="mb-1 text-sm font-medium text-foreground">Where is the {isDamage ? 'damage' : 'casualty'}?</legend>
-                  <p className="mb-1.5 text-xs text-foreground-secondary">
-                    The drone sent no GPS for this detection. Enter the location (from the pilot, radio, or the map) to
-                    create the incident.
-                  </p>
-                  <div className="grid grid-cols-2 gap-2">
-                    <Field label="Latitude" htmlFor="verify-lat" error={errors['verify-lat']}>
-                      <Input
-                        id="verify-lat"
-                        invalid={!!errors['verify-lat']}
-                        inputMode="decimal"
-                        placeholder="e.g. 10.3157"
-                        value={latText}
-                        onChange={(event) => setLatText(event.target.value)}
-                      />
-                    </Field>
-                    <Field label="Longitude" htmlFor="verify-lng" error={errors['verify-lng']}>
-                      <Input
-                        id="verify-lng"
-                        invalid={!!errors['verify-lng']}
-                        inputMode="decimal"
-                        placeholder="e.g. 123.8854"
-                        value={lngText}
-                        onChange={(event) => setLngText(event.target.value)}
-                      />
-                    </Field>
-                  </div>
-                </fieldset>
-              ) : null}
 
               {aiDamageLabel ? (
                 <fieldset>

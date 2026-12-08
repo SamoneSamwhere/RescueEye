@@ -85,7 +85,7 @@ const COMMAND_STAFF: RoleHelp = {
       icon: ScanSearch,
       steps: [
         'Open Detection Review and pick one from the queue.',
-        'Check the photo and location.',
+        'Check the photo. If it says Unlocated, press Pinpoint Location, click the map where it is, and confirm.',
         'Casualty: press Verify & Dispatch to alert the nearest team.',
         'Damage: press Verify Damage. No one is dispatched.',
         'Wrong: press Reject and say why.',
@@ -113,7 +113,8 @@ const COMMAND_STAFF: RoleHelp = {
       title: 'Read the Damage Map',
       icon: Map,
       steps: [
-        'Red: incidents. Yellow: verified detections.',
+        'Red: incidents. Yellow: detections.',
+        'Circle with a person: casualty. Square with a warning sign: damage.',
         'Light blue: your responders. Purple: drones.',
         'Click a numbered bubble to split it up.',
       ],
@@ -122,7 +123,7 @@ const COMMAND_STAFF: RoleHelp = {
   problems: [
     { term: 'Stream unavailable', meaning: 'Check that the phone is streaming on the same Wi-Fi, then press Retry stream.' },
     { term: 'No boxes on the video', meaning: 'Check that AI detection is on. An empty scene shows no boxes.' },
-    { term: 'A detection has no location', meaning: 'Ask the pilot to press “I’m flying it” in the Field Responder app.' },
+    { term: 'A detection has no location', meaning: 'DJI Fly sends no GPS. Open it in Detection Review and press Pinpoint Location.' },
     { term: 'People walking are flagged', meaning: 'Reject them. It can happen for a few seconds after the camera tilts.' },
     { term: 'Upload refused', meaning: 'The video was filmed too far from the incident or has no GPS. Try adding its DJI .SRT file.' },
   ],

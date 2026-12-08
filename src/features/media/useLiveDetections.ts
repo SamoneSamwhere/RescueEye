@@ -11,20 +11,22 @@
  *  - Ingested detections arrive as **PENDING**. A detection is a suggestion,
  *    not an operational fact (see types/detection.ts), and the map only plots
  *    what Command Staff has verified. Auto-verifying would defeat both.
- *  - Their location is the **drone's position** at the moment of the frame,
- *    which is what the API already stamps on every detection in a frame.
+ *  - The drone's position is never taken for the casualty's. It is kept as
+ *    `sourcePosition`, and Command Staff pinpoint the casualty on the map.
  */
 import { useEffect, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { api, apiUrl } from '../../lib/apiClient'
 import { withToken } from '../../lib/sessionToken'
 import { distanceKm } from '../../lib/geo'
+import { mergedLocation } from '../../lib/detectionLocation'
 import type {
   BoundingBox,
   DamageClassification,
   Detection,
   DetectionCategory,
   SceneDamage,
+  SourcePosition,
 } from '../../types/detection'
 
 /** One detection as the API stores it — pixel bbox, drone lat/lng. */
@@ -38,8 +40,11 @@ export interface ApiDetection {
   lat: number | null
   lng: number | null
   /** drone_gps | pilot | simulated; null when the position is unknown. */
-  location_source?: Detection['locationSource'] | null
+  location_source?: SourcePosition['source']
   location_accuracy_m?: number | null
+  /** True when lat/lng is where the subject is, not only where the drone was. */
+  subject_located?: boolean
+  drone_id?: string | null
   inference_time_ms: number
   frame_width: number
   frame_height: number
@@ -133,9 +138,8 @@ export function toDetection(d: ApiDetection, mediaAssetId: string): Detection {
     damageClassification: category === 'DAMAGE' ? DAMAGE_BY_CLASS[d.class] : undefined,
     confidence: d.confidence,
     boundingBox: toPercentBox(d),
-    // No position (DJI Fly sends no GPS): still raised for review, never at a
-    // made-up point. It cannot be verified into an incident until it has one.
-    location: d.lat !== null && d.lng !== null ? { lat: d.lat, lng: d.lng } : undefined,
+    ...positionOf(d),
+    droneId: d.drone_id,
     detectedAt: d.timestamp,
     validationStatus: 'PENDING',
     snapshotUrl: d.has_snapshot ? detectionSnapshotUrl(d.id) : undefined,
@@ -143,9 +147,29 @@ export function toDetection(d: ApiDetection, mediaAssetId: string): Detection {
     casualtyScore: d.casualty_score,
     casualtyReasons: d.casualty_reasons,
     sceneDamage: d.scene ?? undefined,
-    locationSource: d.location_source ?? undefined,
-    locationAccuracyM: d.location_accuracy_m ?? undefined,
   }
+}
+
+/** The same rule as the API's detection_location.place: the camera's position is only a hint. */
+function positionOf(d: ApiDetection): Partial<Detection> {
+  if (d.lat === null || d.lng === null) return { geolocationStatus: 'UNLOCATED' }
+  const at = { lat: d.lat, lng: d.lng }
+  return d.subject_located
+    ? {
+        geolocationStatus: 'AUTO_LOCATED',
+        location: at,
+        locationSource: d.location_source ?? undefined,
+        locationAccuracyM: d.location_accuracy_m,
+      }
+    : {
+        geolocationStatus: 'UNLOCATED',
+        sourcePosition: { ...at, source: d.location_source, accuracyM: d.location_accuracy_m },
+      }
+}
+
+/** What two sightings are compared by. A manual pin says nothing about where a camera was. */
+function seenFrom(d: Detection) {
+  return d.sourcePosition ?? (d.geolocationStatus === 'MANUALLY_ASSIGNED' ? undefined : d.location)
 }
 
 interface UseLiveDetectionsOptions {
@@ -207,14 +231,15 @@ const SAME_CASUALTY_RADIUS_KM = 0.12
 const MAX_PENDING_CASUALTIES = 3
 
 function isSameCasualty(a: Detection, b: Detection): boolean {
+  const [from, to] = [seenFrom(a), seenFrom(b)]
   return (
     a.category === 'CASUALTY' &&
     b.category === 'CASUALTY' &&
     // Without positions, distance says nothing: subjects are told apart by
     // their tracker id instead (the record id), so never merge them here.
-    !!a.location &&
-    !!b.location &&
-    distanceKm(a.location, b.location) <= SAME_CASUALTY_RADIUS_KM
+    !!from &&
+    !!to &&
+    distanceKm(from, to) <= SAME_CASUALTY_RADIUS_KM
   )
 }
 
@@ -307,7 +332,7 @@ export function useLiveDetections({
         patch(already.id, {
           confidence: next.confidence,
           boundingBox: next.boundingBox,
-          location: next.location ?? already.location,
+          ...mergedLocation(already, next),
           detectedAt: next.detectedAt,
           snapshotUrl: next.snapshotUrl,
           apiDetectionId: next.apiDetectionId,
@@ -319,8 +344,6 @@ export function useLiveDetections({
           casualtyReasons: next.casualtyReasons,
           // The scene travels with the frame it was judged on, for the same reason.
           sceneDamage: next.sceneDamage,
-          locationSource: next.locationSource,
-          locationAccuracyM: next.locationAccuracyM,
         })
       }
     }

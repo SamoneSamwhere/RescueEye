@@ -5,6 +5,10 @@ import { notifySessionExpired, withToken } from '../lib/sessionToken'
 import { useAuth } from '../features/auth'
 import { useQueryClient } from '@tanstack/react-query'
 import { useMissionStore } from './MissionStore'
+import { useDetectionStore } from './DetectionStore'
+import { getIncidentsByIds } from '../db/incidents'
+import { dbIncidentDetectionId, isDbId } from '../lib/incidentClassification'
+import { ACTIVE_MISSION_STATUSES } from '../lib/missionStatus'
 import { upsertAlert } from '../features/alerts'
 import type { AlertRecord } from '../features/alerts'
 import type { Mission } from '../types/mission'
@@ -30,6 +34,8 @@ type LiveMessage =
   | { type: 'system_health'; issues: ServerIssue[] }
   | { type: 'casualty_detected'; detection: Detection }
   | { type: 'damage_detected'; detection: Detection }
+  | { type: 'detection_located'; detectionId: string; position: Partial<Detection> }
+  | { type: 'incident_updated'; incidentId: string; lat?: number; lng?: number }
 
 /** A problem the server reports on its own (api/services/system/health_monitor.py). */
 export interface ServerIssue {
@@ -102,8 +108,11 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
   const casualtyListeners = useRef(new Set<(detection: Detection) => void>())
 
   const applyMission = useRef(applyRemoteMission)
+  const { updateDetection } = useDetectionStore()
+  const patchDetection = useRef(updateDetection)
   useEffect(() => {
     applyMission.current = applyRemoteMission
+    patchDetection.current = updateDetection
   })
 
   // Agency Admins need it too: the missions in Mission History only arrive over this socket.
@@ -117,10 +126,27 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     let attempt = 0
     let stopped = false
 
+    /** A responder's device knows an incident's place from its own copy; keep that copy right. */
+    function moveIncident(incidentId: string, lat: number, lng: number) {
+      patchDetection.current(dbIncidentDetectionId(incidentId), { location: { lat, lng } })
+    }
+
+    /** A location corrected while this device was offline was never pushed to it. */
+    async function recheckIncidents(missions: Mission[]) {
+      const active = missions.filter((m) => ACTIVE_MISSION_STATUSES.has(m.status) && isDbId(m.incidentId))
+      try {
+        const rows = await getIncidentsByIds([...new Set(active.map((m) => Number(m.incidentId)))])
+        if (!stopped) rows.forEach((row) => moveIncident(String(row.id), row.lat, row.lng))
+      } catch {
+        // Still offline: the next reconnect tries again.
+      }
+    }
+
     function handle(message: LiveMessage) {
       if (message.type === 'snapshot') {
         setPositions(Object.fromEntries(message.responders.map((r) => [r.id, r])))
         message.missions.forEach((m) => applyMission.current(m))
+        void recheckIncidents(message.missions)
       } else if (message.type === 'responder_location') {
         setPositions((prev) => ({ ...prev, [message.responder.id]: message.responder }))
       } else if (message.type === 'mission') {
@@ -152,6 +178,10 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
         ])
       } else if (message.type === 'system_health') {
         setIssues(message.issues)
+      } else if (message.type === 'detection_located') {
+        patchDetection.current(message.detectionId, message.position)
+      } else if (message.type === 'incident_updated') {
+        if (message.lat != null && message.lng != null) moveIncident(message.incidentId, message.lat, message.lng)
       } else if (message.type === 'casualty_detected' || message.type === 'damage_detected') {
         casualtyListeners.current.forEach((listener) => listener(message.detection))
       }
