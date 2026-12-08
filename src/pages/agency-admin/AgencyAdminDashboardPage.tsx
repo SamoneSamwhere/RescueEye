@@ -82,9 +82,9 @@ export function AgencyAdminDashboardPage() {
                 ]}
               />
             </Panel>
-            <Panel title="Staff by Role">
+            <Panel title="Personnel by Role">
               <DonutBreakdown
-                centerLabel="Staff"
+                centerLabel="Personnel"
                 size={120}
                 segments={[
                   { label: 'Field Responders', value: responderCount, tone: 'info' },
@@ -108,7 +108,7 @@ export function AgencyAdminDashboardPage() {
 
         <Reveal delayMs={100}>
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Panel title="Staff Added by Month" className="lg:col-span-2">
+            <Panel title="Personnel Added by Month" className="lg:col-span-2">
               <ColumnChart data={staffByMonth} series={STAFF_SERIES} unit="added" />
             </Panel>
             <Panel title="Teams by Incident Priority">

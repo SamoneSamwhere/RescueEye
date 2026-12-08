@@ -1,5 +1,4 @@
-export { PersonnelInfoStep } from './PersonnelInfoStep'
-export { RoleStep } from './RoleStep'
+export { PersonnelIdCard } from './PersonnelIdCard'
 export { AccountDetailsStep } from './AccountDetailsStep'
 export { ReviewStep } from './ReviewStep'
 export { ROLE_OPTIONS } from './types'

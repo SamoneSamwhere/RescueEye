@@ -14,7 +14,7 @@ type DisplayUser = Pick<User, 'id' | 'name' | 'email' | 'phone' | 'role' | 'acco
 interface UserStatusTableProps {
   users: DisplayUser[]
   onSetStatus: (userId: string, status: UserAccountStatus) => Promise<boolean>
-  /** Briefly highlights one row — e.g. a user just created from the Add Staff wizard. */
+  /** Briefly highlights one row — e.g. a user just created from Add Personnel. */
   highlightUserId?: string
 }
 
@@ -31,7 +31,7 @@ export function UserStatusTable({ users, onSetStatus, highlightUserId }: UserSta
   }
 
   if (users.length === 0) {
-    return <EmptyState icon={Users} title="No staff yet" description="Use the Add button to create your first account." />
+    return <EmptyState icon={Users} title="No personnel yet" description="Press Add Personnel to create the first account." />
   }
 
   return (

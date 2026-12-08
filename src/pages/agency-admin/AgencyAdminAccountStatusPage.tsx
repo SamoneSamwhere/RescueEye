@@ -4,7 +4,7 @@ import { Search, UserPlus } from 'lucide-react'
 import { PageHeader } from '../../components/layout'
 import { Reveal } from '../../components/landing/Reveal'
 import { Button, Input, Panel } from '../../components/ui'
-import { AddStaffModal, UserStatusTable } from '../../components/agency-admin'
+import { AddPersonnelModal, UserStatusTable } from '../../components/agency-admin'
 import { useAgencyAdminData } from '../../features/agency-admin'
 import type { UserRole } from '../../types/user'
 
@@ -15,16 +15,16 @@ const selectClasses =
   'h-9 rounded-md border border-border-strong bg-surface px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus'
 
 /**
- * Manage Personnel / Staff — the one place an Agency Admin sees everyone in
- * their organization: add staff, and activate or deactivate accounts.
+ * Manage Personnel — the one place an Agency Admin sees everyone in
+ * their organization: add people, and activate or deactivate accounts.
  * Response teams are not managed here — Command Staff form them at dispatch.
  */
 export function AgencyAdminAccountStatusPage() {
   const { agencyUsers, setUserStatus } = useAgencyAdminData()
   const location = useLocation()
-  const navState = location.state as { highlightUserId?: string; addStaff?: boolean } | null
+  const navState = location.state as { highlightUserId?: string; addPersonnel?: boolean } | null
   const [highlightUserId, setHighlightUserId] = useState<string | undefined>(navState?.highlightUserId)
-  const [addStaffOpen, setAddStaffOpen] = useState(navState?.addStaff ?? false)
+  const [addPersonnelOpen, setAddPersonnelOpen] = useState(navState?.addPersonnel ?? false)
   const [query, setQuery] = useState('')
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('ALL')
   const [sortOrder, setSortOrder] = useState<SortOrder>('RECENT')
@@ -59,8 +59,8 @@ export function AgencyAdminAccountStatusPage() {
   return (
     <>
       <PageHeader
-        title="Manage Personnel / Staff"
-        description="Add staff, and activate or deactivate your Command Staff and Field Responder accounts."
+        title="Manage Personnel"
+        description="Add personnel, and activate or deactivate your Command Staff and Field Responder accounts."
       />
 
       <div className="flex flex-col gap-4 px-4 py-4">
@@ -68,9 +68,9 @@ export function AgencyAdminAccountStatusPage() {
           <Panel
             title={`Personnel (${visibleUsers.length})`}
             actions={
-              <Button size="sm" onClick={() => setAddStaffOpen(true)}>
+              <Button size="sm" onClick={() => setAddPersonnelOpen(true)}>
                 <UserPlus className="size-3.5" />
-                Add
+                Add Personnel
               </Button>
             }
           >
@@ -113,7 +113,7 @@ export function AgencyAdminAccountStatusPage() {
         </Reveal>
       </div>
 
-      <AddStaffModal open={addStaffOpen} onClose={() => setAddStaffOpen(false)} onCreated={handleCreated} />
+      <AddPersonnelModal open={addPersonnelOpen} onClose={() => setAddPersonnelOpen(false)} onCreated={handleCreated} />
     </>
   )
 }

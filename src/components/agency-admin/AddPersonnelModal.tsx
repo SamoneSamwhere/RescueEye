@@ -2,8 +2,9 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { Loader2, UserPlus } from 'lucide-react'
 import { Button, FormError, Modal } from '../ui'
-import { PersonnelInfoStep, RoleStep, AccountDetailsStep, ROLE_OPTIONS } from './user-creation'
+import { PersonnelIdCard, AccountDetailsStep, ROLE_OPTIONS } from './user-creation'
 import type { PersonnelInfoValues, AccountValues } from './user-creation'
+import { useAuth } from '../../features/auth'
 import { useAgencyAdminData } from '../../features/agency-admin'
 import type { CreatableUserRole } from '../../features/agency-admin'
 import { useToast } from '../../features/toast'
@@ -24,7 +25,7 @@ function validate(personnel: PersonnelInfoValues, role: CreatableUserRole | null
   if (!EMAIL_PATTERN.test(personnel.email.trim())) errors['personnel-email'] = 'Enter a valid email address.'
   const phone = parsePhPhone(personnel.phone, ['mobile'])
   if (!phone.ok) errors['personnel-phone'] = personnel.phone.trim() ? phone.error : 'Enter their mobile number.'
-  if (!role) errors['staff-role'] = 'Choose a role.'
+  if (!role) errors['personnel-role'] = 'Choose a role.'
   const weak = passwordProblem(account.password, personnel.email)
   if (weak) errors['account-password'] = account.password ? weak : 'Set a password.'
   if (!account.confirmPassword) errors['account-confirm-password'] = 'Type the password again.'
@@ -32,7 +33,7 @@ function validate(personnel: PersonnelInfoValues, role: CreatableUserRole | null
   return errors
 }
 
-interface AddStaffModalProps {
+interface AddPersonnelModalProps {
   open: boolean
   onClose: () => void
   /** Called with the new account's id once it exists, so the list can show it. */
@@ -40,11 +41,12 @@ interface AddStaffModalProps {
 }
 
 /**
- * Add Staff in one dialog: personnel details, role and password in a single
- * scrolling form. Creating the account closes it straight away - the new
+ * Add Personnel in one dialog: an ID card to fill in, and their password under
+ * it. Creating the account closes it straight away - the new
  * person appears at the top of the personnel list, highlighted.
  */
-export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) {
+export function AddPersonnelModal({ open, onClose, onCreated }: AddPersonnelModalProps) {
+  const { session } = useAuth()
   const { createUser } = useAgencyAdminData()
   const toast = useToast()
   const [personnel, setPersonnel] = useState<PersonnelInfoValues>(EMPTY_PERSONNEL)
@@ -82,18 +84,18 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
       })
     } catch (err) {
       console.error('Create user failed unexpectedly:', err)
-      showErrors({ 'add-staff-error': 'The user could not be created. Please try again.' })
+      showErrors({ 'add-personnel-error': 'They could not be added. Please try again.' })
       return
     } finally {
       setSubmitting(false)
     }
     if (!result.ok) {
-      showErrors({ [result.field === 'email' ? 'personnel-email' : 'add-staff-error']: result.error })
+      showErrors({ [result.field === 'email' ? 'personnel-email' : 'add-personnel-error']: result.error })
       return
     }
     const name = `${personnel.firstName} ${personnel.lastName}`.trim()
     const roleLabel = ROLE_OPTIONS.find((option) => option.role === role)?.title ?? role
-    toast.success(`${name} was added as ${roleLabel}.`, 'Staff added')
+    toast.success(`${name} was added as ${roleLabel}.`, 'Personnel added')
     reset()
     onCreated(result.userId)
     onClose()
@@ -103,23 +105,23 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
     <Modal
       open={open}
       onClose={handleClose}
-      title="Add Staff"
-      className="max-w-2xl"
+      title="Add Personnel"
+      className="max-w-3xl"
       footer={
         <>
           <Button variant="outline" onClick={handleClose} disabled={submitting}>
             Cancel
           </Button>
-          <Button type="submit" form="add-staff-form" disabled={submitting} className={cn(submitting && 'cursor-wait')}>
+          <Button type="submit" form="add-personnel-form" disabled={submitting} className={cn(submitting && 'cursor-wait')}>
             {submitting ? (
               <>
                 <Loader2 className="size-3.5 animate-spin" />
-                Creating…
+                Adding…
               </>
             ) : (
               <>
                 <UserPlus className="size-3.5" />
-                Create User
+                Add Personnel
               </>
             )}
           </Button>
@@ -127,23 +129,21 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
       }
     >
       <form
-        id="add-staff-form"
+        id="add-personnel-form"
         onSubmit={handleSubmit}
         onChange={clearOnChange}
         noValidate
         className="flex flex-col gap-5"
       >
-        <PersonnelInfoStep
+        <PersonnelIdCard
+          agencyName={session?.agencyName ?? 'Your agency'}
           values={personnel}
+          role={role}
           errors={errors}
           onChange={(patch) => setPersonnel((prev) => ({ ...prev, ...patch }))}
-        />
-        <RoleStep
-          selectedRole={role}
-          error={errors['staff-role']}
-          onSelect={(next) => {
+          onRoleChange={(next) => {
             setRole(next)
-            clearErrors('staff-role')
+            clearErrors('personnel-role')
           }}
         />
         <AccountDetailsStep
@@ -154,7 +154,7 @@ export function AddStaffModal({ open, onClose, onCreated }: AddStaffModalProps) 
             clearErrors('account-confirm-password')
           }}
         />
-        {errors['add-staff-error'] ? <FormError id="add-staff-error" message={errors['add-staff-error']} /> : null}
+        {errors['add-personnel-error'] ? <FormError id="add-personnel-error" message={errors['add-personnel-error']} /> : null}
       </form>
     </Modal>
   )

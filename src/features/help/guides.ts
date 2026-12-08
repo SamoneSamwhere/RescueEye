@@ -183,19 +183,19 @@ const FIELD_RESPONDER: RoleHelp = {
 
 const AGENCY_ADMIN: RoleHelp = {
   flow: [
-    { label: 'Add staff', icon: UserPlus },
+    { label: 'Add personnel', icon: UserPlus },
     { label: 'Share their login', icon: KeyRound },
     { label: 'Track missions', icon: History },
   ],
   guides: [
     {
-      id: 'add-staff',
-      title: 'Add a staff member',
+      id: 'add-personnel',
+      title: 'Add personnel',
       icon: UserPlus,
       steps: [
-        'On Manage Personnel, press Add.',
-        'Fill in their details and choose a role.',
-        'Set a temporary password and press Create User.',
+        'On Manage Personnel, press Add Personnel.',
+        'Fill in their ID card and choose a role.',
+        'Set a temporary password and press Add Personnel.',
         'Give them their email and password privately.',
       ],
     },

@@ -18,7 +18,7 @@ The repo has two parts:
 | Role | What they do |
 |---|---|
 | **System Admin** | Reviews and approves organization registrations; manages organization account status. |
-| **Agency Admin** | Manages the organization's personnel (Add Staff, activate/deactivate) and monitors response teams and incident history. |
+| **Agency Admin** | Manages the organization's personnel (Add Personnel, activate/deactivate) and monitors response teams and incident history. |
 | **Command Staff** | Watches live drone feeds, reviews AI detections, verifies casualties, dispatches responders, registers drones, uses the Damage Map. |
 | **Field Responder** | Receives missions, views mission details and the map, updates status. |
 

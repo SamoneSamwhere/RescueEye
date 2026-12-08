@@ -26,7 +26,7 @@ export const PasswordInput = forwardRef<HTMLInputElement, PasswordInputProps>(
           ref={ref}
           {...props}
           type={visible ? 'text' : 'password'}
-          className={cn('!pr-11', Icon && 'pl-8', className)}
+          className={cn('!pr-11 [&::-ms-reveal]:hidden', Icon && 'pl-8', className)}
         />
         <button
           type="button"
