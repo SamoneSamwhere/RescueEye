@@ -247,7 +247,7 @@ class Feed:
     media_drone_id: str | None = None
     # The agency the feed belongs to: the drone's for a drone feed, the
     # uploader's for a clip. Only that agency lists, watches or changes it.
-    # None = shared (the startup feed), visible to everyone.
+    # None = shared, visible to everyone.
     agency_id: str | None = None
     geo: object | None = None
     duration_sec: float | None = None
@@ -548,8 +548,8 @@ def add_feed(source: str, label: str | None = None, kind: str = "live",
         _counter += 1
         feed_id = f"feed{_counter}"
         # The source decides what a feed is, not the caller: a file on disk is
-        # a recording however it was added. The startup feed and a file path
-        # posted to /stream/feeds both arrived as "live", so a looping demo clip
+        # a recording however it was added. A file path
+        # posted to /stream/feeds arrives as "live", so a looping demo clip
         # was badged LIVE in front of an operator who would take it at its word.
         if not source:
             kind = "synthetic"

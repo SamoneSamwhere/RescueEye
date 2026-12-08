@@ -135,13 +135,8 @@ _synthetic_frame = synthetic_frame
 
 
 # ── Lifecycle ─────────────────────────────────────────────────────────────────
-def startup():
-    """Opens the primary feed from DRONE_FEED_PATH_3, as the single-feed build did."""
-    source = os.getenv("DRONE_FEED_PATH_3", "")
-    registry.add_feed(source=source, label="Feed 1",
-                      kind="live" if source else "synthetic")
-
-
+# No feed opens at startup: one exists only when a drone goes live or someone
+# plays a recording.
 def shutdown():
     registry.shutdown_all()
 

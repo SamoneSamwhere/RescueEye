@@ -55,10 +55,6 @@ async def lifespan(_app: FastAPI):
     mode = telemetry_sources.configure()
     logger.info(f"[startup] Telemetry source: {mode}")
 
-    # Start MJPEG stream producer
-    logger.info("[startup] Starting stream producer ...")
-    stream.startup()
-
     # Always-on drone ingest: drones stream in whenever they go live.
     drone_ingest.start()
 

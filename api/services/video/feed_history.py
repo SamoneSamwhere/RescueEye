@@ -96,7 +96,7 @@ def _drone_db_id(feed) -> str | None:
 
 
 def opened(feed) -> None:
-    """A feed started. Feeds no agency owns (the startup demo clip) are not logged."""
+    """A feed started. Feeds no agency owns are not logged."""
     if feed.agency_id is None:
         return
     session = {

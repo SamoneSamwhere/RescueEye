@@ -97,7 +97,7 @@ async def run_once() -> int:
         live_ids.add(feed.id)
         if feed.kind == "synthetic":
             continue
-        # A feed no agency owns (the demo clip opened at startup) has nobody to
+        # A feed no agency owns has nobody to
         # alert or save for: analysing it non-stop only took the GPU from real
         # drone feeds. A page showing it still gets passes on request.
         if feed.agency_id is None:
