@@ -64,17 +64,10 @@ export async function findServerOnThisComputer(): Promise<string> {
     const response = await fetch(`${LOCAL_API_URL}/health`, { signal: AbortSignal.timeout(LOCAL_TIMEOUT_MS) })
     local = (await response.json()) as Health
   } catch {
-    throw new ApiError(
-      'Could not reach the RescueEye server on this computer. If the browser asked to access your local network, ' +
-        'choose Allow and try again. If the server runs on another computer, untick "This computer runs the RescueEye server".',
-      0,
-    )
+    throw new ApiError('Faster upload is unavailable from this device. Try uploading again.', 0)
   }
   if (!online.instance || online.instance !== local.instance) {
-    throw new ApiError(
-      'The server on this computer is not the one this site uses. Untick "This computer runs the RescueEye server" to upload over the internet.',
-      0,
-    )
+    throw new ApiError('Faster upload could not be verified for this session. Try uploading again.', 0)
   }
   return LOCAL_API_URL
 }

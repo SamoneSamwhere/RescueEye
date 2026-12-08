@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Film, FileText, Upload, X } from 'lucide-react'
 import { Modal, Button } from '../ui'
-import { API_IS_REMOTE, readDirectUpload, saveDirectUpload } from '../../lib/directUpload'
+import { API_IS_REMOTE } from '../../lib/directUpload'
 import type { Drone } from '../../types/drone'
 
 export interface AddVideoUpload {
@@ -57,10 +57,9 @@ export function AddVideoModal({
   const [file, setFile] = useState<File | null>(initial?.file ?? null)
   const [captions, setCaptions] = useState<File | null>(initial?.captions ?? null)
   const [droneId, setDroneId] = useState<string>(initial?.droneId ?? '')
-  const [direct, setDirect] = useState(() => initial?.direct ?? (API_IS_REMOTE && readDirectUpload()))
 
   const isDuplicate = file ? existingClips.some((c) => c.name === file.name && c.sizeBytes === file.size) : false
-  const slowUpload = API_IS_REMOTE && !direct && !!file && file.size > SLOW_UPLOAD_BYTES
+  const slowUpload = API_IS_REMOTE && !!file && file.size > SLOW_UPLOAD_BYTES
   const ready = !!file && !!droneId
 
   return (
@@ -128,27 +127,6 @@ export function AddVideoModal({
           </span>
         </div>
 
-        {API_IS_REMOTE ? (
-          <label className="flex items-start gap-2 text-sm text-foreground">
-            <input
-              type="checkbox"
-              checked={direct}
-              onChange={(e) => {
-                setDirect(e.target.checked)
-                saveDirectUpload(e.target.checked)
-              }}
-              className="mt-0.5"
-            />
-            <span>
-              This computer runs the RescueEye server
-              <span className="block text-xs text-foreground-muted">
-                Leave this unticked on any other computer. Uploads much faster, without using the internet. If the
-                browser asks to access your local network, choose Allow.
-              </span>
-            </span>
-          </label>
-        ) : null}
-
         {slowUpload && file ? (
           <p className="text-xs text-foreground-muted">
             This video is {Math.round(file.size / 1_000_000)} MB, so uploading it may take several minutes. You can
@@ -181,7 +159,7 @@ export function AddVideoModal({
                 file,
                 droneId,
                 captions: captions ?? undefined,
-                direct,
+                direct: false,
               })
             }
           >
