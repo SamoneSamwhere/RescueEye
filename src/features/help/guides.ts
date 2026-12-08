@@ -93,16 +93,6 @@ const COMMAND_STAFF: RoleHelp = {
       ],
     },
     {
-      id: 'my-team',
-      title: 'See your teams',
-      icon: UsersRound,
-      steps: [
-        'Open Teams to see who is ready or on a mission.',
-        'Press Replace to swap someone for the nearest available responder.',
-      ],
-      tip: 'Teams form by themselves when 3–4 available responders are within 500 m.',
-    },
-    {
       id: 'media-library',
       title: 'Upload a video',
       icon: Video,

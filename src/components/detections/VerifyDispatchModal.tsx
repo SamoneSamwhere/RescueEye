@@ -1,7 +1,5 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { CheckCircle2, ChevronDown, ShieldCheck, Send, UsersRound } from 'lucide-react'
-import { ROUTES } from '../../routes/paths'
 import { Modal, Button, Field, Input } from '../ui'
 import { useFieldErrors } from '../../hooks/useFieldErrors'
 import type { FieldErrors } from '../../hooks/useFieldErrors'
@@ -310,10 +308,7 @@ export function VerifyDispatchModal({
           ) : (
             <div className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
               No team is available near this casualty, so choose responders below. Teams form on their own when
-              3–4 available responders are within {TEAM_RADIUS_M} m of each other.{' '}
-              <Link to={ROUTES.commandStaffTeam} className="font-semibold underline">
-                See teams
-              </Link>
+              3–4 available responders are within {TEAM_RADIUS_M} m of each other.
               {suggestedTeam ? (
                 <>
                   {' '}

@@ -8,7 +8,6 @@ import { SystemAdminAgencyValidationDetailPage } from '../pages/system-admin/Sys
 import { SystemAdminAgencyStatusPage } from '../pages/system-admin/SystemAdminAgencyStatusPage'
 import { SystemAdminSettingsPage } from '../pages/system-admin/SystemAdminSettingsPage'
 import { HelpPage } from '../pages/HelpPage'
-import { CommandStaffTeamPage } from '../pages/command-staff/CommandStaffTeamPage'
 import { FieldResponderHelpPage } from '../pages/field-responder/FieldResponderHelpPage'
 import { CommandStaffDashboardPage } from '../pages/command-staff/CommandStaffDashboardPage'
 import { CommandStaffDronesPage } from '../pages/command-staff/CommandStaffDronesPage'
@@ -181,7 +180,6 @@ const websiteRouter = () =>
           { path: ROUTES.commandStaffMap, element: <CommandStaffMapPage /> },
           { path: ROUTES.commandStaffSettings, element: <CommandStaffSettingsPage /> },
           { path: ROUTES.commandStaffHelp, element: <HelpPage /> },
-          { path: ROUTES.commandStaffTeam, element: <CommandStaffTeamPage /> },
         ],
       },
       fieldResponderRoutes,
