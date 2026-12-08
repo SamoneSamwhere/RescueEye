@@ -1,8 +1,7 @@
-import { Link } from 'react-router-dom'
-import { Sparkles, ShieldCheck, MapPin, Clock, Video, Gauge, CheckCircle2, XCircle, ArrowRight, Flag, Send, Users } from 'lucide-react'
+import { useEffect, useRef } from 'react'
+import { Sparkles, ShieldCheck, MapPin, Clock, Video, Gauge, CheckCircle2, XCircle, Flag, Send, Users } from 'lucide-react'
 import { Panel, Button, DetectionStatusBadge, PriorityBadge, EmptyState, DetailField } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
-import { commandStaffIncidentDetailPath } from '../../routes/paths'
 import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL, SCENE_DAMAGE_LABEL, SCENE_SEVERITY_LABEL } from '../../lib/labels'
 import { suggestPriority } from '../../lib/priority'
 import { formatPoint, geolocationStatusOf, locationAccuracyText } from '../../lib/detectionLocation'
@@ -26,6 +25,8 @@ interface DetectionDetailPanelProps {
   teamMemberNames?: string[]
   /** Who accepted, and who has yet to answer. */
   teamNote?: string
+  /** Scroll to and focus the responder action after navigation from an incident. */
+  focusAlertResponders?: boolean
   /** Opens the map to pinpoint or correct its location; omit when it can no longer change. */
   onOpenPinpoint?: () => void
   /** Opens the Verify & Dispatch window, or Verify Damage (pending detections). */
@@ -47,12 +48,24 @@ export function DetectionDetailPanel({
   linkedIncident,
   teamMemberNames = [],
   teamNote = 'No responders alerted yet',
+  focusAlertResponders = false,
   onOpenPinpoint,
   onOpenVerify,
   onOpenReject,
   onOpenDispatch,
 }: DetectionDetailPanelProps) {
+  const alertRespondersRef = useRef<HTMLButtonElement>(null)
+  const focusedDetectionId = useRef<string | null>(null)
   const assessment = useCasualtyAssessment(detection)
+
+  useEffect(() => {
+    if (!focusAlertResponders || !detection || !onOpenDispatch || focusedDetectionId.current === detection.id) return
+    const button = alertRespondersRef.current
+    if (!button) return
+    focusedDetectionId.current = detection.id
+    button.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    button.focus({ preventScroll: true })
+  }, [focusAlertResponders, detection?.id, onOpenDispatch])
 
   if (!detection) {
     return (
@@ -188,16 +201,10 @@ export function DetectionDetailPanel({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-foreground-secondary">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-foreground-secondary">
                 <p>
                   Reviewed by {reviewerName ?? 'Unknown'} on {detection.reviewedAt ? formatDateTime(detection.reviewedAt) : '—'}
                 </p>
-                {detection.validationStatus === 'VERIFIED' && linkedIncident ? (
-                  <Link to={commandStaffIncidentDetailPath(linkedIncident.id)} className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
-                    View incident
-                    <ArrowRight className="size-3.5" />
-                  </Link>
-                ) : null}
               </div>
               {detection.reviewerNotes ? (
                 <p className="rounded-md bg-surface-secondary px-2 py-2 text-sm text-foreground">{detection.reviewerNotes}</p>
@@ -206,14 +213,14 @@ export function DetectionDetailPanel({
               {detection.validationStatus === 'VERIFIED' &&
               linkedIncident &&
               (detection.category === 'CASUALTY' || teamMemberNames.length > 0) ? (
-                <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-col items-start gap-2">
                   <p className="flex items-center gap-1.5 text-sm text-foreground-secondary">
                     <Users className="size-4 shrink-0 text-foreground-muted" />
                     {teamNote}
                   </p>
                   {onOpenDispatch ? (
-                    <Button size="sm" onClick={onOpenDispatch}>
-                      <Send className="size-3.5" />
+                    <Button ref={alertRespondersRef} size="lg" className="w-full" onClick={onOpenDispatch}>
+                      <Send className="size-4" />
                       {teamMemberNames.length > 0 ? 'Add Responders' : 'Alert Responders'}
                     </Button>
                   ) : null}

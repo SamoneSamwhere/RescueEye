@@ -326,7 +326,7 @@ export function CommandStaffIncidentDetailPage() {
                   {incident.status !== 'CLOSED' && !isDamage ? (
                     <Link
                       to={ROUTES.commandStaffDetections}
-                      state={{ selectDetectionId: incident.detectionId }}
+                      state={{ selectDetectionId: incident.detectionId, focusAlertResponders: true }}
                       className="inline-flex w-fit items-center gap-1.5 text-sm font-medium text-accent hover:underline"
                     >
                       <Send className="size-3.5" />
@@ -342,11 +342,11 @@ export function CommandStaffIncidentDetailPage() {
                   action={
                     <Link
                       to={ROUTES.commandStaffDetections}
-                      state={{ selectDetectionId: incident.detectionId }}
-                      className="inline-flex items-center gap-1.5 text-sm font-medium text-accent hover:underline"
+                      state={{ selectDetectionId: incident.detectionId, focusAlertResponders: true }}
+                      className="inline-flex items-center gap-1.5 rounded-md border border-accent-border bg-accent-subtle px-3 py-2 text-sm font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                     >
                       <Send className="size-3.5" />
-                      Go to Detection Review
+                      Alert Responders
                     </Link>
                   }
                 />

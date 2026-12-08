@@ -64,7 +64,11 @@ export function CommandStaffDetectionReviewPage() {
   // Arriving from Live Monitoring's "Verify casualty": open on that detection.
   // It is VERIFIED by then, so the PENDING default would hide it from the queue.
   const location = useLocation()
-  const arrival = location.state as { selectDetectionId?: string; pinpoint?: boolean } | null
+  const arrival = location.state as {
+    selectDetectionId?: string
+    pinpoint?: boolean
+    focusAlertResponders?: boolean
+  } | null
   const arrivedWith = arrival?.selectDetectionId
 
   const [statusFilter, setStatusFilter] = useState<StatusFilter>(arrivedWith ? 'ALL' : 'PENDING')
@@ -230,6 +234,7 @@ export function CommandStaffDetectionReviewPage() {
             linkedIncident={linkedIncident}
             teamMemberNames={teamMemberNames}
             teamNote={teamNoteFor(team, nameOf)}
+            focusAlertResponders={arrival?.focusAlertResponders}
             onOpenPinpoint={
               selectedDetection && selectedDetection.validationStatus !== 'REJECTED' && linkedIncident?.status !== 'CLOSED'
                 ? () => setDialog('pinpoint')
