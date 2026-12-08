@@ -139,8 +139,8 @@ def _date(value: str | None, field: str) -> str | None:
 
 class DroneCreate(BaseModel):
     callsign: str = Field(min_length=1, max_length=60)
-    manufacturer: str = Field(min_length=1, max_length=80)
-    model: str = Field(min_length=1, max_length=80)
+    manufacturer: str = Field(default="", max_length=80)
+    model: str = Field(default="", max_length=80)
     droneType: str = Field(pattern=DRONE_TYPES)
     serialNumber: str = Field(min_length=3, max_length=60)
     registrationNumber: str | None = Field(default=None, max_length=60)
@@ -153,8 +153,8 @@ class DroneCreate(BaseModel):
 
 class DroneUpdate(BaseModel):
     callsign: str | None = Field(default=None, min_length=1, max_length=60)
-    manufacturer: str | None = Field(default=None, min_length=1, max_length=80)
-    model: str | None = Field(default=None, min_length=1, max_length=80)
+    manufacturer: str | None = Field(default=None, max_length=80)
+    model: str | None = Field(default=None, max_length=80)
     droneType: str | None = Field(default=None, pattern=DRONE_TYPES)
     serialNumber: str | None = Field(default=None, min_length=3, max_length=60)
     registrationNumber: str | None = Field(default=None, max_length=60)

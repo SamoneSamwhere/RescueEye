@@ -367,6 +367,18 @@ def test_4_drone_serials_are_unique_and_drones_stay_in_their_agency(db, client):
     assert client.delete("/records/drones/3", headers=headers()).status_code == 404     # another agency's
 
 
+def test_4_a_drone_needs_only_a_name_and_serial_number(db, client):
+    # What the form sends when "More details" is left alone.
+    body = {"callsign": "Alpha", "manufacturer": "", "model": "", "droneType": "QUADCOPTER",
+            "serialNumber": "TEST-1", "dateAcquired": "2026-01-10"}
+    assert client.post("/records/drones", json=body, headers=headers()).status_code == 201
+    assert client.post("/records/drones", json={**body, "callsign": "", "serialNumber": "TEST-2"},
+                       headers=headers()).status_code == 422
+    db.tables["drone"] = [{"id": 3, "serialNumber": "SN-1", "agencyId": 16}]
+    assert client.patch("/records/drones/3", json={"manufacturer": "", "model": ""},
+                        headers=headers()).status_code == 200
+
+
 def test_4_an_incident_needs_real_coordinates_and_command_staff(db, client):
     body = {"incidentType": "VICTIM_DETECTED", "severity": "CRITICAL", "lat": 95, "lng": 123.9}
     assert client.post("/records/incidents", json=body, headers=headers()).status_code == 422
