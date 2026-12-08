@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { ChevronDown } from 'lucide-react'
 import logoMark from '../../../assets/logo-mark.png'
-import { Field, Input } from '../../ui'
+import { Field, Input, OptionalSection } from '../../ui'
 import { cn } from '../../../lib/cn'
 import { DroneIllustration } from '../DroneIllustration'
 import type { FieldErrors } from '../../../hooks/useFieldErrors'
@@ -129,124 +128,101 @@ export function DroneDetailsStep({
       </div>
 
       <div className="border-t border-border">
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-controls="drone-more-details"
-          onClick={() => setShowMore(!open)}
-          className="flex w-full cursor-pointer items-center gap-2 px-4 py-3 text-left transition-colors hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-focus"
-        >
-          <span className="text-sm font-medium text-foreground">More details</span>
-          <span className="text-sm text-foreground-muted">(optional)</span>
-          <ChevronDown
-            className={cn('ml-auto size-4 shrink-0 text-foreground-muted motion-safe:transition-transform', open && 'rotate-180')}
-          />
-        </button>
+        <OptionalSection id="drone-more-details" title="More details" open={open} onOpenChange={setShowMore}>
+          <div className="grid gap-x-3 gap-y-4 sm:grid-cols-6">
+            <Field label="Manufacturer" htmlFor="manufacturer" className="sm:col-span-2">
+              <Input
+                id="manufacturer"
+                value={data.manufacturer}
+                onChange={(e) => onChange({ manufacturer: e.target.value })}
+                placeholder="e.g., DJI"
+              />
+            </Field>
 
-        <div
-          id="drone-more-details"
-          inert={!open}
-          className={cn(
-            'grid motion-safe:transition-[grid-template-rows] motion-safe:duration-200 motion-safe:ease-out',
-            open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
-          )}
-        >
-          <div className="min-h-0 overflow-hidden">
-            <div className="grid gap-x-3 gap-y-4 px-4 pb-4 pt-1 sm:grid-cols-6">
-              <Field label="Manufacturer" htmlFor="manufacturer" className="sm:col-span-2">
-                <Input
-                  id="manufacturer"
-                  value={data.manufacturer}
-                  onChange={(e) => onChange({ manufacturer: e.target.value })}
-                  placeholder="e.g., DJI"
-                />
-              </Field>
+            <Field label="Model" htmlFor="model" className="sm:col-span-2">
+              <Input
+                id="model"
+                value={data.model}
+                onChange={(e) => onChange({ model: e.target.value })}
+                placeholder="e.g., Neo 2"
+              />
+            </Field>
 
-              <Field label="Model" htmlFor="model" className="sm:col-span-2">
-                <Input
-                  id="model"
-                  value={data.model}
-                  onChange={(e) => onChange({ model: e.target.value })}
-                  placeholder="e.g., Neo 2"
-                />
-              </Field>
+            <Field label="Type" htmlFor="drone-type" className="sm:col-span-2">
+              <select
+                id="drone-type"
+                value={data.droneType}
+                onChange={(e) => onChange({ droneType: e.target.value as typeof data.droneType })}
+                className={CONTROL_CLASS}
+              >
+                {DRONE_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
 
-              <Field label="Type" htmlFor="drone-type" className="sm:col-span-2">
-                <select
-                  id="drone-type"
-                  value={data.droneType}
-                  onChange={(e) => onChange({ droneType: e.target.value as typeof data.droneType })}
-                  className={CONTROL_CLASS}
-                >
-                  {DRONE_TYPE_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+            <Field label="Status" htmlFor="operational-status" className="sm:col-span-2">
+              <select
+                id="operational-status"
+                value={data.operationalStatus}
+                onChange={(e) => onChange({ operationalStatus: e.target.value as typeof data.operationalStatus })}
+                className={CONTROL_CLASS}
+              >
+                {OPERATIONAL_STATUS_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
 
-              <Field label="Status" htmlFor="operational-status" className="sm:col-span-2">
-                <select
-                  id="operational-status"
-                  value={data.operationalStatus}
-                  onChange={(e) => onChange({ operationalStatus: e.target.value as typeof data.operationalStatus })}
-                  className={CONTROL_CLASS}
-                >
-                  {OPERATIONAL_STATUS_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
-              </Field>
+            <Field label="Date Acquired" htmlFor="date-acquired" className="sm:col-span-2">
+              <Input
+                id="date-acquired"
+                type="date"
+                value={data.dateAcquired}
+                onChange={(e) => onChange({ dateAcquired: e.target.value })}
+                className="[color-scheme:dark]"
+              />
+            </Field>
 
-              <Field label="Date Acquired" htmlFor="date-acquired" className="sm:col-span-2">
-                <Input
-                  id="date-acquired"
-                  type="date"
-                  value={data.dateAcquired}
-                  onChange={(e) => onChange({ dateAcquired: e.target.value })}
-                  className="[color-scheme:dark]"
-                />
-              </Field>
+            <Field label="Last Inspection" htmlFor="last-inspection" className="sm:col-span-2">
+              <Input
+                id="last-inspection"
+                type="date"
+                value={data.lastInspectionDate ? data.lastInspectionDate.split('T')[0] : ''}
+                onChange={(e) => {
+                  const dateStr = e.target.value
+                  onChange({ lastInspectionDate: dateStr ? new Date(dateStr).toISOString() : undefined })
+                }}
+                className="[color-scheme:dark]"
+              />
+            </Field>
 
-              <Field label="Last Inspection" htmlFor="last-inspection" className="sm:col-span-2">
-                <Input
-                  id="last-inspection"
-                  type="date"
-                  value={data.lastInspectionDate ? data.lastInspectionDate.split('T')[0] : ''}
-                  onChange={(e) => {
-                    const dateStr = e.target.value
-                    onChange({ lastInspectionDate: dateStr ? new Date(dateStr).toISOString() : undefined })
-                  }}
-                  className="[color-scheme:dark]"
-                />
-              </Field>
+            <Field label="Registration No." htmlFor="registration-number" error={regNumberError} className="sm:col-span-2">
+              <Input
+                id="registration-number"
+                value={data.registrationNumber || ''}
+                onChange={(e) => onChange({ registrationNumber: e.target.value || undefined })}
+                placeholder="If any"
+                invalid={!!regNumberError}
+              />
+            </Field>
 
-              <Field label="Registration No." htmlFor="registration-number" error={regNumberError} className="sm:col-span-2">
-                <Input
-                  id="registration-number"
-                  value={data.registrationNumber || ''}
-                  onChange={(e) => onChange({ registrationNumber: e.target.value || undefined })}
-                  placeholder="If any"
-                  invalid={!!regNumberError}
-                />
-              </Field>
-
-              <Field label="Notes" htmlFor="notes" className="sm:col-span-4">
-                <textarea
-                  id="notes"
-                  rows={1}
-                  value={data.notes || ''}
-                  onChange={(e) => onChange({ notes: e.target.value || undefined })}
-                  placeholder="Known issues, maintenance, etc."
-                  className={`${CONTROL_CLASS} min-h-9 resize-y py-2`}
-                />
-              </Field>
-            </div>
+            <Field label="Notes" htmlFor="notes" className="sm:col-span-4">
+              <textarea
+                id="notes"
+                rows={1}
+                value={data.notes || ''}
+                onChange={(e) => onChange({ notes: e.target.value || undefined })}
+                placeholder="Known issues, maintenance, etc."
+                className={`${CONTROL_CLASS} min-h-9 resize-y py-2`}
+              />
+            </Field>
           </div>
-        </div>
+        </OptionalSection>
       </div>
     </div>
   )

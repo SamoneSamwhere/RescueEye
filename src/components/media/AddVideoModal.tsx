@@ -1,6 +1,9 @@
 import { useRef, useState } from 'react'
-import { Film, FileText, Upload, X } from 'lucide-react'
-import { Modal, Button } from '../ui'
+import { FileText, Upload, X } from 'lucide-react'
+import { Modal, Button, OptionalSection } from '../ui'
+import { DroneIllustration } from '../drones/DroneIllustration'
+import { VideoDropzone } from './VideoDropzone'
+import { cn } from '../../lib/cn'
 import { API_IS_REMOTE } from '../../lib/directUpload'
 import type { Drone } from '../../types/drone'
 
@@ -29,9 +32,9 @@ export interface AddVideoModalProps {
 /** From about this size an upload over the internet takes long enough to mention. */
 const SLOW_UPLOAD_BYTES = 50_000_000
 
-const FIELD_LABEL = 'text-xs font-semibold uppercase tracking-wide text-foreground-secondary'
-const SELECT =
-  'rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground disabled:opacity-60'
+const isFlightLog = (file: File) => /\.srt$/i.test(file.name)
+// Some systems give no type for .mkv and the like, so the name counts too.
+const isVideo = (file: File) => file.type.startsWith('video/') || /\.(mp4|mov|m4v|mkv|avi|webm)$/i.test(file.name)
 
 /**
  * Adds footage to the media library. It can be filed under an incident
@@ -52,101 +55,40 @@ export function AddVideoModal({
   existingClips = [],
   onUpload,
 }: AddVideoModalProps) {
-  const inputRef = useRef<HTMLInputElement>(null)
   const captionsRef = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(initial?.file ?? null)
+  const [fileError, setFileError] = useState<string | null>(null)
   const [captions, setCaptions] = useState<File | null>(initial?.captions ?? null)
-  const [droneId, setDroneId] = useState<string>(initial?.droneId ?? '')
+  // An upload that failed may well need the flight log, so it is in view when correcting one.
+  const [showLog, setShowLog] = useState(!!initial)
+  // With one drone there is nothing to choose.
+  const [droneId, setDroneId] = useState<string>(initial?.droneId ?? (drones.length === 1 ? drones[0].id : ''))
 
   const isDuplicate = file ? existingClips.some((c) => c.name === file.name && c.sizeBytes === file.size) : false
   const slowUpload = API_IS_REMOTE && !!file && file.size > SLOW_UPLOAD_BYTES
   const ready = !!file && !!droneId
 
+  /** DJI saves the flight log next to the video, so the two can be dropped together. */
+  function takeFiles(files: File[]) {
+    if (files.length === 0) return
+    const video = files.find(isVideo)
+    const log = files.find(isFlightLog)
+    if (video) setFile(video)
+    if (log) {
+      setCaptions(log)
+      setShowLog(true)
+    }
+    setFileError(video || log ? null : 'That is not a video. Choose an MP4 or MOV file.')
+  }
+
   return (
-    <Modal open onClose={onClose} title="Add Video">
-      <div className="flex flex-col gap-4">
-        <div>
-          <input
-            ref={inputRef}
-            type="file"
-            accept="video/*"
-            className="hidden"
-            onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-          />
-          {file ? (
-            <SelectedFile icon={Film} name={file.name} onRemove={() => setFile(null)} />
-          ) : (
-            <Button variant="outline" className="w-full" onClick={() => inputRef.current?.click()}>
-              <Upload className="size-4" />
-              Choose a video file
-            </Button>
-          )}
-        </div>
-
-        <label className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL}>Drone that recorded it</span>
-          <select
-            value={droneId}
-            onChange={(e) => setDroneId(e.target.value)}
-            disabled={drones.length === 0}
-            className={SELECT}
-          >
-            <option value="">{drones.length === 0 ? 'No drones registered' : 'Choose a drone'}</option>
-            {drones.map((drone) => (
-              <option key={drone.id} value={drone.id}>
-                {drone.name}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        <div className="flex flex-col gap-1.5">
-          <span className={FIELD_LABEL}>DJI flight log (optional)</span>
-          <input
-            ref={captionsRef}
-            type="file"
-            accept=".srt,text/plain"
-            className="hidden"
-            onChange={(e) => setCaptions(e.target.files?.[0] ?? null)}
-          />
-          {captions ? (
-            <SelectedFile
-              icon={FileText}
-              name={captions.name}
-              onRemove={() => setCaptions(null)}
-            />
-          ) : (
-            <Button variant="outline" size="sm" onClick={() => captionsRef.current?.click()}>
-              <FileText className="size-3.5" />
-              Add the .SRT file
-            </Button>
-          )}
-          <span className="text-xs text-foreground-muted">
-            The location is read from the video's GPS. Original DJI Neo and Neo 2 videos already have it. If yours has
-            none, add the .SRT file DJI saves next to it (turn on Video Captions in DJI Fly).
-          </span>
-        </div>
-
-        {slowUpload && file ? (
-          <p className="text-xs text-foreground-muted">
-            This video is {Math.round(file.size / 1_000_000)} MB, so uploading it may take several minutes. You can
-            keep using RescueEye meanwhile; just don't close or reload this tab.
-          </p>
-        ) : null}
-
-        {isDuplicate ? (
-          <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
-            A clip with this name and size is already in the library or being uploaded. Uploading it again will store a second copy.
-          </p>
-        ) : null}
-
-        {error ? (
-          <p className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg">
-            {error}
-          </p>
-        ) : null}
-
-        <div className="flex items-center justify-end gap-2">
+    <Modal
+      open
+      onClose={onClose}
+      title="Upload Video"
+      className="max-w-xl"
+      footer={
+        <>
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
@@ -166,27 +108,111 @@ export function AddVideoModal({
             <Upload className="size-4" />
             {isDuplicate ? 'Upload anyway' : 'Upload'}
           </Button>
+        </>
+      }
+    >
+      <div className="flex flex-col gap-5 py-1">
+        {error ? (
+          <p role="alert" className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg">
+            {error}
+          </p>
+        ) : null}
+
+        <div className="flex flex-col gap-2">
+          <VideoDropzone file={file} error={fileError} onFiles={takeFiles} onRemove={() => setFile(null)} />
+          {slowUpload && file ? (
+            <p className="text-xs text-foreground-secondary">
+              This is a big video, so it may take several minutes. You can keep using RescueEye; just don't close or
+              reload this tab.
+            </p>
+          ) : null}
+          {isDuplicate ? (
+            <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-sm text-warning-fg">
+              This video is already in the library or being uploaded. Uploading it again will store a second copy.
+            </p>
+          ) : null}
+        </div>
+
+        <fieldset className="min-w-0">
+          <legend className="mb-2 text-sm font-semibold text-foreground">Which drone recorded it?</legend>
+          {drones.length === 0 ? (
+            <p className="rounded-lg border border-border-strong bg-surface-secondary px-4 py-3 text-sm text-foreground-secondary">
+              You have no drones yet. Add one on the Drones page first.
+            </p>
+          ) : (
+            // Padded so the focus ring of a card at the edge is not cut off by the scrolling.
+            <div className="-m-1 grid max-h-44 grid-cols-2 gap-2 overflow-y-auto p-1 sm:grid-cols-3">
+              {drones.map((drone) => {
+                const selected = drone.id === droneId
+                return (
+                  <label
+                    key={drone.id}
+                    className={cn(
+                      'flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2.5 transition-colors has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-focus',
+                      selected
+                        ? 'border-accent bg-accent-subtle'
+                        : 'border-border-strong bg-surface-secondary hover:border-foreground-muted',
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="video-drone"
+                      value={drone.id}
+                      checked={selected}
+                      onChange={() => setDroneId(drone.id)}
+                      className="sr-only"
+                    />
+                    <DroneIllustration active={selected} className="h-9 w-11 shrink-0" />
+                    <span className="min-w-0 truncate text-sm font-medium text-foreground" title={drone.name}>
+                      {drone.name}
+                    </span>
+                  </label>
+                )
+              })}
+            </div>
+          )}
+        </fieldset>
+
+        <div className="overflow-hidden rounded-xl border border-border-strong bg-surface-secondary">
+          <OptionalSection id="video-flight-log" title="DJI flight log" open={showLog} onOpenChange={setShowLog}>
+            <div className="flex flex-col gap-3">
+              <p className="text-sm text-foreground-secondary">
+                Only needed if your video has no GPS. Original DJI Neo and Neo 2 videos already have it. It is the .SRT
+                file saved next to the video when Video Captions is on in DJI Fly.
+              </p>
+              <input
+                ref={captionsRef}
+                type="file"
+                accept=".srt,text/plain"
+                className="hidden"
+                onChange={(event) => {
+                  setCaptions(event.target.files?.[0] ?? null)
+                  event.target.value = ''
+                }}
+              />
+              {captions ? (
+                <div className="flex items-center gap-2 rounded-md border border-border-strong bg-surface px-3 py-2">
+                  <FileText className="size-4 shrink-0 text-accent" />
+                  <span className="min-w-0 flex-1 truncate text-sm text-foreground">{captions.name}</span>
+                  <button
+                    type="button"
+                    onClick={() => setCaptions(null)}
+                    aria-label={`Remove ${captions.name}`}
+                    className="rounded-sm text-foreground-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+                  >
+                    <X className="size-4" />
+                  </button>
+                </div>
+              ) : (
+                <Button variant="outline" className="self-start" onClick={() => captionsRef.current?.click()}>
+                  <FileText className="size-4" />
+                  Choose .SRT file
+                </Button>
+              )}
+            </div>
+          </OptionalSection>
         </div>
       </div>
     </Modal>
-  )
-}
-
-function SelectedFile({ icon: Icon, name, onRemove }: { icon: typeof Film; name: string; onRemove?: () => void }) {
-  return (
-    <div className="flex items-center gap-2 rounded-md border border-border bg-surface-secondary px-3 py-2">
-      <Icon className="size-4 shrink-0 text-foreground-muted" />
-      <span className="flex-1 truncate text-sm text-foreground">{name}</span>
-      {onRemove ? (
-        <button
-          type="button"
-          onClick={onRemove}
-          aria-label={`Remove ${name}`}
-          className="text-foreground-muted hover:text-foreground"
-        >
-          <X className="size-4" />
-        </button>
-      ) : null}
-    </div>
   )
 }

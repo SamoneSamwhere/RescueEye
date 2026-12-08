@@ -96,7 +96,7 @@ const COMMAND_STAFF: RoleHelp = {
       title: 'Upload a video',
       icon: Video,
       steps: [
-        'On Media Library, press Add Video.',
+        'On Media Library, press Upload Video.',
         'Choose the video and the drone that recorded it.',
         'Press Upload. You can keep working, but keep this tab open.',
       ],

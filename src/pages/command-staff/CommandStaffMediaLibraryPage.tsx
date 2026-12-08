@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
-import { Loader2, Plus } from 'lucide-react'
+import { Loader2, Upload } from 'lucide-react'
 import { PageHeader } from '../../components/layout'
 import { Reveal } from '../../components/landing/Reveal'
 import { Button, Modal } from '../../components/ui'
@@ -171,8 +171,8 @@ export function CommandStaffMediaLibraryPage() {
                 size="sm"
                 onClick={() => setAddVideoOpen(true)}
               >
-                <Plus className="size-3.5" />
-                Add Video
+                <Upload className="size-3.5" />
+                Upload Video
               </Button>
             }
           />

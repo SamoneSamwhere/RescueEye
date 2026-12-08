@@ -23,7 +23,7 @@ export const isUnfinished = (job: UploadJob) => job.status === 'queued' || job.s
 
 interface MediaUploadsApi {
   jobs: UploadJob[]
-  /** The failed upload being corrected in the Add Video dialog. */
+  /** The failed upload being corrected in the Upload Video dialog. */
   editing: UploadJob | null
   add: (request: AddVideoUpload) => void
   retry: (id: number) => void

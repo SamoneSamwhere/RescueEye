@@ -30,7 +30,7 @@ export interface StoredMediaTableProps {
   /** Asks to remove a clip; the page confirms before anything is deleted. */
   onRemove: (media: StoredMedia) => void
   onRetry: () => void
-  /** Rendered in the panel header — the page supplies its own Add Video action. */
+  /** Rendered in the panel header — the page supplies its own Upload Video action. */
   actions?: ReactNode
   /** Filter controls rendered above the table. Hidden when nothing is stored. */
   filterBar?: ReactNode
