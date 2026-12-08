@@ -94,7 +94,7 @@ export function DetectionDetailPanel({
             <Sparkles className="size-3.5" />
             AI-Generated Output
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3">
             <DetailField icon={Gauge} label="Confidence" value={`${Math.round(detection.confidence * 100)}%`} />
             <DetailField icon={Clock} label="Timestamp" value={formatDateTime(detection.detectedAt)} />
             <DetailField icon={Video} label="Source" value={detection.sourceLabel} />
