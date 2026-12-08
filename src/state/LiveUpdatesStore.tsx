@@ -113,7 +113,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     patchDetection.current = updateDetection
   })
 
-  // Agency Admins need it too: the missions in Mission History only arrive over this socket.
+  // Agency Admins need it too: the missions in Incident History only arrive over this socket.
   const enabled =
     session?.role === 'COMMAND_STAFF' || session?.role === 'FIELD_RESPONDER' || session?.role === 'AGENCY_ADMIN'
 

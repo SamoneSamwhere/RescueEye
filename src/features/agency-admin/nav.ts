@@ -6,5 +6,5 @@ export const AGENCY_ADMIN_NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', href: ROUTES.agencyAdmin, icon: LayoutDashboard },
   // Add Personnel lives on the Manage Personnel page, next to the people it adds.
   { label: 'Manage Personnel', href: ROUTES.agencyAdminAccountStatus, icon: Users },
-  { label: 'Mission History', href: ROUTES.agencyAdminIncidentHistory, icon: History },
+  { label: 'Incident History', href: ROUTES.agencyAdminIncidentHistory, icon: History },
 ]

@@ -1,11 +1,6 @@
 import { distanceKm } from './geo'
 import type { GeoPoint } from '../types/geo'
 
-/** Google Maps turn-by-turn driving directions from the device's location to `destination`. */
-export function googleMapsDirectionsUrl(destination: GeoPoint): string {
-  return `https://www.google.com/maps/dir/?api=1&destination=${destination.lat},${destination.lng}&travelmode=driving`
-}
-
 /**
  * How close the responder's GPS must be to the incident before Arrive On-Site
  * unlocks. Phone GPS is typically 5–20 m off; 100 m leaves room for that and

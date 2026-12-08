@@ -8,7 +8,7 @@ export function AgencyAdminIncidentHistoryPage() {
 
   return (
     <>
-      <PageHeader title="Mission History" description="Where your responders were sent, newest first." />
+      <PageHeader title="Incident History" description="Where your responders were sent, newest first." />
       <Reveal className="px-4 py-4">
         <MissionHistoryFeed missions={incidentHistory} />
       </Reveal>

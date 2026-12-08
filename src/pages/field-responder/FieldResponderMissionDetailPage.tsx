@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router-dom'
-import { ChevronLeft, MapPin, Navigation, CheckCircle2, Flag, LifeBuoy, Users, ExternalLink, XCircle } from 'lucide-react'
+import { ChevronLeft, Navigation, CheckCircle2, Flag } from 'lucide-react'
 import { MobileShell } from '../../components/layout'
-import { Card, Button, Modal, PriorityBadge, MissionStatusBadge, StatusIndicator, EmptyState } from '../../components/ui'
-import { MissionRouteMap } from '../../components/missions'
+import { Card, Button, Modal, PriorityBadge, EmptyState } from '../../components/ui'
+import { GeoRouteMap } from '../../components/map'
 import { useAuth } from '../../features/auth'
-import { FIELD_RESPONDER_NAV_ITEMS, LOCATION_STATUS_DISPLAY, useFieldResponderData } from '../../features/field-responder'
+import { FIELD_RESPONDER_NAV_ITEMS, useFieldResponderData } from '../../features/field-responder'
 import { mockUsers } from '../../data/mockUsers'
-import { formatDateTime } from '../../lib/formatDateTime'
-import { ARRIVE_RADIUS_M, googleMapsDirectionsUrl } from '../../lib/navigation'
+import { distanceKm } from '../../lib/geo'
+import { ARRIVE_RADIUS_M } from '../../lib/navigation'
 import { formatDistance } from '../../lib/routing'
 import { notificationsFor } from '../../lib/notifications'
 import { incidentName } from '../../lib/labels'
@@ -79,12 +79,10 @@ export function FieldResponderMissionDetailPage() {
     )
   }
 
-  const detectionTypeLabel = incidentName(incident.id, detection.category, detection.damageClassification)
-  const directionsUrl = googleMapsDirectionsUrl(detection.location)
   // This device's live fix; the profile location only until the first fix arrives.
   const myLocation = location.position ?? currentUser?.currentLocation
-  const locationStatus = LOCATION_STATUS_DISPLAY[location.status]
   const arrival = arrivalCheck(mission.id)
+  const travelling = mission.status === 'PENDING' || mission.status === 'ACCEPTED' || mission.status === 'EN_ROUTE'
 
   function handleStartNavigation() {
     if (!mission) return
@@ -94,92 +92,84 @@ export function FieldResponderMissionDetailPage() {
 
   return (
     <MobileShell navItems={FIELD_RESPONDER_NAV_ITEMS} notifications={notifications}>
-      <div className="flex flex-col gap-4 px-4 py-4">
-        {backLink}
+      {/* Fills the screen between the top bar and the tab bar (see MobileShell), so there is nothing to scroll:
+          the map, and the one thing to do next under it. */}
+      <div className="flex h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] min-h-[26rem] flex-col gap-3 px-4 pb-3 pt-3">
+        <div className="flex items-center gap-2">
+          <Link
+            to={ROUTES.fieldResponder}
+            aria-label="Back to Home"
+            className="-ml-2 flex size-11 shrink-0 items-center justify-center rounded-md text-foreground-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          >
+            <ChevronLeft className="size-6" />
+          </Link>
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-lg font-bold leading-tight text-foreground">
+              {incidentName(incident.id, detection.category, detection.damageClassification)}
+            </h1>
+            {travelling && myLocation ? (
+              <p className="text-sm text-foreground-secondary">
+                {formatDistance(distanceKm(myLocation, detection.location) * 1000)} away
+              </p>
+            ) : null}
+          </div>
+          <PriorityBadge priority={incident.priority} />
+        </div>
 
-        <MissionRouteMap
-          origin={myLocation}
-          destination={detection.location}
-          isEnRoute={mission.status === 'EN_ROUTE' || mission.status === 'ON_SITE'}
-        />
+        <GeoRouteMap origin={myLocation} destination={detection.location} className="isolate min-h-0 flex-1" />
 
         {mission.status === 'PENDING' ? (
-          <div className="grid grid-cols-2 gap-2">
-            <Button variant="primary" size="lg" className="w-full" onClick={() => acceptMission(mission.id)}>
-              <CheckCircle2 className="size-4" />
-              Accept
-            </Button>
+          <div className="grid grid-cols-2 gap-3">
             <Button
-              variant="danger"
-              size="lg"
-              className="w-full"
+              variant="outline"
+              size="xl"
               onClick={() => {
                 declineMission(mission.id)
                 navigate(ROUTES.fieldResponder)
               }}
             >
-              <XCircle className="size-4" />
               Decline
+            </Button>
+            <Button size="xl" onClick={() => acceptMission(mission.id)}>
+              Accept
             </Button>
           </div>
         ) : null}
 
         {mission.status === 'ACCEPTED' ? (
-          <Button variant="primary" size="lg" className="w-full" onClick={handleStartNavigation}>
-            <Navigation className="size-4" />
+          <Button size="xl" onClick={handleStartNavigation}>
+            <Navigation className="size-6" />
             Start Navigation
           </Button>
         ) : null}
 
         {mission.status === 'EN_ROUTE' ? (
-          <>
-            <Button
-              variant="primary"
-              size="lg"
-              className="w-full"
-              onClick={() => navigate(fieldResponderMissionNavigatePath(mission.id))}
-            >
-              <Navigation className="size-4" />
-              Open Navigation
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              className="w-full"
-              disabled={!arrival.canArrive}
-              onClick={() => arriveOnSite(mission.id)}
-            >
-              <Flag className="size-4" />
+          arrival.canArrive ? (
+            <Button size="xl" onClick={() => arriveOnSite(mission.id)}>
+              <Flag className="size-6" />
               Arrive On-Site
             </Button>
-            {!arrival.canArrive ? (
-              <p className="-mt-2 text-center text-xs text-foreground-muted">
-                {arrival.distanceM === null
-                  ? 'Waiting for your GPS position to unlock Arrive On-Site.'
-                  : `Unlocks within ${ARRIVE_RADIUS_M} m of the incident — you are ${formatDistance(arrival.distanceM)} away.`}
+          ) : (
+            <>
+              <Button size="xl" onClick={() => navigate(fieldResponderMissionNavigatePath(mission.id))}>
+                <Navigation className="size-6" />
+                Open Navigation
+              </Button>
+              <p className="text-center text-sm text-foreground-secondary">
+                {location.status === 'denied'
+                  ? 'Allow location access so you can report your arrival.'
+                  : arrival.distanceM === null
+                    ? 'Waiting for your GPS position.'
+                    : `You can report your arrival within ${ARRIVE_RADIUS_M} m.`}
               </p>
-            ) : null}
-          </>
+            </>
+          )
         ) : null}
 
         {mission.status === 'ON_SITE' ? (
           <>
-            <Card className="flex items-center gap-2 border-success-border bg-success-bg px-4 py-3">
-              <LifeBuoy className="size-5 shrink-0 text-success" />
-              <div>
-                <p className="text-sm font-semibold text-foreground">Rescue In Progress</p>
-                <p className="text-xs text-foreground-muted">
-                  Arrived {mission.onSiteAt ? formatDateTime(mission.onSiteAt) : ''} — report complete when the rescue is finished.
-                </p>
-              </div>
-            </Card>
-            <Button
-              variant="primary"
-              size="lg"
-              className="w-full"
-              onClick={() => setConfirmingComplete(true)}
-            >
-              <CheckCircle2 className="size-4" />
+            <Button size="xl" className="!h-20 !text-xl" onClick={() => setConfirmingComplete(true)}>
+              <CheckCircle2 className="size-7" />
               Report Rescue Complete
             </Button>
             {/* It cannot be undone, and the last one to report closes the incident. */}
@@ -188,113 +178,39 @@ export function FieldResponderMissionDetailPage() {
               onClose={() => setConfirmingComplete(false)}
               title="Is the rescue complete?"
               footer={
-                <>
-                  <Button variant="outline" size="lg" onClick={() => setConfirmingComplete(false)}>
+                <div className="grid w-full grid-cols-2 gap-3">
+                  <Button variant="outline" size="xl" className="!px-2" onClick={() => setConfirmingComplete(false)}>
                     Not Yet
                   </Button>
                   <Button
-                    size="lg"
+                    size="xl"
+                    className="!px-2"
                     onClick={() => {
                       completeMission(mission.id)
                       navigate(ROUTES.fieldResponder)
                     }}
                   >
-                    <CheckCircle2 className="size-4" />
                     Yes, Complete
                   </Button>
-                </>
+                </div>
               }
             >
-              {othersWorking
-                ? 'Your mission will end. The incident stays open until your teammates finish too.'
-                : 'Your mission will end and the incident will close.'}{' '}
-              You can’t undo this.
+              <p className="text-base">
+                {othersWorking
+                  ? 'Your mission will end. The incident stays open until your teammates finish too.'
+                  : 'Your mission will end and the incident will close.'}{' '}
+                You can’t undo this.
+              </p>
             </Modal>
           </>
         ) : null}
 
-        <Card className="flex flex-col gap-3 px-4 py-4">
-          <div className="flex items-center justify-between">
-            <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-              Severity
-              <PriorityBadge priority={incident.priority} />
-            </span>
-            <MissionStatusBadge status={mission.status} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-              Incident Type
-            </span>
-            <span className="text-sm text-foreground">{detectionTypeLabel}</span>
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-              Description
-            </span>
-            <span className="text-sm text-foreground">
-              {detection.reviewerNotes || 'No description provided by Command Staff.'}
-            </span>
-          </div>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-              GPS Coordinates
-            </span>
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-1.5 text-sm text-foreground">
-                <MapPin className="size-3.5 shrink-0 text-foreground-muted" />
-                {detection.location.lat.toFixed(5)}, {detection.location.lng.toFixed(5)}
-              </span>
-              <a
-                href={directionsUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex shrink-0 items-center gap-1 text-sm font-medium text-accent hover:underline"
-              >
-                <ExternalLink className="size-3.5" />
-                Open in Maps
-              </a>
-            </div>
-          </div>
-          <p className="text-xs text-foreground-muted">Dispatched {formatDateTime(mission.dispatchedAt)}</p>
-        </Card>
-
-        {teammates.length > 0 ? (
-          <Card className="flex flex-col gap-2 px-4 py-3">
-            <span className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-              <Users className="size-3.5" />
-              Your Response Team
-            </span>
-            <ul className="flex flex-col divide-y divide-border">
-              {teammates.map((teammate) => (
-                <li key={teammate.id} className="flex items-center justify-between gap-2 py-1.5">
-                  <span className="text-sm text-foreground">
-                    {mockUsers.find((u) => u.id === teammate.responderUserId)?.name ?? 'Unknown responder'}
-                  </span>
-                  <MissionStatusBadge status={teammate.status} />
-                </li>
-              ))}
-            </ul>
-          </Card>
-        ) : null}
-
-        <Card className="flex flex-col gap-2 px-4 py-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-              Location Status
-            </span>
-            <StatusIndicator tone={locationStatus.tone} label={locationStatus.label} />
-          </div>
-          <p className="flex items-center gap-1.5 text-sm text-foreground-secondary">
-            <MapPin className="size-3.5 shrink-0" />
-            {myLocation ? `${myLocation.lat.toFixed(4)}, ${myLocation.lng.toFixed(4)}` : 'Location unavailable'}
+        {mission.status === 'COMPLETED' ? (
+          <p className="flex h-16 items-center justify-center gap-2 text-lg font-bold text-foreground">
+            <CheckCircle2 className="size-6 text-success" />
+            Rescue complete
           </p>
-          {location.status === 'denied' ? (
-            <p className="text-xs text-foreground-muted">
-              Allow location access for this site in your browser so Command Staff can see where you are.
-            </p>
-          ) : null}
-        </Card>
-
+        ) : null}
       </div>
     </MobileShell>
   )

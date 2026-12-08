@@ -36,14 +36,17 @@ function FitRoute({ origin, destination }: { origin?: GeoPoint; destination: Geo
         [origin.lat, origin.lng],
         [destination.lat, destination.lng],
       ],
-      { padding: [36, 36], maxZoom: 16 },
+      // Close enough to tell the two apart once the responder is on site.
+      { padding: [56, 56], maxZoom: 18 },
     )
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!origin, destination.lat, destination.lng])
 
   useEffect(() => {
-    const frame = requestAnimationFrame(() => map.invalidateSize())
-    return () => cancelAnimationFrame(frame)
+    // The map's box changes with the buttons under it, which Leaflet does not notice by itself.
+    const observer = new ResizeObserver(() => map.invalidateSize())
+    observer.observe(map.getContainer())
+    return () => observer.disconnect()
   }, [map])
 
   return null
@@ -71,15 +74,20 @@ export function GeoRouteMap({
       ]
     : []
 
+  // The northern point is labelled above and the southern below, so the labels
+  // never cover each other however close the two are.
+  const above = { direction: 'top' as const, offset: [0, -6] as [number, number] }
+  const below = { direction: 'bottom' as const, offset: [0, 6] as [number, number] }
+  const labels =
+    origin && origin.lat > destination.lat
+      ? { origin: above, destination: below }
+      : { origin: below, destination: above }
+
   return (
     <div className={cn('overflow-hidden rounded-md border border-border', className ?? 'h-56')}>
       <MapContainer
         center={[destination.lat, destination.lng]}
         zoom={15}
-        // Left off so a two-finger scroll past the map on a phone, or a wheel
-        // scroll in the desktop preview, keeps scrolling the mission page
-        // instead of zooming the map out from under the reader.
-        scrollWheelZoom={false}
         className="h-full w-full"
         style={{ background: 'var(--color-surface-inverse)' }}
       >
@@ -107,7 +115,7 @@ export function GeoRouteMap({
             radius={8}
             pathOptions={{ color: ORIGIN_COLOR, weight: 3, fillColor: ORIGIN_COLOR, fillOpacity: 0.75 }}
           >
-            <Tooltip direction="top" offset={[0, -6]} permanent>
+            <Tooltip key={labels.origin.direction} {...labels.origin} permanent>
               {originLabel}
             </Tooltip>
           </CircleMarker>
@@ -123,7 +131,7 @@ export function GeoRouteMap({
             fillOpacity: 0.75,
           }}
         >
-          <Tooltip direction="top" offset={[0, -6]} permanent>
+          <Tooltip key={labels.destination.direction} {...labels.destination} permanent>
             {destinationLabel}
           </Tooltip>
         </CircleMarker>
