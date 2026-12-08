@@ -90,6 +90,7 @@ async def put_mission(
         raise HTTPException(422, str(exc)) from exc
     await mission_store.persist(stored, user.agency_id)
     await live_hub.broadcast({"type": "mission", "mission": stored}, user.agency_id)
+    await mission_store.mark_dispatched(stored, user.agency_id)
     return stored
 
 

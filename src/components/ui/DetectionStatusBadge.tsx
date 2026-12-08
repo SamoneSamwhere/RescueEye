@@ -3,6 +3,8 @@ import { cn } from '../../lib/cn'
 
 interface DetectionStatusBadgeProps {
   status: DetectionValidationStatus
+  /** A verified casualty that no responder has accepted yet. */
+  awaitingResponder?: boolean
   className?: string
 }
 
@@ -24,17 +26,17 @@ const DOT_CLASSES: Record<DetectionValidationStatus, string> = {
   REJECTED: 'bg-detection-rejected',
 }
 
-export function DetectionStatusBadge({ status, className }: DetectionStatusBadgeProps) {
+export function DetectionStatusBadge({ status, awaitingResponder = false, className }: DetectionStatusBadgeProps) {
   return (
     <span
       className={cn(
         'inline-flex items-center gap-1.5 rounded-sm border px-2 py-0.5 text-xs font-medium uppercase tracking-wide',
-        BADGE_CLASSES[status],
+        awaitingResponder ? 'border-warning-border bg-warning-bg text-warning-fg' : BADGE_CLASSES[status],
         className,
       )}
     >
-      <span className={cn('size-1.5 rounded-full', DOT_CLASSES[status])} />
-      {LABEL[status]}
+      <span className={cn('size-1.5 rounded-full', awaitingResponder ? 'bg-warning' : DOT_CLASSES[status])} />
+      {awaitingResponder ? 'Awaiting Responder' : LABEL[status]}
     </span>
   )
 }

@@ -119,7 +119,7 @@ def test_dispatch_sends_all_three_channels_and_audits(env, monkeypatch):
     assert all(entry["entityType"] == "ALERT" for entry in audit)
     assert {e["entityId"] for e in audit if e["newValue"] == "SENT"} == {a["id"] for a in alerts}
     assert db.tables["response"][0]["responseStatus"] == "ASSIGNED"
-    assert db.tables["incident"][0]["status"] == "ASSIGNED"
+    assert db.tables["incident"][0]["status"] == "OPEN"  # alerted is not dispatched: someone must accept
     assert any(b["type"] == "alert" for b in broadcasts)
 
 

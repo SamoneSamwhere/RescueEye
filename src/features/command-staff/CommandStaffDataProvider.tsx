@@ -15,6 +15,7 @@ import type { Drone } from '../../types/drone'
 import { useAuth } from '../auth'
 import { useMissionStore } from '../../state/MissionStore'
 import { useIncidentStore } from '../../state/IncidentStore'
+import { incidentStatusOf } from '../../lib/incidentStatus'
 import { useDetectionStore } from '../../state/DetectionStore'
 import { useMediaAssetStore } from '../../state/MediaAssetStore'
 import { useNotificationStore } from '../../state/NotificationStore'
@@ -189,7 +190,12 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
   // Incidents saved to the database are only in memory where they were verified;
   // after a reload, missions (from the API) still point at them. Damage has no
   // missions, so the agency's damage incidents are loaded by agency instead.
-  useDbIncidentHydration(allMissions, realAccount ? agencyId : undefined)
+  // A casualty verified but not alerted yet has none either: it is found through its detection.
+  const verifiedIncidentIds = useMemo(
+    () => allDetections.flatMap((d) => (d.validationStatus === 'VERIFIED' && d.incidentId ? [d.incidentId] : [])),
+    [allDetections],
+  )
+  useDbIncidentHydration(allMissions, realAccount ? agencyId : undefined, realAccount ? verifiedIncidentIds : undefined)
 
   const mediaAssets = useMemo(
     () => allMediaAssets.filter((m) => m.agencyId === agencyId),
@@ -202,10 +208,11 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     return allIncidents
       .filter((i) => i.agencyId === agencyId)
       .map((i) => {
-        const detectionId = verifiedFrom.get(i.id)
-        return detectionId && detectionId !== i.detectionId ? { ...i, detectionId } : i
+        const detectionId = verifiedFrom.get(i.id) ?? i.detectionId
+        const status = incidentStatusOf(i, allMissions)
+        return detectionId !== i.detectionId || status !== i.status ? { ...i, detectionId, status } : i
       })
-  }, [allIncidents, allDetections, agencyId])
+  }, [allIncidents, allDetections, allMissions, agencyId])
   const detections = useMemo(() => {
     const behindIncidents = new Set(incidents.map((i) => i.detectionId))
     return allDetections.filter((detection) => {
@@ -535,8 +542,8 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
   /**
    * Confirmed Incident -> Command Staff selects responders -> alert each one.
    * Creates one PENDING Mission and one MISSION_DISPATCH (or MISSION_REASSIGNED,
-   * if someone on this incident already declined) Notification per responder,
-   * and escalates the incident from OPEN to DISPATCHED.
+   * if someone on this incident already declined) Notification per responder.
+   * The incident stays OPEN until one of them accepts (lib/incidentStatus.ts).
    *
    * For a database incident and database responders the API sends the real
    * alerts (SMS + PUSH + DASHBOARD, see api/services/response/alert_service.py), so the
@@ -614,12 +621,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
       }).catch((err: unknown) => {
         toast.error(err instanceof Error ? err.message : 'The alert service did not respond.', 'Alerts not sent')
       })
-    }
-
-    // An incident verified in this same action is not in allIncidents yet — it is OPEN by definition.
-    const incident = allIncidents.find((i) => i.id === incidentId)
-    if (!incident || incident.status === 'OPEN') {
-      updateIncident(incidentId, { status: 'DISPATCHED' })
     }
 
     return newMissions

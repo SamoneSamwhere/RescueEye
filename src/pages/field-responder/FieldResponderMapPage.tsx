@@ -10,6 +10,7 @@ import type { MapMarker, IncidentMapMarker } from '../../components/map'
 import { useAuth } from '../../features/auth'
 import { FIELD_RESPONDER_NAV_ITEMS, useFieldResponderData } from '../../features/field-responder'
 import { useIncidentStore } from '../../state/IncidentStore'
+import { incidentStatusOf } from '../../lib/incidentStatus'
 import { useDetectionStore } from '../../state/DetectionStore'
 import { useNotificationStore } from '../../state/NotificationStore'
 import { useMissionStore } from '../../state/MissionStore'
@@ -69,7 +70,7 @@ export function FieldResponderMapPage() {
               location: detection.location,
               incidentId: incident.id,
               priority: incident.priority,
-              status: incident.status,
+              status: incidentStatusOf(incident, allMissions),
               detectionId: detection.id,
               detectionCategory: detection.category,
               damageClassification: detection.damageClassification,

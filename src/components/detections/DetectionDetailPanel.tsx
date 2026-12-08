@@ -24,6 +24,8 @@ interface DetectionDetailPanelProps {
   linkedIncident?: LinkedIncident | null
   /** Names of the incident's response team, once anyone has been alerted. */
   teamMemberNames?: string[]
+  /** Who accepted, and who has yet to answer. */
+  teamNote?: string
   /** Opens the map to pinpoint or correct its location; omit when it can no longer change. */
   onOpenPinpoint?: () => void
   /** Opens the Verify & Dispatch window, or Verify Damage (pending detections). */
@@ -44,6 +46,7 @@ export function DetectionDetailPanel({
   reviewerName,
   linkedIncident,
   teamMemberNames = [],
+  teamNote = 'No responders alerted yet',
   onOpenPinpoint,
   onOpenVerify,
   onOpenReject,
@@ -64,7 +67,7 @@ export function DetectionDetailPanel({
 
   return (
     <Panel title="Detection Detail" className="xl:h-full xl:min-h-0">
-      <div className="flex flex-col gap-3 xl:h-full">
+      <div className="flex flex-col gap-3 xl:h-full xl:overflow-y-auto">
         <div className="flex items-center justify-between">
           <span className="text-sm font-semibold text-foreground">
             {DETECTION_CATEGORY_LABEL[detection.category]}
@@ -74,7 +77,7 @@ export function DetectionDetailPanel({
                 ? ` — ${DAMAGE_CLASSIFICATION_LABEL[detection.damageClassification]} Damage`
                 : ''}
           </span>
-          <DetectionStatusBadge status={detection.validationStatus} />
+          <DetectionStatusBadge status={detection.validationStatus} awaitingResponder={detection.awaitingResponder} />
         </div>
 
         <DetectionMediaPreview
@@ -185,23 +188,19 @@ export function DetectionDetailPanel({
             </div>
           ) : (
             <div className="flex flex-col gap-2">
-              <p className="text-sm text-foreground-secondary">
-                Reviewed by {reviewerName ?? 'Unknown'} on {detection.reviewedAt ? formatDateTime(detection.reviewedAt) : '—'}
-              </p>
-              {detection.reviewerNotes ? (
-                <p className="rounded-md bg-surface-secondary px-2 py-2 text-sm text-foreground">{detection.reviewerNotes}</p>
-              ) : null}
-
-              {detection.validationStatus === 'VERIFIED' && linkedIncident ? (
-                <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-foreground-secondary">
-                  <ShieldCheck className="size-4 shrink-0 text-success" />
-                  Linked incident
-                  <PriorityBadge priority={linkedIncident.priority} />
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-foreground-secondary">
+                <p>
+                  Reviewed by {reviewerName ?? 'Unknown'} on {detection.reviewedAt ? formatDateTime(detection.reviewedAt) : '—'}
+                </p>
+                {detection.validationStatus === 'VERIFIED' && linkedIncident ? (
                   <Link to={commandStaffIncidentDetailPath(linkedIncident.id)} className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
                     View incident
                     <ArrowRight className="size-3.5" />
                   </Link>
-                </div>
+                ) : null}
+              </div>
+              {detection.reviewerNotes ? (
+                <p className="rounded-md bg-surface-secondary px-2 py-2 text-sm text-foreground">{detection.reviewerNotes}</p>
               ) : null}
 
               {detection.validationStatus === 'VERIFIED' &&
@@ -210,9 +209,7 @@ export function DetectionDetailPanel({
                 <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
                   <p className="flex items-center gap-1.5 text-sm text-foreground-secondary">
                     <Users className="size-4 shrink-0 text-foreground-muted" />
-                    {teamMemberNames.length > 0
-                      ? `Response team: ${teamMemberNames.join(', ')}`
-                      : 'No responders alerted yet'}
+                    {teamNote}
                   </p>
                   {onOpenDispatch ? (
                     <Button size="sm" onClick={onOpenDispatch}>

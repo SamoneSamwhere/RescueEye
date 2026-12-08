@@ -86,7 +86,7 @@ const COMMAND_STAFF: RoleHelp = {
       steps: [
         'Open Detection Review and pick one from the queue.',
         'Check the photo. If it says Unlocated, press Pinpoint Location, click the map where it is, and confirm.',
-        'Casualty: press Verify & Dispatch to alert the nearest team.',
+        'Casualty: press Verify & Dispatch to alert the nearest team. It stays in the queue until a responder accepts.',
         'Damage: press Verify Damage. No one is dispatched.',
         'Wrong: press Reject and say why.',
       ],

@@ -152,6 +152,26 @@ async def persist(mission: dict, agency_id: str | None) -> None:
         logger.warning(f"[missions] could not save mission {mission.get('id')}: {exc}")
 
 
+async def mark_dispatched(mission: dict, agency_id: str | None) -> None:
+    """
+    A responder took the mission, so its incident goes from OPEN to ASSIGNED
+    (shown as Dispatched). Being alerted is not enough. A failed write is
+    logged, never raised; the mission's next step tries again.
+    """
+    incident_id = str(mission.get("incidentId"))
+    if mission.get("status") not in ("ACCEPTED", "EN_ROUTE", "ON_SITE") or not incident_id.isdigit():
+        return
+    if not agency_id or not str(agency_id).isdigit():
+        return
+    from services.system import supabase_db
+    try:
+        rows = await supabase_db.select("incident", id=int(incident_id))
+        if rows and str(rows[0]["agencyId"]) == str(agency_id) and rows[0]["status"] == "OPEN":
+            await supabase_db.update("incident", int(incident_id), {"status": "ASSIGNED", "updatedAt": _utc_now()})
+    except (supabase_db.DatabaseError, supabase_db.DatabaseNotConfigured) as exc:
+        logger.warning(f"[missions] could not mark incident {incident_id} dispatched: {exc}")
+
+
 async def load_agency(agency_id: str | None) -> None:
     """Loads an agency's saved missions into memory, once per API run."""
     if not agency_id or not str(agency_id).isdigit() or str(agency_id) in _loaded_agencies:

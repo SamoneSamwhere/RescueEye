@@ -28,16 +28,19 @@ const utc = (value: string) => (/[zZ]|[+-]\d\d:?\d\d$/.test(value) ? value : `${
  * category and location) to the local stores.
  *
  * With `damageAgencyId`, that agency's damage incidents are loaded too: they
- * have no missions to be found through.
+ * have no missions to be found through. `alsoIncidentIds` are loaded whether or
+ * not a mission points at them.
  */
-export function useDbIncidentHydration(missions: Mission[], damageAgencyId?: string) {
+export function useDbIncidentHydration(missions: Mission[], damageAgencyId?: string, alsoIncidentIds?: string[]) {
   const { incidents, addIncident } = useIncidentStore()
   const { detections, addDetection } = useDetectionStore()
 
   const missingIds = useMemo(() => {
     const known = new Set(incidents.map((i) => i.id))
-    return [...new Set(missions.map((m) => m.incidentId))].filter((id) => isDbId(id) && !known.has(id)).sort()
-  }, [missions, incidents])
+    return [...new Set([...missions.map((m) => m.incidentId), ...(alsoIncidentIds ?? [])])]
+      .filter((id) => isDbId(id) && !known.has(id))
+      .sort()
+  }, [missions, incidents, alsoIncidentIds])
 
   const { data: missionRows } = useQuery({
     queryKey: ['dbIncidents', missingIds],

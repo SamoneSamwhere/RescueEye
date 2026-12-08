@@ -100,6 +100,7 @@ async def inbound(request: Request, payload: dict = Body(...)) -> dict:
     stored = mission_store.upsert(update, agency)
     await mission_store.persist(stored, agency)
     await live_hub.broadcast({"type": "mission", "mission": stored}, agency)
+    await mission_store.mark_dispatched(stored, agency)
     if str(mission.get("incidentId", "")).isdigit():  # answered either way: the alerts are acknowledged
         from services.response import alert_service
         try:
