@@ -272,12 +272,20 @@ function ClusterLayer({ markers, selectedId, onSelect, selfResponderId }: {
 
 
 /** Colour key for the marker kinds a map can show. */
-export function MapLegend({ includeSelf = false, showDetections = true }: { includeSelf?: boolean; showDetections?: boolean }) {
+export function MapLegend({
+  includeSelf = false,
+  showDetections = true,
+  showDrones = true,
+}: {
+  includeSelf?: boolean
+  showDetections?: boolean
+  showDrones?: boolean
+}) {
   const entries: Array<{ color: string; label: string }> = [
     { color: MARKER_STYLE.INCIDENT.color, label: 'Confirmed incident' },
     ...(showDetections ? [{ color: MARKER_STYLE.DETECTION.color, label: 'Verified detection' }] : []),
     { color: MARKER_STYLE.RESPONDER.color, label: 'Responder' },
-    { color: MARKER_STYLE.DRONE.color, label: 'Drone' },
+    ...(showDrones ? [{ color: MARKER_STYLE.DRONE.color, label: 'Drone' }] : []),
   ]
   if (includeSelf) entries.push({ color: SELF_STYLE.color, label: 'You' })
 

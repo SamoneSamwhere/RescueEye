@@ -1,3 +1,5 @@
+import { useMemo, useState } from 'react'
+import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { ArrowLeft, CheckCircle2, Archive, Send, Tag, Gauge, Clock, Flame, Users, Download } from 'lucide-react'
 import { apiUrl } from '../../lib/apiClient'
@@ -7,7 +9,8 @@ import { Reveal } from '../../components/landing/Reveal'
 import { Panel, Button, PriorityBadge, Badge, DetectionStatusBadge, MissionStatusBadge, EmptyState, DetailField } from '../../components/ui'
 import { DetectionMediaPreview } from '../../components/detections'
 import { IncidentTimeline } from '../../components/incidents'
-import { DamageMapPreview } from '../../components/map'
+import { GeoMapCanvas, MapLegend } from '../../components/map'
+import type { IncidentMapMarker, MapMarker, ResponderMapMarker } from '../../components/map'
 import { useCommandStaffData } from '../../features/command-staff'
 import { useIncidentTimeline } from '../../hooks/useIncidentTimeline'
 import { mockDrones } from '../../data/mockDrones'
@@ -48,8 +51,10 @@ import { useAuth } from '../../features/auth'
 import { useAlerts, ALERT_TYPE_LABEL, ALERT_STATUS_LABEL, ALERT_STATUS_TONE } from '../../features/alerts'
 import type { AlertRecord, AlertType } from '../../features/alerts'
 import { getAgencyResponders } from '../../db/incidents'
+import { ACTIVE_MISSION_STATUSES } from '../../lib/missionStatus'
 import { isDbId } from '../../lib/incidentClassification'
 import { incidentDetection } from '../../types/detection'
+import { useLiveUpdates } from '../../state/LiveUpdatesStore'
 
 const CHANNEL_ORDER: AlertType[] = ['SMS', 'PUSH', 'DASHBOARD']
 
@@ -61,18 +66,45 @@ function latestPerChannel(alerts: AlertRecord[], recipientId: string): AlertReco
   })
 }
 
+function positionAge(updatedAt: number): string {
+  const seconds = Math.max(0, Math.floor((Date.now() - updatedAt) / 1000))
+  if (seconds < 10) return 'just now'
+  if (seconds < 60) return `${seconds}s ago`
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return `${minutes}m ago`
+  return `${Math.floor(minutes / 60)}h ago`
+}
+
+/**
+ * The right-hand panel of a row. Side by side, it is exactly as tall as the
+ * panel on its left, and a long list scrolls inside it, so every row ends on
+ * one line. Stacked, it is as tall as its content.
+ */
+function SidePanel({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="min-w-0 xl:relative">
+      <Panel title={title} actions={actions} className="xl:absolute xl:inset-0">
+        <div className="flex flex-col xl:h-full xl:overflow-y-auto">{children}</div>
+      </Panel>
+    </div>
+  )
+}
+
 export function CommandStaffIncidentDetailPage() {
   const { incidentId } = useParams<{ incidentId: string }>()
   const { incidents, detections, missions, mediaAssets, closeIncident } = useCommandStaffData()
 
   const incident = incidents.find((i) => i.id === incidentId) ?? null
   const detection = incident ? (incidentDetection(detections, incident.detectionId) ?? null) : null
+  const team = incident ? responseTeamFor(missions, incident.id) : null
 
   const sourceLabel = detection ? sourceLabelFor(detection.mediaAssetId, mediaAssets, mockDrones) : ''
   const timelineEvents = useIncidentTimeline(incident, detection, missions, sourceLabel)
 
   // Delivery status of every alert sent for this incident, kept live over the WebSocket.
   const { session } = useAuth()
+  const { positions, connected } = useLiveUpdates()
+  const [selectedMapMarkerId, setSelectedMapMarkerId] = useState<string | null>(null)
   const { data: alerts = [] } = useAlerts(incident && isDbId(incident.id) ? { incidentId: Number(incident.id) } : null)
   const { data: dbResponders = [] } = useQuery({
     queryKey: ['agencyResponders', session?.agencyId],
@@ -89,6 +121,42 @@ export function CommandStaffIncidentDetailPage() {
     )
   }
 
+  const trackingMarkers = useMemo<MapMarker[]>(() => {
+    if (!incident || !detection) return []
+    const incidentMarker: IncidentMapMarker = {
+      kind: 'INCIDENT',
+      id: `incident-marker-${incident.id}`,
+      location: detection.location,
+      incidentId: incident.id,
+      priority: incident.priority,
+      status: incident.status,
+      detectionId: detection.id,
+      detectionCategory: detection.category,
+      damageClassification: detection.damageClassification,
+      verifiedAt: incident.verifiedAt,
+    }
+    const responderMarkers: ResponderMapMarker[] = (team?.members ?? [])
+      .filter((member) => ACTIVE_MISSION_STATUSES.has(member.status))
+      .flatMap((member) => {
+        const position = positions[member.responderUserId]
+        if (!position) return []
+        return [
+          {
+            kind: 'RESPONDER',
+            id: `responder-marker-${member.responderUserId}`,
+            location: { lat: position.lat, lng: position.lng },
+            responderId: member.responderUserId,
+            name: position.name || responderName(member.responderUserId),
+            accountStatus: 'ACTIVE',
+            missionId: member.id,
+            missionStatus: member.status,
+            missionIncidentPriority: incident.priority,
+          },
+        ]
+      })
+    return [incidentMarker, ...responderMarkers]
+  }, [incident, detection, team, positions, dbResponders])
+
   if (!incident || !detection) {
     return (
       <>
@@ -104,7 +172,6 @@ export function CommandStaffIncidentDetailPage() {
   // be closed once the team is done: someone finished, and nobody is still out.
   // Damage gets no team (older ones may have one), so it only waits for anyone still out.
   const isDamage = detection.category === 'DAMAGE'
-  const team = responseTeamFor(missions, incident.id)
   const canClose = team?.status !== 'ACTIVE'
 
   const showTeam = !isDamage || !!team
@@ -167,52 +234,41 @@ export function CommandStaffIncidentDetailPage() {
           )}
         </Reveal>
 
-        <Reveal delayMs={100} className="grid grid-cols-1 gap-4 xl:grid-cols-2">
-          <Panel title="Detection Evidence">
-            <div className="flex flex-col gap-4">
-              {/* The preview fills its parent on a wide screen, so the parent sets the height. */}
-              <div className="flex h-72 flex-col">
-                <DetectionMediaPreview
-                  key={detection.id}
-                  category={detection.category}
-                  confidence={detection.confidence}
-                  boundingBox={detection.boundingBox}
-                  snapshotUrl={detection.snapshotUrl}
-                  isLiveFeed={sourceLabel.startsWith('Live Feed')}
-                />
+        <Reveal
+          delayMs={100}
+          className={cn('grid grid-cols-1 gap-4', showTeam && 'xl:grid-cols-2')}
+        >
+          <Panel title={showTeam ? 'Live Responder Map' : 'Incident Location'}>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-foreground-secondary">
+                  {showTeam
+                    ? `${trackingMarkers.filter((marker) => marker.kind === 'RESPONDER').length} of ${
+                        team?.members.filter((member) => ACTIVE_MISSION_STATUSES.has(member.status)).length ?? 0
+                      } active responders sharing location`
+                    : 'Incident location'}
+                </p>
+                <Badge tone={connected ? 'success' : 'warning'}>
+                  {connected ? 'Live updates connected' : 'Live updates offline'}
+                </Badge>
               </div>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <DetailField icon={Tag} label="Detection Type" value={DETECTION_CATEGORY_LABEL[detection.category]} />
-                <DetailField icon={Gauge} label="Confidence Score" value={`${Math.round(detection.confidence * 100)}%`} />
-                <DetailField icon={Clock} label="Detected" value={formatDateTime(detection.detectedAt)} />
-                <DetailField icon={CheckCircle2} label="Verification Status" value={detection.validationStatus} />
-                <DetailField icon={Flame} label="Scene / Damage" value={sceneDamageText(detection)} />
-              </div>
-              {detection.reviewerNotes ? (
-                <p className="rounded-md bg-surface-secondary px-3 py-2 text-sm text-foreground">{detection.reviewerNotes}</p>
-              ) : null}
+              <GeoMapCanvas
+                markers={trackingMarkers}
+                selectedId={selectedMapMarkerId}
+                onSelect={(marker) => setSelectedMapMarkerId(marker.id)}
+                className="h-[22rem]"
+              />
+              <MapLegend showDetections={false} showDrones={false} />
+              <p className="text-xs text-foreground-muted">
+                {connected
+                  ? 'Responder markers update as their devices share GPS. The incident marker shows the destination.'
+                  : 'Showing the latest positions received. Responder locations may be out of date while offline.'}
+              </p>
             </div>
           </Panel>
 
-          <div className="flex flex-col gap-4">
-            <DamageMapPreview
-              title="Incident Location"
-              emptyLabel="No location on record"
-              pins={[{ id: incident.id, priority: incident.priority, location: detection.location }]}
-            />
-            <p className="-mt-2 px-1 text-xs text-foreground-muted">
-              Coordinates: {detection.location.lat.toFixed(4)}, {detection.location.lng.toFixed(4)}
-            </p>
-          </div>
-        </Reveal>
-
-        {/* Side by side on a wide screen: who's on the team on the left, what
-            has happened so far on the right. Stacked on a narrow one. Alerting
-            responders happens on Detection Review, not here. */}
-        <div className={cn('grid grid-cols-1 items-start gap-4', showTeam && 'lg:grid-cols-2')}>
           {showTeam ? (
-          <Reveal delayMs={200}>
-            <Panel title="Response Team">
+            <SidePanel title="Response Team">
               {team ? (
                 <div className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -226,26 +282,32 @@ export function CommandStaffIncidentDetailPage() {
                   </div>
                   {team.members.length > 0 ? (
                     <ul className="flex flex-col divide-y divide-border">
-                      {team.members.map((member) => (
-                        <li key={member.id} className="flex flex-col gap-1.5 py-2">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                              <Users className="size-4 text-foreground-muted" />
-                              {responderName(member.responderUserId)}
-                            </p>
-                            <MissionStatusBadge status={member.status} />
-                          </div>
-                          {latestPerChannel(alerts, member.responderUserId).length > 0 ? (
-                            <div className="flex flex-wrap items-center gap-1.5 pl-5.5" aria-label="Alert delivery">
-                              {latestPerChannel(alerts, member.responderUserId).map((alert) => (
-                                <Badge key={alert.id} tone={ALERT_STATUS_TONE[alert.status]} className="text-[11px]">
-                                  {ALERT_TYPE_LABEL[alert.alertType]}: {ALERT_STATUS_LABEL[alert.status]}
-                                </Badge>
-                              ))}
+                      {team.members.map((member) => {
+                        const position = positions[member.responderUserId]
+                        return (
+                          <li key={member.id} className="flex flex-col gap-1.5 py-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <p className="flex items-center gap-1.5 text-sm font-medium text-foreground">
+                                <Users className="size-4 text-foreground-muted" />
+                                {responderName(member.responderUserId)}
+                              </p>
+                              <MissionStatusBadge status={member.status} />
                             </div>
-                          ) : null}
-                        </li>
-                      ))}
+                            <p className="pl-5.5 text-xs text-foreground-muted">
+                              {position ? `GPS updated ${positionAge(position.updatedAt)}` : 'No live GPS location received'}
+                            </p>
+                            {latestPerChannel(alerts, member.responderUserId).length > 0 ? (
+                              <div className="flex flex-wrap items-center gap-1.5 pl-5.5" aria-label="Alert delivery">
+                                {latestPerChannel(alerts, member.responderUserId).map((alert) => (
+                                  <Badge key={alert.id} tone={ALERT_STATUS_TONE[alert.status]} className="text-[11px]">
+                                    {ALERT_TYPE_LABEL[alert.alertType]}: {ALERT_STATUS_LABEL[alert.status]}
+                                  </Badge>
+                                ))}
+                              </div>
+                            ) : null}
+                          </li>
+                        )
+                      })}
                     </ul>
                   ) : null}
                   {team.declined.length > 0 ? (
@@ -289,23 +351,47 @@ export function CommandStaffIncidentDetailPage() {
                   }
                 />
               )}
-            </Panel>
-          </Reveal>
+            </SidePanel>
           ) : null}
+        </Reveal>
 
-          <Reveal delayMs={300}>
-            <Panel
-              title="Incident Timeline"
-              actions={
-                <Link to={ROUTES.commandStaffLogs} className="text-xs font-medium normal-case tracking-normal text-accent hover:underline">
-                  Full activity in Logs
-                </Link>
-              }
-            >
-              <IncidentTimeline events={timelineEvents} />
-            </Panel>
-          </Reveal>
-        </div>
+        <Reveal delayMs={200} className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+          <Panel title="Detection Evidence">
+            <div className="flex flex-col gap-4">
+              <div className="flex h-72 flex-col">
+                <DetectionMediaPreview
+                  key={detection.id}
+                  category={detection.category}
+                  confidence={detection.confidence}
+                  boundingBox={detection.boundingBox}
+                  snapshotUrl={detection.snapshotUrl}
+                  isLiveFeed={sourceLabel.startsWith('Live Feed')}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <DetailField icon={Tag} label="Detection Type" value={DETECTION_CATEGORY_LABEL[detection.category]} />
+                <DetailField icon={Gauge} label="Confidence Score" value={`${Math.round(detection.confidence * 100)}%`} />
+                <DetailField icon={Clock} label="Detected" value={formatDateTime(detection.detectedAt)} />
+                <DetailField icon={CheckCircle2} label="Verification Status" value={detection.validationStatus} />
+                <DetailField icon={Flame} label="Scene / Damage" value={sceneDamageText(detection)} />
+              </div>
+              {detection.reviewerNotes ? (
+                <p className="rounded-md bg-surface-secondary px-3 py-2 text-sm text-foreground">{detection.reviewerNotes}</p>
+              ) : null}
+            </div>
+          </Panel>
+
+          <SidePanel
+            title="Incident Timeline"
+            actions={
+              <Link to={ROUTES.commandStaffLogs} className="text-xs font-medium normal-case tracking-normal text-accent hover:underline">
+                Full activity in Logs
+              </Link>
+            }
+          >
+            <IncidentTimeline events={timelineEvents} />
+          </SidePanel>
+        </Reveal>
       </div>
     </>
   )
