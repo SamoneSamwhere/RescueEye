@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
+import { latLng } from 'leaflet'
 import type { Map as LeafletMap } from 'leaflet'
-import { Loader2, MapPin, Search } from 'lucide-react'
+import { Loader2, LocateFixed, MapPin, Search } from 'lucide-react'
 import { Button, FormError, Input, Modal } from '../ui'
 import { LocationPickerMap } from '../map/LocationPickerMap'
 import { GeolocationBadge } from './GeolocationBadge'
 import { useCommandStaffData } from '../../features/command-staff'
 import { useToast } from '../../features/toast'
 import { apiErrorText } from '../../lib/apiClient'
+import { locateDevice } from '../../lib/deviceLocation'
+import type { DevicePosition } from '../../lib/deviceLocation'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { formatPoint, geolocationStatusOf, isValidPoint } from '../../lib/detectionLocation'
 import { DETECTION_CATEGORY_LABEL } from '../../lib/labels'
@@ -46,6 +49,8 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
   const [searching, setSearching] = useState(false)
   const [results, setResults] = useState<PlaceResult[] | null>(null)
   const [searchError, setSearchError] = useState<string | null>(null)
+  const [me, setMe] = useState<DevicePosition | null>(null)
+  const [locating, setLocating] = useState(false)
   const [pictureGone, setPictureGone] = useState(false)
 
   const map = useRef<LeafletMap | null>(null)
@@ -60,7 +65,52 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
     setError(null)
   }, [])
 
-  // Only where the map opens: its own place, else where the camera was, else the last place this agency worked.
+  // Once they move the map themselves, a late position must not pull it away.
+  const moved = useRef(false)
+  const markMoved = () => {
+    moved.current = true
+  }
+
+  const focusOn = useCallback(({ point: centre, accuracyM }: DevicePosition) => {
+    // Street level, or wider when the device is only roughly sure where it is.
+    map.current?.fitBounds(latLng(centre.lat, centre.lng).toBounds(Math.max(accuracyM * 2, 100)), { maxZoom: 17 })
+  }, [])
+
+  // An unplaced detection opens on where Command Staff are. If that is not shared, the map stays at `start`.
+  const placed = !!original
+  useEffect(() => {
+    if (placed) return
+    let closed = false
+    locateDevice().then(
+      (position) => {
+        if (closed) return
+        setMe(position)
+        if (!moved.current) focusOn(position)
+      },
+      () => {
+        // Not asked for, so no error: My Location says why when pressed.
+      },
+    )
+    return () => {
+      closed = true
+    }
+  }, [placed, focusOn])
+
+  async function goToMe() {
+    setLocating(true)
+    setSearchError(null)
+    try {
+      const position = await locateDevice()
+      setMe(position)
+      focusOn(position)
+    } catch (err) {
+      setSearchError((err as Error).message)
+    } finally {
+      setLocating(false)
+    }
+  }
+
+  // Where the map opens until then: its own place, else where the camera was, else the last place this agency worked.
   const [start] = useState(() => {
     if (original) return { point: original, zoom: 17 }
     if (detection.sourcePosition) return { point: detection.sourcePosition, zoom: 17 }
@@ -89,6 +139,7 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
     event.preventDefault()
     const text = query.trim()
     if (!text) return
+    markMoved()
     search.current?.abort()
     setSearchError(null)
     setResults(null)
@@ -216,8 +267,20 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
               {searchError}
             </p>
           ) : null}
-          <div className="h-[min(50dvh,30rem)] min-h-64">
-            <LocationPickerMap value={point} onChange={pick} start={start} reference={reference} mapRef={mapRef} />
+          <div
+            className="relative h-[min(50dvh,30rem)] min-h-64"
+            onPointerDownCapture={markMoved}
+            onWheelCapture={markMoved}
+            onKeyDownCapture={markMoved}
+          >
+            <LocationPickerMap value={point} onChange={pick} start={start} reference={reference} me={me} mapRef={mapRef} />
+            {/* The outline button is see-through, so it needs a solid back over the map. */}
+            <div className="absolute right-3 top-3 z-[1] rounded-md bg-surface shadow-modal">
+              <Button variant="outline" size="sm" onClick={goToMe} disabled={locating}>
+                {locating ? <Loader2 className="size-4 animate-spin" /> : <LocateFixed className="size-4" />}
+                My Location
+              </Button>
+            </div>
           </div>
         </div>
 
@@ -251,7 +314,17 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
           ) : null}
           {reference ? (
             <p className="text-xs text-foreground-secondary">
-              The purple circle is where the {detection.sourcePosition?.source === 'pilot' ? 'pilot' : 'drone'} was. Use it only as a guide.
+              The purple circle is where the {detection.sourcePosition?.source === 'pilot' ? 'pilot' : 'drone'} was. Use it only as a guide.{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  markMoved()
+                  map.current?.setView([reference.point.lat, reference.point.lng], 17)
+                }}
+                className="font-medium text-foreground underline underline-offset-2"
+              >
+                Show it
+              </button>
             </p>
           ) : null}
           {respondersSent ? (

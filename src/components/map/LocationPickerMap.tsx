@@ -1,11 +1,14 @@
 import { useEffect, useMemo } from 'react'
-import { Circle, MapContainer, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet'
+import { Circle, CircleMarker, MapContainer, Marker, Tooltip, useMap, useMapEvents } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { BaseTileLayer } from './BaseTileLayer'
 import { MARKER_COLOR } from './markerStyle'
 import { FALLBACK_AOI } from '../../lib/mapViewport'
+import type { DevicePosition } from '../../lib/deviceLocation'
 import type { GeoPoint } from '../../types/geo'
+
+const ME_COLOR = '#2563eb'
 
 const PIN = L.divIcon({
   className: '',
@@ -44,12 +47,14 @@ interface LocationPickerMapProps {
   start?: { point: GeoPoint; zoom: number }
   /** Where the camera was: a guide to look around, never an answer. */
   reference?: { point: GeoPoint; label: string; accuracyM?: number | null }
+  /** Where the person using the map is. Only shown, never the answer. */
+  me?: DevicePosition | null
   /** For moving the map from outside, e.g. to a search result. Must keep its identity. */
   mapRef: (map: L.Map | null) => void
 }
 
 /** The Damage Map's basemap, for choosing one point: click to place the pin, drag it to adjust. */
-export function LocationPickerMap({ value, onChange, start, reference, mapRef }: LocationPickerMapProps) {
+export function LocationPickerMap({ value, onChange, start, reference, me, mapRef }: LocationPickerMapProps) {
   const handlers = useMemo(() => {
     const move = (event: L.LeafletEvent) => onChange(toPoint((event.target as L.Marker).getLatLng()))
     return { drag: move, dragend: move }
@@ -77,6 +82,24 @@ export function LocationPickerMap({ value, onChange, start, reference, mapRef }:
           >
             <Tooltip direction="top">{reference.label}</Tooltip>
           </Circle>
+        ) : null}
+        {me ? (
+          <>
+            <Circle
+              center={[me.point.lat, me.point.lng]}
+              radius={me.accuracyM}
+              interactive={false}
+              pathOptions={{ color: ME_COLOR, weight: 1, fillOpacity: 0.08 }}
+            />
+            <CircleMarker
+              center={[me.point.lat, me.point.lng]}
+              radius={8}
+              bubblingMouseEvents
+              pathOptions={{ color: '#ffffff', weight: 3, fillColor: ME_COLOR, fillOpacity: 1 }}
+            >
+              <Tooltip direction="top">You are here</Tooltip>
+            </CircleMarker>
+          </>
         ) : null}
         {value ? (
           <Marker position={[value.lat, value.lng]} icon={PIN} draggable autoPan eventHandlers={handlers} />
