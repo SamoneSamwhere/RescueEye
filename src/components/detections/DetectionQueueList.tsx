@@ -4,17 +4,23 @@ import { Panel, Button, DetectionStatusBadge, EmptyState } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { cn } from '../../lib/cn'
 import { DETECTION_CATEGORY_LABEL } from '../../lib/labels'
-import type { DetectionValidationStatus } from '../../types/detection'
+import { GEOLOCATION_STATUS_LABEL, geolocationStatusOf } from '../../lib/detectionLocation'
+import { GeolocationBadge } from './GeolocationBadge'
+import type { DetectionValidationStatus, GeolocationStatus } from '../../types/detection'
 import type { EnrichedDetection } from './types'
 
 type StatusFilter = DetectionValidationStatus | 'ALL'
+export type LocationFilter = GeolocationStatus | 'ALL'
 
 interface DetectionQueueListProps {
+  /** Everything in the chosen review status; the location filter is applied here, so it can show counts. */
   detections: EnrichedDetection[]
   selectedId: string | null
   statusFilter: StatusFilter
   onSelect: (id: string) => void
   onStatusFilterChange: (filter: StatusFilter) => void
+  locationFilter: LocationFilter
+  onLocationFilterChange: (filter: LocationFilter) => void
 }
 
 // Fixed page size keeps the queue a constant height, so the page never needs a scrollbar.
@@ -27,14 +33,22 @@ const FILTERS: { value: StatusFilter; label: string }[] = [
   { value: 'ALL', label: 'All' },
 ]
 
+const LOCATION_FILTERS: LocationFilter[] = ['ALL', 'UNLOCATED', 'MANUALLY_ASSIGNED', 'AUTO_LOCATED']
+
 export function DetectionQueueList({
-  detections,
+  detections: inStatus,
   selectedId,
   statusFilter,
   onSelect,
   onStatusFilterChange,
+  locationFilter,
+  onLocationFilterChange,
 }: DetectionQueueListProps) {
   const [page, setPage] = useState(0)
+  const countOf = (filter: LocationFilter) =>
+    filter === 'ALL' ? inStatus.length : inStatus.filter((d) => geolocationStatusOf(d) === filter).length
+  const detections =
+    locationFilter === 'ALL' ? inStatus : inStatus.filter((d) => geolocationStatusOf(d) === locationFilter)
   const pageCount = Math.max(1, Math.ceil(detections.length / PAGE_SIZE))
   const currentPage = Math.min(page, pageCount - 1)
   const start = currentPage * PAGE_SIZE
@@ -63,6 +77,23 @@ export function DetectionQueueList({
         </div>
       }
     >
+      <label className="mb-2 flex items-center gap-2 text-xs text-foreground-secondary">
+        Location
+        <select
+          value={locationFilter}
+          onChange={(event) => {
+            setPage(0)
+            onLocationFilterChange(event.target.value as LocationFilter)
+          }}
+          className="h-8 min-w-0 flex-1 rounded-md border border-border-strong bg-surface-secondary px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          {LOCATION_FILTERS.map((filter) => (
+            <option key={filter} value={filter}>
+              {filter === 'ALL' ? 'All' : GEOLOCATION_STATUS_LABEL[filter]} ({countOf(filter)})
+            </option>
+          ))}
+        </select>
+      </label>
       {detections.length === 0 ? (
         <EmptyState icon={ScanSearch} title="No detections in this view" />
       ) : (
@@ -85,9 +116,12 @@ export function DetectionQueueList({
                     </span>
                     <DetectionStatusBadge status={detection.validationStatus} />
                   </div>
-                  <span className="truncate text-xs text-foreground-secondary">
-                    {detection.sourceLabel} · {formatDateTime(detection.detectedAt)}
-                  </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-xs text-foreground-secondary">
+                      {detection.sourceLabel} · {formatDateTime(detection.detectedAt)}
+                    </span>
+                    <GeolocationBadge status={geolocationStatusOf(detection)} />
+                  </div>
                 </button>
               </li>
             )

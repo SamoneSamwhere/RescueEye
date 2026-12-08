@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import type { ReactNode } from 'react'
-import { MapContainer, Circle, CircleMarker, Tooltip, useMap } from 'react-leaflet'
+import { MapContainer, Circle, CircleMarker, Marker, Tooltip, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import type { LatLngExpression } from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -11,6 +11,8 @@ import { cn } from '../../lib/cn'
 import { computeBounds } from '../../lib/mapProjection'
 import { BaseTileLayer } from './BaseTileLayer'
 import { MARKER_COLOR } from './markerStyle'
+import { markerIcon } from './markerIcon'
+import { DETECTION_CATEGORY_LABEL, INCIDENT_PRIORITY_LABEL, INCIDENT_STATUS_LABEL } from '../../lib/labels'
 import { RESPONDER_STATUS_LABEL } from '../../lib/missionStatus'
 import { FALLBACK_AOI, MIN_ZOOM, viewportBounds } from '../../lib/mapViewport'
 import type { MapMarker } from './types'
@@ -69,9 +71,9 @@ function isSelf(marker: MapMarker, selfResponderId?: string): boolean {
 function markerLabel(marker: MapMarker, selfResponderId?: string): string {
   switch (marker.kind) {
     case 'INCIDENT':
-      return `${marker.priority} incident · ${marker.status}`
+      return `${DETECTION_CATEGORY_LABEL[marker.detectionCategory]} incident · ${INCIDENT_PRIORITY_LABEL[marker.priority]} · ${INCIDENT_STATUS_LABEL[marker.status]}`
     case 'DETECTION':
-      return `${marker.category} · ${Math.round(marker.confidence * 100)}%`
+      return `${DETECTION_CATEGORY_LABEL[marker.category]} · ${Math.round(marker.detection.confidence * 100)}%${marker.validationStatus === 'PENDING' ? ' · awaiting review' : ''}`
     case 'RESPONDER': {
       const name = isSelf(marker, selfResponderId) ? 'You' : marker.name
       return marker.missionStatus ? `${name} · ${RESPONDER_STATUS_LABEL[marker.missionStatus]}` : `${name} · Available`
@@ -232,13 +234,17 @@ function ClusterLayer({ markers, selectedId, onSelect, selfResponderId }: {
       const self = isSelf(marker, selfResponderId)
       const style = self ? SELF_STYLE : MARKER_STYLE[marker.kind]
       const isSelected = marker.id === selectedId
-      const layer = L.circleMarker([marker.location.lat, marker.location.lng], {
-        radius: isSelected ? style.radius + 4 : style.radius,
-        color: isSelected ? '#ffffff' : style.color,
-        weight: isSelected || self ? 3 : 2,
-        fillColor: style.color,
-        fillOpacity: 0.75,
-      })
+      const at: L.LatLngTuple = [marker.location.lat, marker.location.lng]
+      const layer =
+        marker.kind === 'INCIDENT' || marker.kind === 'DETECTION'
+          ? L.marker(at, { icon: markerIcon(marker, isSelected, markerLabel(marker)) })
+          : L.circleMarker(at, {
+              radius: isSelected ? style.radius + 4 : style.radius,
+              color: isSelected ? '#ffffff' : style.color,
+              weight: isSelected || self ? 3 : 2,
+              fillColor: style.color,
+              fillOpacity: 0.75,
+            })
       layer.bindTooltip(markerLabel(marker, selfResponderId), { direction: 'top', offset: [0, -6] })
       layer.on('click', () => onSelect(marker))
       group.addLayer(layer)
@@ -343,6 +349,20 @@ export function GeoMapCanvas({
           const self = isSelf(marker, selfResponderId)
           const style = self ? SELF_STYLE : MARKER_STYLE[marker.kind]
           const isSelected = marker.id === selectedId
+          if (marker.kind === 'INCIDENT' || marker.kind === 'DETECTION') {
+            return (
+              <Marker
+                key={marker.id}
+                position={[marker.location.lat, marker.location.lng]}
+                icon={markerIcon(marker, isSelected, markerLabel(marker))}
+                eventHandlers={{ click: () => onSelect(marker) }}
+              >
+                <Tooltip direction="top" offset={[0, -10]}>
+                  {markerLabel(marker)}
+                </Tooltip>
+              </Marker>
+            )
+          }
           return (
             <CircleMarker
               key={marker.id}

@@ -1,11 +1,12 @@
 import { Link } from 'react-router-dom'
-import { Sparkles, ShieldCheck, MapPin, Clock, Gauge, Tag, CheckCircle2, XCircle, ArrowRight, Flag, Send, Users } from 'lucide-react'
+import { Sparkles, ShieldCheck, MapPin, Clock, Video, Gauge, CheckCircle2, XCircle, ArrowRight, Flag, Send, Users } from 'lucide-react'
 import { Panel, Button, DetectionStatusBadge, PriorityBadge, EmptyState, DetailField } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { commandStaffIncidentDetailPath } from '../../routes/paths'
 import { DETECTION_CATEGORY_LABEL, DAMAGE_CLASSIFICATION_LABEL, SCENE_DAMAGE_LABEL, SCENE_SEVERITY_LABEL } from '../../lib/labels'
 import { suggestPriority } from '../../lib/priority'
-import { locationAccuracyText } from '../../lib/detectionLocation'
+import { formatPoint, geolocationStatusOf, locationAccuracyText } from '../../lib/detectionLocation'
+import { GeolocationBadge } from './GeolocationBadge'
 import { DetectionMediaPreview } from './DetectionMediaPreview'
 import { useCasualtyAssessment, TEAM_SIZE_LABEL } from '../../features/assessment/useCasualtyAssessment'
 import type { CasualtyAssessment } from '../../features/assessment/useCasualtyAssessment'
@@ -23,6 +24,8 @@ interface DetectionDetailPanelProps {
   linkedIncident?: LinkedIncident | null
   /** Names of the incident's response team, once anyone has been alerted. */
   teamMemberNames?: string[]
+  /** Opens the map to pinpoint or correct its location; omit when it can no longer change. */
+  onOpenPinpoint?: () => void
   /** Opens the Verify & Dispatch window, or Verify Damage (pending detections). */
   onOpenVerify: () => void
   /** Opens the Reject window (pending detections). */
@@ -41,6 +44,7 @@ export function DetectionDetailPanel({
   reviewerName,
   linkedIncident,
   teamMemberNames = [],
+  onOpenPinpoint,
   onOpenVerify,
   onOpenReject,
   onOpenDispatch,
@@ -87,27 +91,15 @@ export function DetectionDetailPanel({
             <Sparkles className="size-3.5" />
             AI-Generated Output
           </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <DetailField icon={Tag} label="Detection Type" value={DETECTION_CATEGORY_LABEL[detection.category]} />
-            <DetailField icon={Gauge} label="Confidence Score" value={`${Math.round(detection.confidence * 100)}%`} />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <DetailField icon={Gauge} label="Confidence" value={`${Math.round(detection.confidence * 100)}%`} />
             <DetailField icon={Clock} label="Timestamp" value={formatDateTime(detection.detectedAt)} />
-            <DetailField
-              icon={MapPin}
-              label="Location"
-              value={[
-                detection.location
-                  ? `${detection.location.lat.toFixed(4)}, ${detection.location.lng.toFixed(4)}`
-                  : 'Unknown — the drone reported no position',
-                locationAccuracyText(detection),
-              ]
-                .filter(Boolean)
-                .join(' · ')}
-            />
+            <DetailField icon={Video} label="Source" value={detection.sourceLabel} />
             <div className="flex items-start gap-2">
               <Flag className="mt-0.5 size-4 shrink-0 text-foreground-muted" />
               <div>
                 <p className="text-xs uppercase tracking-wide text-foreground-muted">
-                  {isPending ? 'Suggested Priority' : 'Priority At Verification'}
+                  {isPending ? 'Suggested Priority' : 'Priority'}
                 </p>
                 <PriorityBadge priority={isPending ? suggestedPriority : (linkedIncident?.priority ?? suggestedPriority)} className="mt-0.5" />
               </div>
@@ -130,6 +122,25 @@ export function DetectionDetailPanel({
             </p>
           ) : null}
         </div>
+
+        <section
+          aria-label="Location"
+          className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-md border border-border bg-surface px-4 py-2.5"
+        >
+          <div className="min-w-0 flex-1 basis-56">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-medium tabular-nums text-foreground">
+              {detection.location ? formatPoint(detection.location) : 'No location yet'}
+              <GeolocationBadge status={geolocationStatusOf(detection)} />
+            </p>
+            <p className="mt-0.5 text-xs text-foreground-secondary">{locationNote(detection)}</p>
+          </div>
+          {onOpenPinpoint ? (
+            <Button variant={detection.location ? 'outline' : 'primary'} onClick={onOpenPinpoint}>
+              <MapPin className="size-4" />
+              {detection.location ? 'Edit Location' : 'Pinpoint Location'}
+            </Button>
+          ) : null}
+        </section>
 
         {/* Human review — styled apart from the AI output above */}
         <div
@@ -155,8 +166,8 @@ export function DetectionDetailPanel({
               <p className="min-w-0 flex-1 basis-56 text-sm leading-snug text-foreground">
                 <span className="font-semibold">Awaiting review.</span>{' '}
                 {detection.category === 'DAMAGE'
-                  ? 'Verifying confirms the damage type and priority, and creates an incident.'
-                  : 'Verifying confirms an incident and lets you alert the nearest responders.'}
+                  ? 'Verifying creates an incident.'
+                  : 'Verify to alert responders.'}
               </p>
               <div className="flex shrink-0 items-center gap-2">
                 <Button
@@ -224,6 +235,18 @@ export function DetectionDetailPanel({
       </div>
     </Panel>
   )
+}
+
+/** Who placed it and when, how sure an automatic position is, or why there is none. */
+function locationNote(detection: EnrichedDetection): string {
+  if (!detection.location) {
+    return detection.validationStatus === 'REJECTED' ? 'It was rejected before it was placed.' : 'Place it on the map to verify it.'
+  }
+  if (geolocationStatusOf(detection) === 'MANUALLY_ASSIGNED') {
+    const when = detection.locationAssignedAt ? `, ${formatDateTime(detection.locationAssignedAt)}` : ''
+    return `Assigned by ${detection.locationAssignedByName ?? 'Command Staff'}${when}`
+  }
+  return locationAccuracyText(detection) || 'Located automatically'
 }
 
 /** Suggested team size and priority, and which engine produced them. */

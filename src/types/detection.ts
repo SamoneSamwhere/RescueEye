@@ -35,6 +35,19 @@ export interface BoundingBox {
 export type DetectionLocation = GeoPoint
 
 /**
+ * UNLOCATED: no coordinates, so it is not on the map.
+ * MANUALLY_ASSIGNED: Command Staff pinpointed it.
+ * AUTO_LOCATED: worked out from the drone's own GPS, altitude and camera angle.
+ */
+export type GeolocationStatus = 'UNLOCATED' | 'MANUALLY_ASSIGNED' | 'AUTO_LOCATED'
+
+/** Where the camera was when a detection was seen: the drone, or the pilot's phone. Not where the detection is. */
+export interface SourcePosition extends GeoPoint {
+  source?: 'drone_gps' | 'pilot' | 'simulated' | 'video_metadata' | null
+  accuracyM?: number | null
+}
+
+/**
  * Raw AI output on a media asset. A Detection is a suggestion, not an
  * operational fact — it never becomes an Incident automatically. Only after
  * a Command Staff member sets validationStatus to VERIFIED can an Incident
@@ -48,11 +61,23 @@ export interface Detection {
   confidence: number
   boundingBox: BoundingBox
   /**
-   * Where the subject is. Absent when the drone reported no position (DJI Fly
-   * sends no GPS): the detection is still raised for review, but it cannot be
-   * mapped or dispatched to until a position is known.
+   * Where the subject is. Absent until Command Staff pinpoint it, or it could
+   * be worked out (api/services/detection/detection_location.py): it is still
+   * raised for review, but cannot be mapped or dispatched to. Never the
+   * drone's or pilot's own position, which is `sourcePosition`.
    */
   location?: DetectionLocation
+  /** Read it with geolocationStatusOf (lib/detectionLocation.ts): demo records have none. */
+  geolocationStatus?: GeolocationStatus
+  /** Who pinpointed it, and when. Only with a MANUALLY_ASSIGNED location. */
+  locationAssignedBy?: string | null
+  locationAssignedByName?: string | null
+  locationAssignedAt?: string | null
+  sourcePosition?: SourcePosition
+  /** The feed, and so the drone, it was seen on. */
+  feedId?: string | null
+  feedLabel?: string | null
+  droneId?: string | null
   /** When the subject was last seen: a pending casualty's record is refreshed while it stays in view. */
   detectedAt: string
   /** When it was first found. Only on casualties queued by the server. */
@@ -89,14 +114,12 @@ export interface Detection {
   /** Damage only: what the classifier said, kept when Command Staff corrected it at review. */
   aiDamageLabel?: SceneDamageLabel
   /**
-   * Where `location` came from (api/services/location/drone_locations.py): the drone's
-   * own GPS, its pilot's phone (somewhere near the pilot), or the demo-mode
-   * simulation; and how far off it may be. Only on detections ingested from
-   * the API — mock detections have neither.
+   * Where `location` came from ('manual': Command Staff; 'simulated': a demo
+   * casualty) and how far off it may be. Older verified records may carry the
+   * drone's or pilot's position here. Mock detections have neither.
    */
-  /** 'manual': entered by Command Staff at verification because the drone sent no position. */
   locationSource?: 'drone_gps' | 'pilot' | 'simulated' | 'video_metadata' | 'manual'
-  locationAccuracyM?: number
+  locationAccuracyM?: number | null
 }
 
 /** A detection that can be mapped and dispatched to. */

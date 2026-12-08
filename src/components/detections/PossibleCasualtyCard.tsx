@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { AlertTriangle, Check, ImageOff, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, Check, ImageOff, MapPin, ShieldCheck } from 'lucide-react'
 import { Button, Badge } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { CASUALTY_REASON_LABEL, SUPPORTING_CASUALTY_REASONS } from '../../lib/labels'
@@ -9,7 +9,10 @@ import type { Detection } from '../../types/detection'
 
 export interface PossibleCasualtyCardProps {
   detection: Detection
-  /** Verifying opens an Incident, so it needs a priority — MEDIUM unless changed in the full panel. */
+  /**
+   * Verifying opens an Incident, so it needs a priority — MEDIUM unless changed in the full panel —
+   * and a place, so one with no location is pinpointed on the map first.
+   */
   onVerify: (detectionId: string) => void
   verifying?: boolean
 }
@@ -71,7 +74,7 @@ export function PossibleCasualtyCard({ detection, onVerify, verifying = false }:
             {formatDateTime(detection.detectedAt)} ·{' '}
             {detection.location
               ? `${detection.location.lat.toFixed(5)}, ${detection.location.lng.toFixed(5)}`
-              : 'Location unknown'}
+              : 'Unlocated'}
             {locationAccuracyText(detection) ? ` · ${locationAccuracyText(detection)}` : ''}
           </p>
 
@@ -109,8 +112,8 @@ export function PossibleCasualtyCard({ detection, onVerify, verifying = false }:
         ) : (
           <div>
             <Button size="sm" disabled={verifying} onClick={() => onVerify(detection.id)}>
-              <Check className="size-3.5" />
-              {verifying ? 'Verifying…' : 'Verify casualty'}
+              {detection.location ? <Check className="size-3.5" /> : <MapPin className="size-3.5" />}
+              {verifying ? 'Verifying…' : detection.location ? 'Verify casualty' : 'Pinpoint Location'}
             </Button>
           </div>
         )}

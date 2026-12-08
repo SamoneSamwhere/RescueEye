@@ -29,7 +29,8 @@ import { alertLabelFor, incidentTypeFor, isDbId } from '../../lib/incidentClassi
 import { dispatchAlerts } from '../alerts'
 import { useToast } from '../toast'
 import { useDbIncidentHydration } from '../../hooks/useDbIncidentHydration'
-import { fetchSavedDetections, useDetectionPersistence } from './useDetectionPersistence'
+import { fetchSavedDetections, saveDetectionLocation, useDetectionPersistence } from './useDetectionPersistence'
+import { isValidPoint, mergedLocation } from '../../lib/detectionLocation'
 
 /** Fallback operating area — only used the first time an agency captures media, before it has any detections of its own to center on. */
 const DEFAULT_AREA_CENTER: GeoPoint = { lat: 10.3155, lng: 123.895402 }
@@ -64,11 +65,14 @@ interface CommandStaffDataContextValue {
     detectionId: string,
     priority: IncidentPriority,
     notes: string,
-    /** Where the casualty is, for a detection that has no position (DJI Fly sends no GPS). */
-    manualLocation?: { lat: number; lng: number },
     /** Damage only: the type Command Staff confirmed, when they corrected the AI's label. */
     damageLabel?: SceneDamageLabel,
   ) => Promise<string | null>
+  /**
+   * Saves where Command Staff say a detection is, or corrects it. Updates the same record, and moves
+   * its incident if it was verified. Rejects when it could not be saved; nothing changes then.
+   */
+  assignDetectionLocation: (detectionId: string, point: GeoPoint) => Promise<void>
   rejectDetection: (detectionId: string, notes: string) => void
   /** Saved to the database for a real incident; rejects if that fails. */
   updateIncidentPriority: (incidentId: string, priority: IncidentPriority) => Promise<void>
@@ -119,7 +123,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
   // as they are reviewed (useDetectionPersistence), so the review queue
   // survives a refresh. Every write below goes through these two wrappers.
   const realAccount = isDbId(session?.id) && isDbId(agencyId)
-  const saveDetection = useDetectionPersistence(realAccount)
+  const { save: saveDetection, flush: flushDetection } = useDetectionPersistence(realAccount)
   const latest = useRef({ detections: allDetections, mediaAssets: allMediaAssets })
   useEffect(() => {
     latest.current = { detections: allDetections, mediaAssets: allMediaAssets }
@@ -263,15 +267,16 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
       storeUpdateDetection(detection.id, {
         confidence: detection.confidence,
         boundingBox: detection.boundingBox,
-        location: detection.location ?? known.location,
+        ...mergedLocation(known, detection),
+        feedId: detection.feedId,
+        feedLabel: detection.feedLabel,
+        droneId: detection.droneId,
         detectedAt: detection.detectedAt,
         snapshotUrl: detection.snapshotUrl ?? known.snapshotUrl,
         apiDetectionId: detection.apiDetectionId ?? known.apiDetectionId,
         casualtyScore: detection.casualtyScore,
         casualtyReasons: detection.casualtyReasons,
         sceneDamage: detection.sceneDamage,
-        locationSource: detection.locationSource,
-        locationAccuracyM: detection.locationAccuracyM,
       })
     })
   }, [realAccount, onServerCasualty, storeAddDetection, storeUpdateDetection])
@@ -392,7 +397,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     detectionId: string,
     priority: IncidentPriority,
     notes: string,
-    manualLocation?: { lat: number; lng: number },
     damageLabel?: SceneDamageLabel,
   ): Promise<string | null> {
     if (!session || !agencyId) return null
@@ -413,21 +417,11 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
       found = { ...found, ...corrected }
       updateDetection(detectionId, corrected)
     }
-    // No position from the drone: Command Staff may place the casualty themselves
-    // (from radio, the pilot, or the map) rather than leave it unverifiable.
-    let detection = found
-    if (!hasLocation(found) && manualLocation) {
-      const { lat, lng } = manualLocation
-      if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-        throw new Error('That location is not a valid latitude and longitude.')
-      }
-      detection = { ...found, location: { lat, lng }, locationSource: 'manual', locationAccuracyM: undefined }
-      updateDetection(detectionId, { location: detection.location, locationSource: 'manual', locationAccuracyM: undefined })
-    }
+    const detection = found
     // An incident is a place responders go. With no position there is nowhere
     // to send them, so the detection stays pending (it can still be rejected).
     if (!hasLocation(detection)) {
-      throw new Error('This detection has no location (the drone sent no GPS). Enter where it is to verify it.')
+      throw new Error('This detection has no location yet. Pinpoint it on the map first.')
     }
 
     // A real account records the incident in the database first, and uses its
@@ -494,6 +488,26 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
       })
     }
     return newIncidentId
+  }
+
+  async function assignDetectionLocation(detectionId: string, point: GeoPoint) {
+    if (!session) throw new Error('No active session.')
+    if (!isValidPoint(point)) throw new Error('That is not a valid latitude and longitude.')
+    if (!realAccount) {
+      storeUpdateDetection(detectionId, {
+        geolocationStatus: 'MANUALLY_ASSIGNED',
+        location: point,
+        locationSource: 'manual',
+        locationAccuracyM: undefined,
+        locationAssignedBy: session.id,
+        locationAssignedByName: session.name,
+        locationAssignedAt: now().toISOString(),
+      })
+      return
+    }
+    // One this screen found itself may still be waiting to be saved.
+    await flushDetection(detectionId)
+    storeUpdateDetection(detectionId, await saveDetectionLocation(detectionId, point))
   }
 
   /** No-ops if the detection has already been reviewed. */
@@ -742,6 +756,7 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
         notifications,
         drones,
         verifyDetection,
+        assignDetectionLocation,
         rejectDetection,
         updateIncidentPriority,
         dispatchResponders,
