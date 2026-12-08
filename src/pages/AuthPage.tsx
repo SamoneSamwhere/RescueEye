@@ -6,6 +6,7 @@ import { useAuth, ROLE_HOME_ROUTE } from '../features/auth'
 import { IS_RESPONDER_APP } from '../lib/appTarget'
 import { ServerAddressSetting } from '../components/field-responder/ServerAddressSetting'
 import { Field, FormError, Input, Button } from '../components/ui'
+import { PasswordInput } from '../components/profile/PasswordInput'
 import { AuthPageShell, Reveal } from '../components/landing'
 import { AuthCardDecor } from '../components/landing/AuthCardDecor'
 import {
@@ -420,9 +421,8 @@ export function AuthPage() {
                   label="Password"
                   htmlFor="password"
                 >
-                  <Input
+                  <PasswordInput
                     id="password"
-                    type="password"
                     autoComplete="current-password"
                     placeholder="Enter your password"
                     className={SIGN_IN_INPUT_CLASS}

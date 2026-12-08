@@ -1,5 +1,6 @@
 import { Lock, Mail, ShieldCheck, Smartphone } from 'lucide-react'
 import { Field, Input } from '../../ui'
+import { PasswordInput } from '../../profile/PasswordInput'
 import { formatPhPhone } from '../../../lib/phone'
 import { IconInput } from './IconInput'
 import { OTHER_POSITION, SAR_POSITIONS } from './types'
@@ -133,11 +134,10 @@ export function AdminInfoStep({ values, errors, onChange }: AdminInfoStepProps) 
         </Field>
 
         <Field label="Password" htmlFor="admin-password" error={errors['admin-password']}>
-          <IconInput
+          <PasswordInput
             id="admin-password"
             invalid={!!errors['admin-password']}
             icon={Lock}
-            type="password"
             autoComplete="new-password"
             value={values.password}
             onChange={(event) => onChange({ password: event.target.value })}
@@ -148,11 +148,10 @@ export function AdminInfoStep({ values, errors, onChange }: AdminInfoStepProps) 
         </Field>
 
         <Field label="Confirm Password" htmlFor="admin-confirm-password" error={errors['admin-confirm-password']}>
-          <IconInput
+          <PasswordInput
             id="admin-confirm-password"
             invalid={!!errors['admin-confirm-password']}
             icon={Lock}
-            type="password"
             autoComplete="new-password"
             value={values.confirmPassword}
             onChange={(event) => onChange({ confirmPassword: event.target.value })}
