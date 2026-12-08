@@ -56,7 +56,6 @@ interface CommandStaffDataContextValue {
   mediaAssets: MediaAsset[]
   notifications: Notification[]
   drones: Drone[]
-  liveDroneIds: string[]
   /**
    * Returns the new Incident's id, or null if the detection could not be verified.
    * Rejects if a real account's incident could not be saved to the database.
@@ -90,11 +89,7 @@ interface CommandStaffDataContextValue {
   ) => Detection
   registerDrone: (input: DroneDetailsInput) => Promise<{ ok: boolean; error?: string }>
   updateDroneDetails: (droneId: string, input: DroneDetailsInput) => Promise<{ ok: boolean; error?: string }>
-  /** Refuses while the drone is streaming live. */
   removeDrone: (droneId: string) => Promise<{ ok: boolean; error?: string }>
-  connectDrone: (droneId: string) => Promise<void>
-  startLiveFeed: (droneId: string) => void
-  stopLiveFeed: (droneId: string) => void
 }
 
 const CommandStaffDataContext = createContext<CommandStaffDataContextValue | undefined>(undefined)
@@ -184,9 +179,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     addDrone: addDemoDrone,
     updateDrone: updateDemoDrone,
     removeDrone: removeDemoDrone,
-    liveDroneIds: allLiveDroneIds,
-    startLiveFeed,
-    stopLiveFeed,
   } = useDroneStore()
   const { getDronesByAgency, createDrone, updateDrone: updateDbDrone, deleteDrone } = useDroneDatabase()
   const toast = useToast()
@@ -347,11 +339,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
   useEffect(() => {
     refreshDrones()
   }, [refreshDrones])
-
-  const liveDroneIds = useMemo(
-    () => allLiveDroneIds.filter((droneId) => drones.some((d) => d.id === droneId)),
-    [allLiveDroneIds, drones],
-  )
 
   /**
    * Media -> AI Detection. A drone feed frame or an uploaded video is handed
@@ -735,9 +722,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
 
   async function removeDrone(droneId: string): Promise<{ ok: boolean; error?: string }> {
     if (!agencyId || !session) return { ok: false, error: 'No active session.' }
-    if (allLiveDroneIds.includes(droneId)) {
-      return { ok: false, error: 'This drone is streaming live. Stop its feed in Live Monitoring first.' }
-    }
     if (!realAccount) {
       removeDemoDrone(droneId)
       return { ok: true }
@@ -746,16 +730,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
     if (result.error) return { ok: false, error: result.error }
     await refreshDrones()
     return { ok: true }
-  }
-
-  async function connectDrone(droneId: string) {
-    if (!realAccount) {
-      updateDemoDrone(droneId, { connectionStatus: 'CONNECTED', lastConnectedAt: now().toISOString() })
-      return
-    }
-    if (!isDbId(droneId)) return
-    await updateDbDrone(Number(droneId), { status: 'ACTIVE', lastFeedAt: new Date().toISOString() })
-    await refreshDrones()
   }
 
   return (
@@ -767,7 +741,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
         mediaAssets,
         notifications,
         drones,
-        liveDroneIds,
         verifyDetection,
         rejectDetection,
         updateIncidentPriority,
@@ -777,9 +750,6 @@ export function CommandStaffDataProvider({ children }: { children: ReactNode }) 
         registerDrone,
         updateDroneDetails,
         removeDrone,
-        connectDrone,
-        startLiveFeed,
-        stopLiveFeed,
       }}
     >
       {children}

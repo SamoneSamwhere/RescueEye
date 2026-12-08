@@ -1,31 +1,33 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Loader2, Wifi } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { PageHeader } from '../../components/layout'
 import { Reveal } from '../../components/landing/Reveal'
 import { DroneList, DroneFormModal } from '../../components/drones'
 import { Button, Modal } from '../../components/ui'
 import { ConnectDroneModal } from '../../components/media'
 import { useCommandStaffData } from '../../features/command-staff'
-import { useAddFeed } from '../../features/media/useFeeds'
+import { lastStreamedAt, liveFeedOf } from '../../features/media/droneFeeds'
+import { useAddFeed, useFeedHistory, useFeeds } from '../../features/media/useFeeds'
 import { useToast } from '../../features/toast'
 import { ROUTES } from '../../routes/paths'
+import type { DroneStreamStatus } from '../../components/drones'
 import type { Drone } from '../../types/drone'
 
-const CONNECT_DELAY_MS = 800
-
 /**
- * Drones — register, edit and remove them, connect them, and start their live
- * feeds. Recorded footage lives in the Media Library, not here.
+ * Drones — register, edit and remove them, and connect each from its own card.
+ * A connected drone's video plays on Live Monitoring; recorded footage lives in
+ * the Media Library.
  */
 export function CommandStaffDronesPage() {
   const navigate = useNavigate()
   const toast = useToast()
-  const { drones, liveDroneIds, connectDrone, startLiveFeed, registerDrone, updateDroneDetails, removeDrone } =
-    useCommandStaffData()
+  const { drones, registerDrone, updateDroneDetails, removeDrone } = useCommandStaffData()
+  // What the API is receiving right now, so a card never claims a connection that isn't there.
+  const feedsQuery = useFeeds()
+  const history = useFeedHistory()
 
-  const [connectingDroneId, setConnectingDroneId] = useState<string | null>(null)
-  const [connectOpen, setConnectOpen] = useState(false)
+  const [connectingDrone, setConnectingDrone] = useState<Drone | null>(null)
   const [registerOpen, setRegisterOpen] = useState(false)
   const [editingDrone, setEditingDrone] = useState<Drone | null>(null)
   const [removingDrone, setRemovingDrone] = useState<Drone | null>(null)
@@ -41,6 +43,14 @@ export function CommandStaffDronesPage() {
     }
   }
 
+  function statusOf(drone: Drone): DroneStreamStatus {
+    if (feedsQuery.isError) return 'unknown'
+    if (!feedsQuery.data) return 'checking'
+    const feed = liveFeedOf(drone, feedsQuery.data.feeds)
+    if (!feed) return 'offline'
+    return feed.hasFrame ? 'live' : 'waiting'
+  }
+
   function openRemove(drone: Drone) {
     setRemoveError(null)
     setRemovingDrone(drone)
@@ -52,6 +62,10 @@ export function CommandStaffDronesPage() {
 
   async function confirmRemove() {
     if (!removingDrone) return
+    if (liveFeedOf(removingDrone, feedsQuery.data?.feeds ?? [])) {
+      setRemoveError('This drone has an open live feed. Stop it in Live Monitoring first.')
+      return
+    }
     setRemoving(true)
     const result = await removeDrone(removingDrone.id)
     setRemoving(false)
@@ -63,14 +77,6 @@ export function CommandStaffDronesPage() {
     setRemovingDrone(null)
   }
   const addFeed = useAddFeed()
-
-  function handleConnect(droneId: string) {
-    setConnectingDroneId(droneId)
-    window.setTimeout(() => {
-      connectDrone(droneId)
-      setConnectingDroneId(null)
-    }, CONNECT_DELAY_MS)
-  }
 
   /**
    * Opens a real live source as a feed and hands off to Live Monitoring.
@@ -84,46 +90,27 @@ export function CommandStaffDronesPage() {
       { source, label, droneId },
       {
         onSuccess: () => {
-          setConnectOpen(false)
+          setConnectingDrone(null)
           navigate(ROUTES.commandStaffLiveMonitoring)
         },
       },
     )
   }
 
-  /** Hands the drone's feed off to the dedicated Live Monitoring screen instead of streaming it inline. */
-  function handleStartLiveFeed(droneId: string) {
-    startLiveFeed(droneId)
-    navigate(ROUTES.commandStaffLiveMonitoring)
-  }
-
   return (
     <>
-      <PageHeader title="Drones" description="Register drones, connect them, and start their live feeds." />
+      <PageHeader title="Drones" description="Register drones and connect them to stream live video." />
 
       <div className="flex flex-col gap-4 px-4 py-4">
         <Reveal>
-          <div className="flex justify-end">
-            <Button
-              size="sm"
-              onClick={() => {
-                addFeed.reset()
-                setConnectOpen(true)
-              }}
-            >
-              <Wifi className="size-3.5" />
-              Connect Drone
-            </Button>
-          </div>
-        </Reveal>
-
-        <Reveal>
           <DroneList
             drones={drones}
-            connectingDroneId={connectingDroneId}
-            liveDroneIds={liveDroneIds}
-            onConnect={handleConnect}
-            onStartLiveFeed={handleStartLiveFeed}
+            statusOf={statusOf}
+            lastConnectedAt={(drone) => lastStreamedAt(drone, history.data?.sessions ?? []) ?? drone.lastConnectedAt}
+            onConnect={(drone) => {
+              addFeed.reset()
+              setConnectingDrone(drone)
+            }}
             onViewLive={() => navigate(ROUTES.commandStaffLiveMonitoring)}
             onRegisterClick={() => setRegisterOpen(true)}
             onEdit={setEditingDrone}
@@ -186,22 +173,16 @@ export function CommandStaffDronesPage() {
         ) : null}
       </Modal>
 
-      <ConnectDroneModal
-        open={connectOpen}
-        onClose={() => setConnectOpen(false)}
-        drones={drones}
-        onRegisterClick={() => {
-          setConnectOpen(false)
-          setRegisterOpen(true)
-        }}
-        onConnect={handleConnectFeed}
-        connecting={addFeed.isPending}
-        error={addFeed.error instanceof Error ? addFeed.error.message : null}
-        onViewLive={() => {
-          setConnectOpen(false)
-          navigate(ROUTES.commandStaffLiveMonitoring)
-        }}
-      />
+      {connectingDrone ? (
+        <ConnectDroneModal
+          drone={connectingDrone}
+          onClose={() => setConnectingDrone(null)}
+          onConnect={handleConnectFeed}
+          connecting={addFeed.isPending}
+          error={addFeed.error instanceof Error ? addFeed.error.message : null}
+          onViewLive={() => navigate(ROUTES.commandStaffLiveMonitoring)}
+        />
+      ) : null}
     </>
   )
 }

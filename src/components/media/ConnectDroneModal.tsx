@@ -6,11 +6,9 @@ import { usePublishTarget } from '../../features/media/useFeeds'
 import type { Drone } from '../../types/drone'
 
 export interface ConnectDroneModalProps {
-  open: boolean
+  /** The registered drone being connected. */
+  drone: Drone
   onClose: () => void
-  /** The agency's registered drones — the only ones that can be connected. */
-  drones: Drone[]
-  onRegisterClick: () => void
   onConnect: (source: string, label: string, droneId: string) => void
   connecting: boolean
   error: string | null
@@ -61,14 +59,13 @@ function AddressQr({ value }: { value: string }) {
  * its feed opens on Live Monitoring by itself whenever it goes live. Without
  * it the old flow remains — arm a listener here, then go live.
  *
- * Either way the operator picks a drone from the agency registry first: the
- * API hands out addresses, and opens feeds, only for registered drones.
+ * Either way it is opened from a registered drone's card: the API hands out
+ * addresses, and opens feeds, only for registered drones. Mounted only while
+ * open, so each opening starts fresh.
  */
 export function ConnectDroneModal({
-  open,
+  drone,
   onClose,
-  drones,
-  onRegisterClick,
   onConnect,
   connecting,
   error,
@@ -76,19 +73,9 @@ export function ConnectDroneModal({
 }: ConnectDroneModalProps) {
   const [mode, setMode] = useState<Mode>('push')
   const [url, setUrl] = useState('')
-  const [droneId, setDroneId] = useState('')
   const [copied, setCopied] = useState<string | null>(null)
-  const drone = drones.find((d) => d.id === droneId)
-  const target = usePublishTarget(open && mode === 'push', drone ? droneId : '')
+  const target = usePublishTarget(mode === 'push', drone.id)
   const serverMode = target.data?.mode === 'server'
-
-  useEffect(() => {
-    if (!open) {
-      setUrl('')
-      setDroneId('')
-      setCopied(null)
-    }
-  }, [open])
 
   function copy(value: string) {
     void navigator.clipboard?.writeText(value)
@@ -98,13 +85,12 @@ export function ConnectDroneModal({
 
   function handleConnect() {
     const source = mode === 'push' ? target.data?.listenSource ?? '' : url.trim()
-    if (!source || !drone) return
+    if (!source) return
     onConnect(source, drone.name, drone.id)
   }
 
   const publishUrls = target.data?.publishUrls ?? []
-  const canConnect =
-    Boolean(drone) && (mode === 'push' ? Boolean(target.data?.listenSource) : url.trim().length > 0)
+  const canConnect = mode === 'push' ? Boolean(target.data?.listenSource) : url.trim().length > 0
   const live = serverMode && target.data?.live === true
 
   const addressList =
@@ -131,42 +117,8 @@ export function ConnectDroneModal({
     )
 
   return (
-    <Modal open={open} onClose={connecting ? () => {} : onClose} title="Connect Drone">
-      {drones.length === 0 ? (
-        <div className="flex flex-col gap-4">
-          <p className="text-sm text-foreground-secondary">
-            Only registered drones can be connected. Register this drone first, then connect it here.
-          </p>
-          <div className="flex items-center justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
-              Close
-            </Button>
-            <Button onClick={onRegisterClick}>Register Drone</Button>
-          </div>
-        </div>
-      ) : (
+    <Modal open onClose={connecting ? () => {} : onClose} title={`Connect ${drone.name}`}>
       <div className="flex flex-col gap-4">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-xs font-semibold uppercase tracking-wide text-foreground-secondary">
-            Registered drone
-          </span>
-          <select
-            value={droneId}
-            onChange={(e) => setDroneId(e.target.value)}
-            className="rounded-md border border-border bg-surface px-3 py-2 text-sm text-foreground"
-          >
-            <option value="">Choose a drone…</option>
-            {drones.map((d) => (
-              <option key={d.id} value={d.id}>
-                {d.name} — {d.serialNumber}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs text-foreground-muted">
-            Not listed? Only drones in your agency's registry can connect.
-          </span>
-        </label>
-
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -202,9 +154,7 @@ export function ConnectDroneModal({
           </button>
         </div>
 
-        {!drone ? (
-          <p className="text-sm text-foreground-muted">Choose a registered drone to connect it.</p>
-        ) : mode === 'push' && target.isError ? (
+        {mode === 'push' && target.isError ? (
           <p className="rounded-md border border-danger-border bg-danger-bg px-3 py-2 text-sm text-danger-fg">
             {target.error instanceof Error ? target.error.message : 'Could not get an address for this drone.'}
           </p>
@@ -308,7 +258,6 @@ export function ConnectDroneModal({
           </>
         )}
       </div>
-      )}
     </Modal>
   )
 }

@@ -67,7 +67,7 @@ const COMMAND_STAFF: RoleHelp = {
       icon: Plane,
       steps: [
         'On Drones, press Register Drone.',
-        'Press Connect Drone, choose it and copy the address.',
+        'Press Connect Drone on its card and copy the address.',
         'In DJI Fly, open Transmission → Live Streaming Platforms → RTMP.',
         'Paste the address and start streaming.',
       ],

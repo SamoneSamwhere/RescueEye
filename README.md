@@ -140,7 +140,7 @@ The API runs an always-on video receiver, [MediaMTX](https://github.com/bluenvir
 cd api && .venv/Scripts/python.exe -m scripts.get_mediamtx
 ```
 
-Then, per drone, **once**: Drones → Connect Drone → type the drone's name →
+Then, per drone, **once**: Drones → Connect Drone on the drone's card →
 scan the QR code (or copy the address) into **DJI Fly → Transmission → Live
 Streaming Platforms → RTMP**. The address is `rtmp://<this computer>:1935/live/<name>`.
 After that the pilot only presses **Go Live**: the feed opens on Live Monitoring

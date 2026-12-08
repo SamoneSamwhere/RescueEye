@@ -79,6 +79,32 @@ export function useFeeds(pollMs = 4000) {
   })
 }
 
+/** One feed an agency opened, as api/services/video/feed_history.py records it. */
+export interface FeedSession {
+  id: string
+  feedId: string
+  label: string
+  kind: 'live' | 'upload' | 'synthetic'
+  source: string
+  droneId: string | null
+  startedAt: string
+  endedAt: string | null
+  durationS: number | null
+  /** Drone streams only: 'recording' while live, then 'saving', 'saved' or 'failed'; 'removed' once deleted from the library. */
+  recording: 'recording' | 'saving' | 'saved' | 'failed' | 'removed' | null
+  mediaId: string | null
+  live: boolean
+}
+
+export function useFeedHistory() {
+  return useQuery({
+    queryKey: ['feed-history'],
+    queryFn: () => api.get<{ sessions: FeedSession[] }>('/stream/history'),
+    // A running feed's duration and a recording being saved change on their own.
+    refetchInterval: 15_000,
+  })
+}
+
 /** Opens a stored clip as a feed so it plays on Live Monitoring. */
 export function useMonitorMedia() {
   const queryClient = useQueryClient()

@@ -1,14 +1,14 @@
 import { Radio } from 'lucide-react'
 import { Panel, Button, EmptyState } from '../ui'
 import { DroneCard } from './DroneCard'
+import type { DroneStreamStatus } from './DroneCard'
 import type { Drone } from '../../types/drone'
 
 interface DroneListProps {
   drones: Drone[]
-  connectingDroneId: string | null
-  liveDroneIds: string[]
-  onConnect: (droneId: string) => void
-  onStartLiveFeed: (droneId: string) => void
+  statusOf: (drone: Drone) => DroneStreamStatus
+  lastConnectedAt: (drone: Drone) => string | undefined
+  onConnect: (drone: Drone) => void
   onViewLive: () => void
   onEdit: (drone: Drone) => void
   onRemove: (drone: Drone) => void
@@ -17,10 +17,9 @@ interface DroneListProps {
 
 export function DroneList({
   drones,
-  connectingDroneId,
-  liveDroneIds,
+  statusOf,
+  lastConnectedAt,
   onConnect,
-  onStartLiveFeed,
   onViewLive,
   onEdit,
   onRemove,
@@ -52,10 +51,9 @@ export function DroneList({
             <DroneCard
               key={drone.id}
               drone={drone}
-              isConnecting={connectingDroneId === drone.id}
-              isLive={liveDroneIds.includes(drone.id)}
+              status={statusOf(drone)}
+              lastConnectedAt={lastConnectedAt(drone)}
               onConnect={onConnect}
-              onStartLiveFeed={onStartLiveFeed}
               onViewLive={onViewLive}
               onEdit={onEdit}
               onRemove={onRemove}

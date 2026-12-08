@@ -1,35 +1,36 @@
-import { Loader2, Video, MonitorPlay, Pencil, Trash2 } from 'lucide-react'
+import { MonitorPlay, Pencil, Trash2, Wifi } from 'lucide-react'
 import { Card, Button, StatusIndicator } from '../ui'
 import { DroneIllustration } from './DroneIllustration'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { cn } from '../../lib/cn'
 import type { Drone } from '../../types/drone'
 
+/** 'waiting': its feed is open but no video has arrived. 'unknown': the API could not be reached. */
+export type DroneStreamStatus = 'live' | 'waiting' | 'offline' | 'checking' | 'unknown'
+
 interface DroneCardProps {
   drone: Drone
-  isConnecting: boolean
-  isLive: boolean
-  onConnect: (droneId: string) => void
-  onStartLiveFeed: (droneId: string) => void
+  status: DroneStreamStatus
+  lastConnectedAt?: string
+  onConnect: (drone: Drone) => void
   onViewLive: () => void
   onEdit: (drone: Drone) => void
   onRemove: (drone: Drone) => void
 }
 
+const STATUS = {
+  live: { tone: 'success', label: 'Live' },
+  waiting: { tone: 'warning', label: 'No video yet' },
+  offline: { tone: 'neutral', label: 'Offline' },
+  checking: { tone: 'neutral', label: 'Checking…' },
+  unknown: { tone: 'neutral', label: 'Status unavailable' },
+} as const
+
 const ICON_BUTTON_CLASS =
   'rounded-md p-1.5 text-foreground-muted transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus'
 
-export function DroneCard({
-  drone,
-  isConnecting,
-  isLive,
-  onConnect,
-  onStartLiveFeed,
-  onViewLive,
-  onEdit,
-  onRemove,
-}: DroneCardProps) {
-  const isConnected = drone.connectionStatus === 'CONNECTED'
+export function DroneCard({ drone, status, lastConnectedAt, onConnect, onViewLive, onEdit, onRemove }: DroneCardProps) {
+  const hasFeed = status === 'live' || status === 'waiting'
 
   return (
     <Card
@@ -59,49 +60,35 @@ export function DroneCard({
         </button>
       </div>
 
-      <DroneIllustration active={isConnected} className="h-20 w-full" />
+      <DroneIllustration active={status === 'live'} className="h-20 w-full" />
 
       <div className="flex flex-col items-center gap-1">
         <span className="text-sm font-semibold text-foreground">{drone.name}</span>
         <span className="font-mono text-xs text-foreground-muted">{drone.serialNumber}</span>
       </div>
 
-      {isConnecting ? (
-        <span className="inline-flex items-center gap-1.5 text-sm text-foreground-secondary">
-          <Loader2 className="size-3.5 animate-spin" />
-          Connecting…
-        </span>
-      ) : (
-        <StatusIndicator tone={isConnected ? 'success' : 'neutral'} label={isConnected ? 'Online' : 'Offline'} />
-      )}
+      <StatusIndicator tone={STATUS[status].tone} label={STATUS[status].label} />
 
       <span className="text-xs text-foreground-muted">
-        Last connected: {drone.lastConnectedAt ? formatDateTime(drone.lastConnectedAt) : '—'}
+        Last connected: {lastConnectedAt ? formatDateTime(lastConnectedAt) : '—'}
       </span>
 
-      <div className="mt-1 w-full">
-        {isConnected ? (
-          <Button
-            size="sm"
-            className="w-full"
-            variant={isLive ? 'secondary' : 'primary'}
-            onClick={() => (isLive ? onViewLive() : onStartLiveFeed(drone.id))}
-          >
-            {isLive ? (
-              <>
-                <MonitorPlay className="size-3.5" />
-                View Live
-              </>
-            ) : (
-              <>
-                <Video className="size-3.5" />
-                Start Live Feed
-              </>
-            )}
+      {/* mt-auto keeps the buttons of a row level when a name wraps. */}
+      <div className="mt-auto w-full pt-1">
+        {hasFeed ? (
+          <Button size="sm" variant="secondary" className="w-full" onClick={onViewLive}>
+            <MonitorPlay className="size-3.5" />
+            View Live
           </Button>
         ) : (
-          <Button size="sm" variant="outline" className="w-full" disabled={isConnecting} onClick={() => onConnect(drone.id)}>
-            {isConnecting ? 'Connecting…' : 'Connect'}
+          <Button
+            size="sm"
+            className="w-full whitespace-nowrap px-2"
+            aria-label={`Connect Drone: ${drone.name}`}
+            onClick={() => onConnect(drone)}
+          >
+            <Wifi className="size-3.5" />
+            Connect Drone
           </Button>
         )}
       </div>

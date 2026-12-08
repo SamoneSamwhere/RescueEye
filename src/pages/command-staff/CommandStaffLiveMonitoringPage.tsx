@@ -75,7 +75,7 @@ export function CommandStaffLiveMonitoringPage() {
               <EmptyState
                 icon={Radio}
                 title="No live drone feeds right now"
-                description="Connect a drone and start its live feed from the Drones page to see it here. Uploaded recordings play in the Media Library, not on this screen."
+                description="Connect a drone from its card on the Drones page, then go live in the drone app to see it here. Uploaded recordings play in the Media Library, not on this screen."
                 action={
                   <Link to={ROUTES.commandStaffDrones}>
                     <Button size="sm">Go to Drones</Button>
