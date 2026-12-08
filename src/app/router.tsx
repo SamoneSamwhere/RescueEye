@@ -29,7 +29,6 @@ import { FieldResponderNavigationPage } from '../pages/field-responder/FieldResp
 import { AgencyAdminDashboardPage } from '../pages/agency-admin/AgencyAdminDashboardPage'
 import { AgencyAdminUserCreationPage } from '../pages/agency-admin/AgencyAdminUserCreationPage'
 import { AgencyAdminAccountStatusPage } from '../pages/agency-admin/AgencyAdminAccountStatusPage'
-import { AgencyAdminTeamsPage } from '../pages/agency-admin/AgencyAdminTeamsPage'
 import { AgencyAdminIncidentHistoryPage } from '../pages/agency-admin/AgencyAdminIncidentHistoryPage'
 import { AgencyAdminSettingsPage } from '../pages/agency-admin/AgencyAdminSettingsPage'
 import { ProtectedRoute, RootRedirect } from '../features/auth'
@@ -145,7 +144,6 @@ const websiteRouter = () =>
           { path: ROUTES.agencyAdmin, element: <AgencyAdminDashboardPage /> },
           { path: ROUTES.agencyAdminUserCreation, element: <AgencyAdminUserCreationPage /> },
           { path: ROUTES.agencyAdminAccountStatus, element: <AgencyAdminAccountStatusPage /> },
-          { path: ROUTES.agencyAdminTeams, element: <AgencyAdminTeamsPage /> },
           { path: ROUTES.agencyAdminIncidentHistory, element: <AgencyAdminIncidentHistoryPage /> },
           { path: ROUTES.agencyAdminSettings, element: <AgencyAdminSettingsPage /> },
           { path: ROUTES.agencyAdminHelp, element: <HelpPage /> },

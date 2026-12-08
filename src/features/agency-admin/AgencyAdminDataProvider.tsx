@@ -9,8 +9,6 @@ import { useMissionStore } from '../../state/MissionStore'
 import { useIncidentStore } from '../../state/IncidentStore'
 import { useStaffDatabase } from '../../db/useStaffDatabase'
 import type { DbStaffUser } from '../../db/useStaffDatabase'
-import { buildResponseTeams } from '../../lib/responseTeams'
-import type { ResponseTeam } from '../../lib/responseTeams'
 
 export type CreatableUserRole = Extract<UserRole, 'COMMAND_STAFF' | 'FIELD_RESPONDER'>
 
@@ -45,14 +43,6 @@ export interface IncidentHistoryItem {
 
 interface AgencyAdminDataContextValue {
   agencyUsers: MockUser[]
-  /**
-   * Response teams Command Staff formed by alerting this organization's
-   * responders for an incident. Read-only here: the Agency Admin monitors
-   * teams but never forms or changes them.
-   */
-  responseTeams: ResponseTeam[]
-  /** Priority of each incident a response team is working, by incident id. */
-  incidentPriorityById: Map<string, IncidentPriority>
   incidentHistory: IncidentHistoryItem[]
   isLoading: boolean
   createUser: (input: CreateUserInput) => Promise<CreateUserResult>
@@ -120,13 +110,6 @@ export function AgencyAdminDataProvider({ children }: { children: ReactNode }) {
     return missions.filter((mission) => responderIds.has(mission.responderUserId))
   }, [missions, agencyUsers])
 
-  const responseTeams = useMemo(() => buildResponseTeams(agencyMissions), [agencyMissions])
-
-  const incidentPriorityById = useMemo(
-    () => new Map(incidents.map((incident) => [incident.id, incident.priority])),
-    [incidents],
-  )
-
   const incidentHistory = useMemo<IncidentHistoryItem[]>(() => {
     return agencyMissions
       .map((mission) => {
@@ -184,8 +167,6 @@ export function AgencyAdminDataProvider({ children }: { children: ReactNode }) {
     <AgencyAdminDataContext.Provider
       value={{
         agencyUsers,
-        responseTeams,
-        incidentPriorityById,
         incidentHistory,
         isLoading,
         createUser,

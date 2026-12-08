@@ -22,7 +22,6 @@ import {
   Smartphone,
   UserCog,
   UserPlus,
-  UsersRound,
   Video,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
@@ -205,12 +204,6 @@ const AGENCY_ADMIN: RoleHelp = {
       icon: UserCog,
       steps: ['On Manage Personnel, find the person.', 'Press Deactivate or Activate.'],
       tip: 'Deactivating stops them signing in. Nothing is deleted.',
-    },
-    {
-      id: 'teams',
-      title: 'See teams and missions',
-      icon: UsersRound,
-      steps: ['Response Teams shows who is working together.', 'Mission History shows every mission and its outcome.'],
     },
   ],
   problems: [

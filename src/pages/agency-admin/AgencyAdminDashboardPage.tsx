@@ -4,11 +4,7 @@ import { BarList, ColumnChart, DonutBreakdown } from '../../components/dashboard
 import { Reveal } from '../../components/landing/Reveal'
 import { useAuth } from '../../features/auth'
 import { useAgencyAdminData } from '../../features/agency-admin'
-import { INCIDENT_PRIORITY_LABEL } from '../../lib/labels'
 import { lastMonths } from '../../lib/monthBuckets'
-import type { IncidentPriority } from '../../types/incident'
-
-const PRIORITY_ORDER: IncidentPriority[] = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW']
 
 const STAFF_SERIES = [
   { label: 'Field Responders', color: 'var(--color-info)' },
@@ -16,14 +12,12 @@ const STAFF_SERIES = [
 ]
 
 /**
- * The Agency Admin manages accounts and monitors response teams. Account
- * status and role mix are what they act on; team activity is what they
- * watch — Command Staff form those teams when they alert responders. Drone
+ * The Agency Admin manages accounts and monitors mission outcomes. Drone
  * analytics (and a bare personnel total) were removed on purpose.
  */
 export function AgencyAdminDashboardPage() {
   const { session } = useAuth()
-  const { agencyUsers, responseTeams, incidentHistory, incidentPriorityById } = useAgencyAdminData()
+  const { agencyUsers, incidentHistory } = useAgencyAdminData()
 
   if (!session) return null
 
@@ -31,13 +25,6 @@ export function AgencyAdminDashboardPage() {
   const inactiveCount = agencyUsers.length - activeCount
   const commandStaffCount = agencyUsers.filter((u) => u.role === 'COMMAND_STAFF').length
   const responderCount = agencyUsers.filter((u) => u.role === 'FIELD_RESPONDER').length
-
-  const teamCount = (status: string) => responseTeams.filter((t) => t.status === status).length
-  const activeTeams = responseTeams.filter((t) => t.status === 'ACTIVE')
-  const deployedCount = activeTeams.reduce((sum, t) => sum + t.members.length, 0)
-  const activeTeamSizes = activeTeams
-    .map((t) => ({ label: `Incident ${t.incidentId}`, value: t.members.length }))
-    .sort((a, b) => b.value - a.value)
 
   // Hiring over the last year, split by role — shows whether the field team
   // is growing alongside the people who command it.
@@ -52,13 +39,6 @@ export function AgencyAdminDashboardPage() {
     }
   })
 
-  // One response team per incident, so team priority is incident priority.
-  const teamsByPriority = PRIORITY_ORDER.map((priority) => ({
-    label: INCIDENT_PRIORITY_LABEL[priority],
-    values: [responseTeams.filter((t) => incidentPriorityById.get(t.incidentId) === priority).length],
-    color: `var(--color-priority-${priority.toLowerCase()})`,
-  }))
-
   const missionOutcomes = [
     { label: 'Completed', value: incidentHistory.filter((m) => m.status === 'COMPLETED').length },
     { label: 'In progress', value: incidentHistory.filter((m) => m.status !== 'COMPLETED' && m.status !== 'DECLINED').length },
@@ -71,7 +51,7 @@ export function AgencyAdminDashboardPage() {
 
       <div className="flex flex-col gap-4 px-4 py-4">
         <Reveal>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Panel title="Accounts by Status">
               <DonutBreakdown
                 centerLabel="Accounts"
@@ -92,51 +72,19 @@ export function AgencyAdminDashboardPage() {
                 ]}
               />
             </Panel>
-            <Panel title="Response Teams">
-              <DonutBreakdown
-                centerLabel="Teams"
-                size={120}
-                segments={[
-                  { label: 'Active', value: teamCount('ACTIVE'), tone: 'info' },
-                  { label: 'Completed', value: teamCount('COMPLETED'), tone: 'success' },
-                  { label: 'Needs responders', value: teamCount('NEEDS_RESPONDERS'), tone: 'warning' },
-                ]}
-              />
-            </Panel>
           </div>
         </Reveal>
 
         <Reveal delayMs={100}>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <Panel title="Personnel Added by Month" className="lg:col-span-2">
+          <div className="grid grid-cols-1 gap-4">
+            <Panel title="Personnel Added by Month">
               <ColumnChart data={staffByMonth} series={STAFF_SERIES} unit="added" />
-            </Panel>
-            <Panel title="Teams by Incident Priority">
-              {responseTeams.length === 0 ? (
-                <p className="text-sm text-foreground-muted">No response teams yet</p>
-              ) : (
-                <ColumnChart data={teamsByPriority} series={[{ label: 'Teams', color: 'var(--color-info)' }]} unit="teams" height={140} />
-              )}
             </Panel>
           </div>
         </Reveal>
 
         <Reveal delayMs={200}>
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-            <Panel title="Active Teams by Size">
-              <div className="flex flex-col gap-3">
-                <p className="text-sm text-foreground-secondary">
-                  <span className="text-lg font-semibold text-foreground">{activeTeams.length}</span> active{' '}
-                  {activeTeams.length === 1 ? 'team' : 'teams'} ·{' '}
-                  <span className="text-lg font-semibold text-foreground">{deployedCount}</span> responders deployed
-                </p>
-                <BarList
-                  items={activeTeamSizes}
-                  unit="members"
-                  emptyLabel="No active response teams — Command Staff form one when they alert responders."
-                />
-              </div>
-            </Panel>
+          <div className="grid grid-cols-1 gap-4">
             <Panel title="Responder Mission Outcomes">
               <BarList items={incidentHistory.length ? missionOutcomes : []} unit="missions" emptyLabel="No missions yet" />
             </Panel>
