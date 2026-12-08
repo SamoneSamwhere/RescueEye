@@ -126,3 +126,5 @@ api/data/mediamtx.log
 # User-guide figures and manuscript material stay local; the guides already
 # in git (docs/*.md) stay tracked.
 docs/
+/demo-documents/
+/demo-documents.zip
