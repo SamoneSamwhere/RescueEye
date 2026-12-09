@@ -95,7 +95,8 @@ export function useDemoAgency() {
   const queryClient = useQueryClient()
   const onSuccess = (data: NearbyAgencies) => queryClient.setQueryData(NEARBY_KEY, data)
   const place = useMutation({
-    mutationFn: (input: GeoPoint & { lead: boolean }) => api.post<NearbyAgencies>('/operations/demo', input),
+    mutationFn: (input: GeoPoint & { lead: boolean; slot: number }) =>
+      api.post<NearbyAgencies>('/operations/demo', input),
     onSuccess,
   })
   const end = useMutation({

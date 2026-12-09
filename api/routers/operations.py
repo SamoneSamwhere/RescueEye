@@ -88,6 +88,12 @@ async def place_demo_agency(payload: dict = Body(...), user: auth.Principal = De
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
     lead = bool(payload.get("lead", True))
+    try:
+        slot = int(payload.get("slot", 1))
+    except (TypeError, ValueError):
+        slot = 1
+    if slot not in (1, 2):
+        raise HTTPException(422, "'slot' must be 1 or 2.")
     # Leading means its incident predates every one of yours here; supporting, that it came after.
     mine = [a for a in ops.nearby(me)["agencies"] if a["isSelf"]]
     times = []
@@ -102,16 +108,27 @@ async def place_demo_agency(payload: dict = Body(...), user: auth.Principal = De
         when = (min(times) if times else now) - timedelta(hours=1)
     else:
         when = max([*times, now]) + timedelta(minutes=1)
-    incident = {**_offset(lat, lng, 300, 250), "id": "demo-1", "verifiedAt": when.isoformat()}
-    responders = [{**_offset(lat, lng, e, n), "busy": b}
-                  for e, n, b in ((260, 180, True), (340, 300, True), (380, 140, True), (-200, 420, False))]
-    ops.report(ops.demo_agency_id(me), "Banilad Volunteer Rescue Unit (demo)", [incident], responders,
+    offset = (300, 250) if slot == 1 else (-300, -250)
+    incident = {**_offset(lat, lng, *offset), "id": f"demo-{slot}", "verifiedAt": when.isoformat()}
+    responder_offsets = (
+        ((260, 180, True), (340, 300, True), (380, 140, True), (-200, 420, False))
+        if slot == 1
+        else ((-260, -180, True), (-340, -300, True), (-380, -140, True), (200, -420, False))
+    )
+    responders = [{**_offset(lat, lng, e, n), "busy": b} for e, n, b in responder_offsets]
+    names = ("Banilad Volunteer Rescue Unit (demo)", "Cebu Central Rescue Team (demo)")
+    ops.report(ops.demo_agency_id(me, slot), names[slot - 1], [incident], responders,
                demo=True, visible_to=me)
     return ops.nearby(me)
 
-
 @router.delete("/demo")
-async def end_demo_agency(user: auth.Principal = Depends(COMMAND)):
+async def end_demo_agency(slot: int | None = None, user: auth.Principal = Depends(COMMAND)):
     me = _agency(user)
-    ops.withdraw(ops.demo_agency_id(me))
+    if slot is not None:
+        if slot not in (1, 2):
+            raise HTTPException(422, "'slot' must be 1 or 2.")
+        ops.withdraw(ops.demo_agency_id(me, slot))
+    else:
+        ops.withdraw(ops.demo_agency_id(me, 1))
+        ops.withdraw(ops.demo_agency_id(me, 2))
     return ops.nearby(me)

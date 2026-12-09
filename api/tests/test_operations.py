@@ -82,6 +82,16 @@ def test_demo_agency_leads_then_ends(client):
     assert view["leadAgencyId"] == "7"
 
 
+def test_two_demo_organizations_can_be_added_and_removed(client):
+    share(client, "7", "Mandaue SAR", "2026-11-09T08:00:00+00:00")
+    first = client.post("/operations/demo", headers=h("7"), json={**UC_BANILAD, "lead": False, "slot": 1}).json()
+    second = client.post("/operations/demo", headers=h("7"), json={**UC_BANILAD, "lead": False, "slot": 2}).json()
+    assert len([a for a in second["agencies"] if a["demo"]]) == 2
+    removed = client.delete("/operations/demo?slot=2", headers=h("7")).json()
+    assert len([a for a in removed["agencies"] if a["demo"]]) == 1
+    assert len([a for a in first["agencies"] if a["demo"]]) == 1
+
+
 def test_field_responders_cannot_see_or_place(client, monkeypatch):
     monkeypatch.setenv("DEMO_MODE", "false")
     assert client.get("/operations/nearby", headers=h("7", "FIELD_RESPONDER")).status_code == 403

@@ -29,9 +29,9 @@ AREA_RADIUS_M = float(os.getenv("OPERATIONS_AREA_RADIUS_M", "5000"))
 SNAPSHOT_TTL_S = float(os.getenv("OPERATIONS_SNAPSHOT_TTL_S", "120"))
 
 
-def demo_agency_id(for_agency: str) -> str:
-    """Each agency rehearses with its own sample organization, seen by nobody else."""
-    return f"demo-for-{for_agency}"
+def demo_agency_id(for_agency: str, slot: int = 1) -> str:
+    """Each agency rehearses with up to two private sample organizations."""
+    return f"demo-for-{for_agency}" if slot == 1 else f"demo-for-{for_agency}-{slot}"
 
 
 @dataclass

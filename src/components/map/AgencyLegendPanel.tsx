@@ -1,5 +1,5 @@
-import { ChevronDown, FlaskConical } from 'lucide-react'
-import { Badge, Button } from '../ui'
+import { FlaskConical } from 'lucide-react'
+import { Button } from '../ui'
 import { formatDateTime } from '../../lib/formatDateTime'
 import { agencyColor, useDemoAgency } from '../../features/operations/useOperations'
 import type { NearbyAgencies } from '../../features/operations/useOperations'
@@ -22,6 +22,7 @@ export function AgencyLegendPanel({ data, demoCentre }: AgencyLegendPanelProps) 
   const others = agencies.filter((a) => !a.isSelf)
   const self = agencies.find((a) => a.isSelf)
   const demoPlaced = others.some((a) => a.demo)
+  const demoCount = others.filter((a) => a.demo).length
   const radiusKm = (data?.radiusM ?? 5000) / 1000
 
   return (
@@ -51,7 +52,6 @@ export function AgencyLegendPanel({ data, demoCentre }: AgencyLegendPanelProps) 
                       : ` · ${agency.responders.length} responder${agency.responders.length === 1 ? '' : 's'}`}
                   </p>
                 </div>
-                <Badge tone={agency.isLead ? 'success' : 'info'}>{agency.isLead ? 'Lead' : 'Supporting'}</Badge>
               </li>
             ))}
           </ul>
@@ -62,39 +62,29 @@ export function AgencyLegendPanel({ data, demoCentre }: AgencyLegendPanelProps) 
       )}
 
       {demoCentre ? (
-        <details className="group border-t border-border pt-3" open={demoPlaced || undefined}>
-          <summary className="flex cursor-pointer list-none items-center gap-1.5 text-xs font-medium text-foreground-secondary hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <div className="border-t border-border pt-3">
+          <div className="mb-2 flex items-center gap-1.5 text-xs font-medium text-foreground-secondary">
             <FlaskConical className="size-3.5" />
             Practice with a sample organization
-            <ChevronDown className="ml-auto size-4 transition-transform group-open:rotate-180" />
-          </summary>
-          <div className="flex flex-wrap gap-2 pt-3">
+          </div>
+          <div className="flex flex-wrap gap-2">
             {demoPlaced ? (
               <Button size="sm" variant="outline" disabled={end.isPending} onClick={() => end.mutate()}>
-                Remove sample
+                {demoCount === 1 ? 'Remove sample' : 'Remove samples'}
               </Button>
-            ) : (
-              <>
+            ) : null}
+            {demoCount < 2 ? (
                 <Button
                   size="sm"
                   variant="outline"
                   disabled={place.isPending}
-                  onClick={() => place.mutate({ ...demoCentre, lead: true })}
+                  onClick={() => place.mutate({ ...demoCentre, lead: false, slot: demoCount === 0 ? 1 : 2 })}
                 >
-                  Add as lead
+                  {demoCount === 0 ? 'Add sample organization' : 'Add another organization'}
                 </Button>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={place.isPending}
-                  onClick={() => place.mutate({ ...demoCentre, lead: false })}
-                >
-                  Add as supporting
-                </Button>
-              </>
-            )}
+            ) : null}
           </div>
-        </details>
+        </div>
       ) : null}
     </div>
   )
