@@ -293,6 +293,18 @@ def test_2_the_next_nearest_free_responder_is_dispatched(watch, db, quiet_hub, m
     responder_registry.reset()
 
 
+def test_2_a_warning_with_nobody_to_dispatch_is_kept_for_later_consoles(watch, db, quiet_hub, monkeypatch):
+    db.tables["incident"] = [{"id": 900, "agencyId": 16, "lat": 10.30, "lng": 123.90, "status": "ASSIGNED"}]
+
+    async def own(agency):
+        return {"41"}                       # only the one who declines
+    monkeypatch.setattr(agency_people, "responder_ids", own)
+    mission_store.upsert(_m("first", "DECLINED", 1), "16")
+    assert run(mission_watch.check_once()) == 1
+    assert [(w["incidentId"], w["reason"]) for w in mission_watch.unattended("16")] == [("900", "declined")]
+    assert mission_watch.unattended("17") == []      # another agency never sees it
+
+
 def test_2_a_refused_sms_is_retried_before_it_counts_as_failed(monkeypatch, db, quiet_hub):
     from services.response import sms_gateway
     attempts = []

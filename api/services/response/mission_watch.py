@@ -43,6 +43,8 @@ ACTIVE = {"PENDING", "ACCEPTED", "EN_ROUTE", "ON_SITE"}
 _escalated: set[str] = set()                 # mission ids already handled
 _redispatched: dict[str, int] = {}           # incident id -> automatic dispatches made
 _failed_channels: dict[tuple[str, str], set[str]] = {}   # (incident, responder) -> failed channels
+# (agency, incident id) -> warning nobody else could be dispatched for, replayed to consoles that connect later.
+_unattended: dict[tuple[str, str], dict] = {}
 _task: asyncio.Task | None = None
 _stop: asyncio.Event | None = None
 
@@ -52,6 +54,13 @@ def reset() -> None:
     _escalated.clear()
     _redispatched.clear()
     _failed_channels.clear()
+    _unattended.clear()
+
+
+def unattended(agency_id) -> list[dict]:
+    """The agency's incidents still left for Command Staff to assign, newest first."""
+    mine = [w for (agency, _), w in _unattended.items() if agency == str(agency_id)]
+    return sorted(mine, key=lambda w: w["at"], reverse=True)
 
 
 def delivery_failed(incident_id, recipient_id, channel: str) -> None:
@@ -142,6 +151,13 @@ async def escalate(mission: dict, reason: str) -> dict | None:
             rid = await next_responder(agency, incident, missions)
             if rid is not None:
                 new_mission = await _dispatch(agency, incident, mission, rid)
+    if new_mission:
+        _unattended.pop((str(agency), incident_id), None)
+    else:
+        _unattended[(str(agency), incident_id)] = {
+            "incidentId": incident_id, "missionId": str(mission.get("id")), "reason": reason,
+            "at": datetime.now(timezone.utc).isoformat(),
+        }
     await live_hub.broadcast({
         "type": "mission_unanswered", "reason": reason, "mission": mission,
         "redispatchedTo": new_mission.get("responderUserId") if new_mission else None,

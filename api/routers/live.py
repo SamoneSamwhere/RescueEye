@@ -19,7 +19,7 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 from routers.deps import websocket_user
 from routers.responders import position_payload, record_device_fix
 from services.accounts import auth
-from services.response import mission_store, responder_registry
+from services.response import mission_store, mission_watch, responder_registry
 from services.system import live_hub
 
 logger = logging.getLogger("rescueeye.live")
@@ -37,6 +37,7 @@ async def live_updates(ws: WebSocket) -> None:
     snapshot = {
         "responders": [position_payload(p) for p in responder_registry.active(user.agency_id) if p.source == "device"],
         "missions": mission_store.all_missions(user.agency_id),
+        "unattended": mission_watch.unattended(user.agency_id),
     }
     await live_hub.connect(ws, snapshot, user.agency_id)
     try:

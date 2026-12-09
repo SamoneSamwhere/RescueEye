@@ -25,13 +25,19 @@ export interface LiveResponderPosition {
 }
 
 type LiveMessage =
-  | { type: 'snapshot'; responders: LiveResponderPosition[]; missions: Mission[] }
+  | {
+      type: 'snapshot'
+      responders: LiveResponderPosition[]
+      missions: Mission[]
+      /** Absent from an API that predates it. */
+      unattended?: Omit<UnattendedIncident, 'read'>[]
+    }
   | { type: 'responder_location'; responder: LiveResponderPosition }
   | { type: 'mission'; mission: Mission }
   | { type: 'alert'; alert: AlertRecord }
   | { type: 'team'; team: unknown }
-  | { type: 'mission_unanswered'; reason: string; mission: Mission; redispatchedTo: string | null }
   | { type: 'system_health'; issues: ServerIssue[] }
+  | { type: 'mission_unanswered'; reason: string; mission: Mission; redispatchedTo: string | null }
   | { type: 'casualty_detected'; detection: Detection }
   | { type: 'damage_detected'; detection: Detection }
   | { type: 'detection_located'; detectionId: string; position: Partial<Detection> }
@@ -44,12 +50,13 @@ export interface ServerIssue {
   message: string
 }
 
-/** Something the server stepped in on or warns about, shown briefly to Command Staff. */
-export interface ServerNotice {
-  id: string
-  severity: 'warning' | 'critical' | 'info'
-  message: string
+/** A dispatch the server could not hand to anyone else (api/services/response/mission_watch.py). */
+export interface UnattendedIncident {
+  incidentId: string
+  missionId: string
+  reason: string
   at: string
+  read: boolean
 }
 
 /** What the app sends up the socket: this responder's GPS fix. */
@@ -69,11 +76,11 @@ interface LiveUpdatesContextValue {
   connected: boolean
   /** Sends a message if the socket is open; returns false (and sends nothing) otherwise. */
   send: (message: OutgoingLocationMessage) => boolean
-  /** Unanswered dispatches the server followed up on (api/services/response/mission_watch.py). */
-  notices: ServerNotice[]
+  /** Incidents left for Command Staff to assign, newest first, one entry each. */
+  unattended: UnattendedIncident[]
+  markUnattendedRead: (incidentId: string) => void
   /** Current system problems (feeds down, models not loaded, SMS failing...). */
   issues: ServerIssue[]
-  dismissNotice: (id: string) => void
   /** Called with every casualty the server queues or refreshes for review; returns an unsubscribe. */
   onServerCasualty: (listener: (detection: Detection) => void) => () => void
 }
@@ -100,8 +107,8 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
   const [positions, setPositions] = useState<Record<string, LiveResponderPosition>>({})
   const [connected, setConnected] = useState(false)
-  const [notices, setNotices] = useState<ServerNotice[]>([])
   const [issues, setIssues] = useState<ServerIssue[]>([])
+  const [unattended, setUnattended] = useState<UnattendedIncident[]>([])
   const socketRef = useRef<WebSocket | null>(null)
   const casualtyListeners = useRef(new Set<(detection: Detection) => void>())
 
@@ -145,6 +152,16 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
         setPositions(Object.fromEntries(message.responders.map((r) => [r.id, r])))
         message.missions.forEach((m) => applyMission.current(m))
         void recheckIncidents(message.missions)
+        const waiting = message.unattended
+        if (waiting) {
+          // Warnings sent while this page was closed; ones already opened stay read.
+          setUnattended((prev) =>
+            waiting.map((w) => ({
+              ...w,
+              read: prev.some((p) => p.missionId === w.missionId && p.read),
+            })),
+          )
+        }
       } else if (message.type === 'responder_location') {
         setPositions((prev) => ({ ...prev, [message.responder.id]: message.responder }))
       } else if (message.type === 'mission') {
@@ -156,26 +173,13 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
         // A team was formed, changed or disbanded on some console: refetch.
         void queryClient.invalidateQueries({ queryKey: ['teams'] })
       } else if (message.type === 'mission_unanswered') {
-        const why =
-          message.reason === 'declined'
-            ? 'was declined and nobody else is on the incident'
-            : message.reason === 'alerts_failed'
-              ? 'could not reach the responder (SMS and app alert both failed)'
-              : 'has not been answered'
-        const next = message.redispatchedTo
-          ? ' The next nearest available responder was alerted automatically.'
-          : ' Choose another responder for this incident.'
-        // One notice per incident: several declined dispatches for it would all say the same thing.
-        const id = `incident-${message.mission.incidentId}`
-        setNotices((prev) => [
-          ...prev.filter((n) => n.id !== id),
-          {
-            id,
-            severity: message.redispatchedTo ? 'warning' : 'critical',
-            message: `A dispatch for incident ${message.mission.incidentId} ${why}.${next}`,
-            at: new Date().toISOString(),
-          },
-        ])
+        const { incidentId, id: missionId } = message.mission
+        setUnattended((prev) => {
+          const rest = prev.filter((u) => u.incidentId !== incidentId)
+          // Someone else was alerted automatically: nothing for Command Staff to do.
+          if (message.redispatchedTo) return rest
+          return [{ incidentId, missionId, reason: message.reason, at: new Date().toISOString(), read: false }, ...rest]
+        })
       } else if (message.type === 'system_health') {
         setIssues(message.issues)
       } else if (message.type === 'detection_located') {
@@ -221,6 +225,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
       socket?.close()
       socketRef.current = null
       setConnected(false)
+      setUnattended([])
     }
     // Reconnect as whoever is now signed in.
   }, [enabled, session?.id, queryClient])
@@ -232,7 +237,9 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     return true
   }
 
-  const dismissNotice = useCallback((id: string) => setNotices((prev) => prev.filter((n) => n.id !== id)), [])
+  const markUnattendedRead = (incidentId: string) =>
+    setUnattended((prev) => prev.map((u) => (u.incidentId === incidentId ? { ...u, read: true } : u)))
+
   const onServerCasualty = useCallback((listener: (detection: Detection) => void) => {
     casualtyListeners.current.add(listener)
     return () => {
@@ -241,7 +248,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
   }, [])
 
   return (
-    <LiveUpdatesContext.Provider value={{ positions, connected, send, notices, issues, dismissNotice, onServerCasualty }}>
+    <LiveUpdatesContext.Provider value={{ positions, connected, send, issues, unattended, markUnattendedRead, onServerCasualty }}>
       {children}
     </LiveUpdatesContext.Provider>
   )
