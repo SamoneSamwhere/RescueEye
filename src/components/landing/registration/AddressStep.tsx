@@ -64,9 +64,9 @@ export function AddressStep({ values, errors, onChange }: AddressStepProps) {
   ])
 
   return (
-    <div className="flex flex-col gap-y-5">
+    <div className="flex flex-col gap-3">
       <PhilippineAddressFields
-        className="gap-y-5"
+        className="gap-y-3"
         errors={errors}
         value={{
           regionCode: values.addressRegionCode,
@@ -93,7 +93,7 @@ export function AddressStep({ values, errors, onChange }: AddressStepProps) {
         }
       />
 
-      <div className="grid grid-cols-1 gap-x-3 gap-y-5 @sm:grid-cols-[minmax(0,1fr)_8rem]">
+      <div className="grid grid-cols-1 gap-x-3 gap-y-3 @sm:grid-cols-[minmax(0,1fr)_8rem]">
         <Field label="House / Bldg. No. and Street (optional)" htmlFor="address-street">
           <IconInput
             id="address-street"

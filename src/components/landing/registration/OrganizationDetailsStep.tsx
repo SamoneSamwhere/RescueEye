@@ -23,7 +23,7 @@ interface OrganizationDetailsStepProps {
  */
 export function OrganizationDetailsStep({ values, errors, onChange }: OrganizationDetailsStepProps) {
   return (
-    <div className="grid grid-cols-1 gap-x-3 gap-y-5 @sm:grid-cols-2">
+    <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2">
       <Field label="Organization Name" htmlFor="agency-name" error={errors['agency-name']}>
         <IconInput
           id="agency-name"

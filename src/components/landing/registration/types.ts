@@ -22,9 +22,6 @@ export interface AdminInfoValues {
   firstName: string
   middleName: string
   lastName: string
-  /** One of SAR_POSITIONS, or OTHER_POSITION with the title in positionOther. */
-  position: string
-  positionOther: string
   email: string
   phone: string
   password: string
@@ -91,58 +88,6 @@ export function formatAddress(v: AgencyInfoValues): string {
   return [v.addressStreet.trim(), barangay, v.addressCity.trim(), `${v.addressProvince} ${v.addressZip.trim()}`]
     .filter(Boolean)
     .join(', ')
-}
-
-// ── Positions ────────────────────────────────────────────────────────────────
-// Titles a person registering a response organization in the Philippines
-// actually holds. Sources: the Incident Command System positions adopted by
-// NDRRMC Memorandum Circular No. 4 s. 2012, and the Local DRRM Office
-// positions made mandatory by CSC-DBM-DILG-NDRRMC Joint Memorandum Circular
-// No. 2014-1 (a DRRM Officer plus officers for administration and training,
-// research and planning, and operations and warning).
-
-export const OTHER_POSITION = 'Other (please specify)'
-
-export const SAR_POSITIONS: Array<{ group: string; positions: string[] }> = [
-  {
-    group: 'Organization leadership',
-    positions: [
-      'Head of Office / Chief',
-      'President / Chairperson',
-      'Executive Director',
-      'Team Commander',
-      'Team Leader',
-      'Deputy Team Leader',
-    ],
-  },
-  {
-    group: 'Local DRRM Office',
-    positions: [
-      'Local DRRM Officer (PDRRMO / CDRRMO / MDRRMO)',
-      'Administration and Training Officer',
-      'Research and Planning Officer',
-      'Operations and Warning Officer',
-    ],
-  },
-  {
-    group: 'Incident Command System',
-    positions: [
-      'Incident Commander',
-      'Deputy Incident Commander',
-      'Operations Section Chief',
-      'Planning Section Chief',
-      'Logistics Section Chief',
-      'Finance / Administration Section Chief',
-      'Safety Officer',
-      'Liaison Officer',
-      'Public Information Officer',
-    ],
-  },
-]
-
-/** The title to store: the picked position, or the typed one for "Other". */
-export function resolvedPosition(v: AdminInfoValues): string {
-  return v.position === OTHER_POSITION ? v.positionOther.trim() : v.position
 }
 
 // ── Documents ────────────────────────────────────────────────────────────────

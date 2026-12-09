@@ -144,7 +144,7 @@ class RegisterRequest(BaseModel):
     adminFirstName: str = Field(min_length=1, max_length=100)
     adminMiddleName: str | None = Field(default=None, max_length=100)   # not everyone has one
     adminLastName: str = Field(min_length=1, max_length=100)
-    adminPosition: str = Field(min_length=1, max_length=100)
+    adminPosition: str | None = Field(default=None, max_length=100)
     adminEmail: str = Field(min_length=3, max_length=254)
     adminPhone: str = Field(min_length=1, max_length=40)
     adminPassword: str = Field(min_length=1, max_length=200)
@@ -192,7 +192,7 @@ async def register(body: RegisterRequest) -> dict:
             "firstName": body.adminFirstName.strip(),
             "middleName": (body.adminMiddleName or "").strip() or None,
             "lastName": body.adminLastName.strip(),
-            "position": body.adminPosition.strip(),
+            "position": body.adminPosition.strip() if body.adminPosition else "",
             "phone": admin_phone,
             "role": "AGENCY_ADMIN",
             "agencyId": None,

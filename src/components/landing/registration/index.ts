@@ -9,12 +9,10 @@ export {
   AGENCY_TYPES,
   ORGANIZATION_TYPES,
   DOCUMENT_CATALOGUE,
-  OTHER_POSITION,
   categoryForType,
   documentsFor,
   emptyDocumentRecord,
   formatAddress,
-  resolvedPosition,
 } from './types'
 export type {
   AgencyInfoValues,

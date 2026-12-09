@@ -16,12 +16,10 @@ import {
   AdminInfoStep,
   DocumentsStep,
   DOCUMENT_CATALOGUE,
-  OTHER_POSITION,
   categoryForType,
   documentsFor,
   emptyDocumentRecord,
   formatAddress,
-  resolvedPosition,
 } from '../components/landing/registration'
 import type {
   AgencyInfoValues,
@@ -85,10 +83,6 @@ function validateAdminStep(values: AdminInfoValues): FieldErrors {
   if (middle && !NAME_PATTERN.test(middle)) errors['admin-middle-name'] = badName
   if (!last) errors['admin-last-name'] = 'Enter your last name.'
   else if (!NAME_PATTERN.test(last)) errors['admin-last-name'] = badName
-  if (!values.position) errors['admin-position'] = 'Select your position.'
-  if (values.position === OTHER_POSITION && !values.positionOther.trim()) {
-    errors['admin-position-other'] = 'Enter your position.'
-  }
   if (!EMAIL_PATTERN.test(values.email)) errors['admin-email'] = 'Enter a valid email address.'
   const phone = parsePhPhone(values.phone, ['mobile'])
   if (!phone.ok) errors['admin-phone'] = values.phone.trim() ? phone.error : 'Enter your mobile number.'
@@ -171,8 +165,6 @@ export function AuthPage() {
     firstName: '',
     middleName: '',
     lastName: '',
-    position: '',
-    positionOther: '',
     email: '',
     phone: '',
     password: '',
@@ -263,7 +255,6 @@ export function AuthPage() {
     if (showErrors(validateDocumentsStep(category, documents, documentErrors, agreedToTerms))) return
 
     const address = formatAddress(agency)
-    const position = resolvedPosition(admin)
 
     let created = registered
     if (!created) {
@@ -283,7 +274,7 @@ export function AuthPage() {
           adminFirstName: admin.firstName,
           adminMiddleName: admin.middleName,
           adminLastName: admin.lastName,
-          adminPosition: position,
+          adminPosition: undefined,
           adminEmail: admin.email,
           adminPhone: formatPhPhone(admin.phone, ['mobile']),
           adminPassword: admin.password,
@@ -336,7 +327,7 @@ export function AuthPage() {
       website: agency.agencyWebsite || undefined,
       agencyAdmin: {
         fullName: [admin.firstName, admin.middleName, admin.lastName].map((n) => n.trim()).filter(Boolean).join(' '),
-        position,
+        position: '',
         email: admin.email,
         phone: formatPhPhone(admin.phone, ['mobile']),
       },
@@ -456,7 +447,7 @@ export function AuthPage() {
               className={cn(
                 '@container hidden flex-1 overflow-x-hidden overflow-y-auto py-5 sm:py-6 lg:flex lg:min-w-0 lg:flex-col motion-safe:transition-[flex-grow,opacity,transform] motion-safe:duration-500 motion-safe:ease-out',
                 mode === 'signup'
-                  ? 'translate-x-0 px-6 opacity-100 sm:px-10 lg:pl-10 lg:justify-center'
+                  ? 'translate-x-0 px-6 opacity-100 sm:px-10 lg:justify-start lg:pl-10'
                   : 'lg:flex-none lg:basis-0 lg:-translate-x-3 lg:px-0 lg:opacity-0',
               )}
               inert={mode === 'signin' ? true : undefined}
@@ -489,7 +480,7 @@ export function AuthPage() {
                       key={currentStep}
                       className={cn(
                         'motion-safe:animate-step-in',
-                        currentStep < 2 && 'flex flex-1 flex-col justify-center',
+                        currentStep < 2 && 'flex flex-col',
                       )}
                     >
                       {currentStep === 0 ? (

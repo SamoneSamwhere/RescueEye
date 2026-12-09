@@ -17,7 +17,7 @@ interface CreateAgencyInput {
   adminFirstName: string
   adminMiddleName: string
   adminLastName: string
-  adminPosition: string
+  adminPosition?: string
   adminEmail: string
   adminPhone: string
   adminPassword: string

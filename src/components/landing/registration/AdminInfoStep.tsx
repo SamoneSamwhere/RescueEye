@@ -3,12 +3,8 @@ import { Field, Input } from '../../ui'
 import { PasswordInput } from '../../profile/PasswordInput'
 import { formatPhPhone } from '../../../lib/phone'
 import { IconInput } from './IconInput'
-import { OTHER_POSITION, SAR_POSITIONS } from './types'
 import type { FieldErrors } from '../../../hooks/useFieldErrors'
 import type { AdminInfoValues } from './types'
-
-const selectClasses =
-  'h-9 w-full rounded-md border border-border-strong bg-surface px-2 text-sm text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-[invalid=true]:border-danger'
 
 interface AdminInfoStepProps {
   values: AdminInfoValues
@@ -62,48 +58,6 @@ export function AdminInfoStep({ values, errors, onChange }: AdminInfoStepProps) 
       </div>
 
       <div className="grid grid-cols-1 gap-3 @sm:grid-cols-2">
-        <Field
-          label="Position / Designation"
-          htmlFor="admin-position"
-          error={errors['admin-position']}
-          className={values.position === OTHER_POSITION ? undefined : '@sm:col-span-2'}
-        >
-          <select
-            id="admin-position"
-            aria-invalid={!!errors['admin-position']}
-            value={values.position}
-            onChange={(event) => onChange({ position: event.target.value })}
-            className={selectClasses}
-          >
-            <option value="" disabled>
-              Select your position
-            </option>
-            {SAR_POSITIONS.map((group) => (
-              <optgroup key={group.group} label={group.group}>
-                {group.positions.map((position) => (
-                  <option key={position} value={position}>
-                    {position}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-            <option value={OTHER_POSITION}>{OTHER_POSITION}</option>
-          </select>
-        </Field>
-
-        {values.position === OTHER_POSITION ? (
-          <Field label="Your Position" htmlFor="admin-position-other" error={errors['admin-position-other']}>
-            <Input
-              id="admin-position-other"
-              invalid={!!errors['admin-position-other']}
-              value={values.positionOther}
-              onChange={(event) => onChange({ positionOther: event.target.value })}
-              placeholder="e.g. Rescue Operations Coordinator"
-              required
-            />
-          </Field>
-        ) : null}
-
         <Field label="Email Address" htmlFor="admin-email" error={errors['admin-email']}>
           <IconInput
             id="admin-email"
