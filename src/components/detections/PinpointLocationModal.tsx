@@ -34,15 +34,20 @@ interface PinpointLocationModalProps {
 }
 
 /**
- * Where Command Staff say a detection is. Nothing is placed until they click
- * the map (or type coordinates), and nothing is saved until Confirm Location.
+ * Where Command Staff say a detection is. The pin starts where the camera was,
+ * when that is known, as a suggestion to check and drag; otherwise they place
+ * it. Nothing is saved until Confirm Location.
  * Mounted only while open, so each opening starts clean.
  */
 export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointLocationModalProps) {
   const { detections, incidents, missions, assignDetectionLocation } = useCommandStaffData()
   const toast = useToast()
   const original = detection.location ?? null
-  const [point, setPoint] = useState<GeoPoint | null>(original)
+  const [suggested] = useState<GeoPoint | null>(() => {
+    const at = detection.sourcePosition
+    return !original && at ? { lat: Number(at.lat.toFixed(6)), lng: Number(at.lng.toFixed(6)) } : null
+  })
+  const [point, setPoint] = useState<GeoPoint | null>(original ?? suggested)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
@@ -76,8 +81,9 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
     map.current?.fitBounds(latLng(centre.lat, centre.lng).toBounds(Math.max(accuracyM * 2, 100)), { maxZoom: 17 })
   }, [])
 
-  // An unplaced detection opens on where Command Staff are. If that is not shared, the map stays at `start`.
-  const placed = !!original
+  // With no pin yet, the map opens on where Command Staff are. If that is not shared, it stays at `start`.
+  // With one, it stays on the pin: they must see the spot they are confirming.
+  const placed = !!original || !!suggested
   useEffect(() => {
     if (placed) return
     let closed = false
@@ -130,6 +136,8 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
   )
 
   const incident = incidents.find((i) => i.detectionId === detection.id)
+  const camera = detection.sourcePosition?.source === 'pilot' ? 'pilot' : 'drone'
+  const isSuggestion = !!suggested && point?.lat === suggested.lat && point?.lng === suggested.lng
   const respondersSent = !!incident && missions.some((m) => m.incidentId === incident.id && m.status !== 'DECLINED')
   // An automatic position may be confirmed as it is; one already assigned has nothing to save.
   const unchanged =
@@ -208,7 +216,11 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
       open
       onClose={close}
       title={original ? 'Edit Location' : 'Pinpoint Location'}
-      description="Click the map where it is, then drag the pin to adjust."
+      description={
+        suggested
+          ? `The pin starts where the ${camera} was. Move it if the detection is somewhere else, then confirm.`
+          : 'Click the map where it is, then drag the pin to adjust.'
+      }
       className="max-w-5xl"
       footer={
         <>
@@ -312,9 +324,14 @@ export function PinpointLocationModal({ detection, onClose, onSaved }: PinpointL
               Now: <GeolocationBadge status={geolocationStatusOf(detection)} />
             </div>
           ) : null}
+          {isSuggestion ? (
+            <p className="rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-xs text-warning-fg">
+              Suggested location, not confirmed yet. Check it against the picture.
+            </p>
+          ) : null}
           {reference ? (
             <p className="text-xs text-foreground-secondary">
-              The purple circle is where the {detection.sourcePosition?.source === 'pilot' ? 'pilot' : 'drone'} was. Use it only as a guide.{' '}
+              The purple circle is where the {camera} was. Use it only as a guide.{' '}
               <button
                 type="button"
                 onClick={() => {
