@@ -44,7 +44,7 @@ export interface ServerIssue {
   message: string
 }
 
-/** Something the server stepped in on or warns about, shown to Command Staff until dismissed. */
+/** Something the server stepped in on or warns about, shown briefly to Command Staff. */
 export interface ServerNotice {
   id: string
   severity: 'warning' | 'critical' | 'info'
@@ -165,10 +165,12 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
         const next = message.redispatchedTo
           ? ' The next nearest available responder was alerted automatically.'
           : ' Choose another responder for this incident.'
+        // One notice per incident: several declined dispatches for it would all say the same thing.
+        const id = `incident-${message.mission.incidentId}`
         setNotices((prev) => [
-          ...prev.filter((n) => n.id !== message.mission.id),
+          ...prev.filter((n) => n.id !== id),
           {
-            id: message.mission.id,
+            id,
             severity: message.redispatchedTo ? 'warning' : 'critical',
             message: `A dispatch for incident ${message.mission.incidentId} ${why}.${next}`,
             at: new Date().toISOString(),
@@ -230,7 +232,7 @@ export function LiveUpdatesProvider({ children }: { children: ReactNode }) {
     return true
   }
 
-  const dismissNotice = (id: string) => setNotices((prev) => prev.filter((n) => n.id !== id))
+  const dismissNotice = useCallback((id: string) => setNotices((prev) => prev.filter((n) => n.id !== id)), [])
   const onServerCasualty = useCallback((listener: (detection: Detection) => void) => {
     casualtyListeners.current.add(listener)
     return () => {
