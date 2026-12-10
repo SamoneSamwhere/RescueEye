@@ -84,9 +84,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     // always means the Python service isn't running.
     throw new ApiError(`Cannot reach the detection API at ${API_BASE_URL}. Check that it is running, and that this page’s origin (${window.location.origin}) is in the API’s ALLOWED_ORIGINS.`, 0)
   }
-  // A rejected token on anything but sign-in itself means the session is over.
-  if (response.status === 401 && !path.startsWith('/auth/')) notifySessionExpired()
-  if (!response.ok) throw await toApiError(response)
+  if (!response.ok) {
+    const error = await toApiError(response)
+    // A rejected token on anything but sign-in itself means the session is over.
+    if (response.status === 401 && !path.startsWith('/auth/')) notifySessionExpired(error.message)
+    throw error
+  }
   if (response.status === 204) return undefined as T
   return (await response.json()) as T
 }

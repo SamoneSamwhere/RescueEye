@@ -11,6 +11,7 @@ import { MobileTopBar } from './MobileTopBar'
 import { MobileBottomNav } from './MobileBottomNav'
 import { DashboardBackdrop } from './DashboardBackdrop'
 import { PageTransition } from './PageTransition'
+import { SubscriptionNotice } from '../system/SubscriptionNotice'
 import type { NavItem } from '../../types/nav'
 import type { AppNotification } from '../../types/notification'
 
@@ -60,6 +61,7 @@ export function MobileShell({ navItems, notifications = [], children }: MobileSh
     // container, which stops the sticky top bar from sticking to the screen.
     <div className="relative mx-auto flex min-h-screen w-full max-w-md flex-col overflow-x-clip border-x border-border bg-background">
       <MobileTopBar notifications={[...alertNotifications, ...otherNotifications]} historyHref={ROUTES.fieldResponderNotifications} />
+      <SubscriptionNotice />
       {/* Bottom padding = the floating nav's height, so the last content clears it. */}
       <main className="relative flex-1 pb-[calc(5.5rem+env(safe-area-inset-bottom))]">
         <DashboardBackdrop />

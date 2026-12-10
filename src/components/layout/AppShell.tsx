@@ -7,6 +7,7 @@ import type { AppNotification } from '../../types/notification'
 import { Sidebar } from './Sidebar'
 import { Topbar } from './Topbar'
 import { DashboardBackdrop } from './DashboardBackdrop'
+import { SubscriptionNotice } from '../system/SubscriptionNotice'
 
 interface AppShellProps {
   navItems?: NavItem[]
@@ -41,6 +42,7 @@ export function AppShell({ navItems = [], user, notifications = [], onLogout, ch
           notifications={notifications}
           onMenuClick={() => setMobileNavOpen(true)}
         />
+        <SubscriptionNotice />
         {/* h-screen + min-h-0 above keeps the whole shell pinned to the viewport, so this
             is the only element that ever scrolls — no more nested body+main scrollbars, and
             [scrollbar-gutter:stable] keeps its width constant whether or not the scrollbar is

@@ -62,9 +62,39 @@ export function withToken(url: string): string {
 
 const EXPIRED_EVENT = 'rescueeye:session-expired'
 
-/** The API rejected the token (expired, or the server's secret changed): sign the user out. */
-export function notifySessionExpired() {
+const ENDED_REASON_KEY = 'rescueeye.sessionEndedReason'
+
+/**
+ * The API rejected the token (expired, the server's secret changed, or the
+ * agency was deactivated or its subscription ended): sign the user out.
+ * `reason`, the API's own words, is shown on the sign-in page.
+ */
+export function notifySessionExpired(reason?: string) {
+  if (reason) {
+    try {
+      window.sessionStorage.setItem(ENDED_REASON_KEY, reason)
+    } catch {
+      // Storage blocked: the user is still signed out, just without the reason.
+    }
+  }
   window.dispatchEvent(new Event(EXPIRED_EVENT))
+}
+
+/** Why the last session ended, if the API said; cleared with clearSessionEndedReason. */
+export function peekSessionEndedReason(): string | null {
+  try {
+    return window.sessionStorage.getItem(ENDED_REASON_KEY)
+  } catch {
+    return null
+  }
+}
+
+export function clearSessionEndedReason() {
+  try {
+    window.sessionStorage.removeItem(ENDED_REASON_KEY)
+  } catch {
+    // nothing to clear
+  }
 }
 
 export function onSessionExpired(handler: () => void): () => void {

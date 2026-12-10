@@ -68,6 +68,7 @@ API paths are inside `api/`, website paths inside `src/`.
 | Feature | API | Website |
 |---|---|---|
 | Sign-in and passwords | `routers/auth.py`, `services/accounts/auth.py`, `services/accounts/login_limiter.py` | `features/auth/`, `pages/AuthPage.tsx` |
+| Agency subscriptions (payments, warning, grace period, sign-in block) | `services/accounts/subscription.py`, `routers/records.py` (payments), `routers/deps.py` (checked on every request), `supabase/migrations/13_agency_subscription.sql` | `components/system-admin/AgencySubscriptionModal.tsx`, `components/system/SubscriptionNotice.tsx` |
 | Agency registration documents | `routers/agency_documents.py` | `pages/system-admin/SystemAdminAgencyValidationDetailPage.tsx` |
 | Who may change which records | `routers/records.py`, `routers/deps.py` | `db/` |
 | Database connection | `services/system/supabase_db.py` | `lib/supabase.ts` |

@@ -3,6 +3,7 @@ import type { FormEvent } from 'react'
 import { Navigate, useSearchParams } from 'react-router-dom'
 import { Building2, CheckCircle2, LogIn } from 'lucide-react'
 import { useAuth, ROLE_HOME_ROUTE } from '../features/auth'
+import { clearSessionEndedReason, peekSessionEndedReason } from '../lib/sessionToken'
 import { IS_RESPONDER_APP } from '../lib/appTarget'
 import { ServerAddressSetting } from '../components/field-responder/ServerAddressSetting'
 import { Field, FormError, Input, Button } from '../components/ui'
@@ -140,7 +141,9 @@ export function AuthPage() {
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [loginError, setLoginError] = useState<string | null>(null)
+  // Why the last session ended, when the API said (agency deactivated, subscription ended...).
+  const [loginError, setLoginError] = useState<string | null>(() => peekSessionEndedReason())
+  useEffect(() => clearSessionEndedReason(), [])
   const [isLoggingIn, setIsLoggingIn] = useState(false)
 
   const [currentStep, setCurrentStep] = useState(0)

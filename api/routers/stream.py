@@ -27,7 +27,7 @@ from PIL import Image, ImageDraw
 from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import Response, StreamingResponse
 
-from routers.deps import current_user, require_roles, websocket_user
+from routers.deps import current_user, require_roles, websocket_user, require_operating
 from services.accounts import auth
 from services.system import supabase_db
 from services.video import drone_ingest
@@ -394,6 +394,7 @@ async def add_live_feed(payload: dict = Body(...), user: auth.Principal = FEED_M
         raise HTTPException(400, "A 'source' URL or path is required.")
     if "://" in source:
         _check_stream_url(source)
+        await require_operating(user)   # no new drone streams in the subscription's grace period
         drone = await _registered_drone(payload.get("droneId"), user)
         label = drone.get("callsign") or label
     else:
@@ -475,7 +476,7 @@ async def feed_video(ws: WebSocket, feed_id: str):
     """
     from services.video import video_stream
 
-    user = websocket_user(ws)
+    user = await websocket_user(ws)
     if user is None:
         await ws.close(code=4401, reason="sign in required")
         return

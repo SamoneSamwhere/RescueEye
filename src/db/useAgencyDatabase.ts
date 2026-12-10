@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
 import { api, ApiError, apiErrorText, apiUrl } from '../lib/apiClient'
+import type { PaymentInput, SubscriptionPayment, SubscriptionState } from '../types/subscription'
 
 interface CreateAgencyInput {
   agencyName: string
@@ -38,6 +39,9 @@ export interface DbAgency {
   registrationStatus: 'PENDING' | 'APPROVED' | 'REJECTED'
   accountStatus: 'ACTIVE' | 'INACTIVE' | null
   subscriptionStatus: 'ACTIVE' | 'EXPIRED' | 'SUSPENDED'
+  /** Present once supabase/migrations/13_agency_subscription.sql has run. */
+  subscriptionStartsAt?: string | null
+  subscriptionEndsAt?: string | null
   createdBy: number
   createdAt: string
   validatedBy: number | null
@@ -174,8 +178,31 @@ export function useAgencyDatabase() {
     }
   }
 
+  /** Every agency's subscription as the API enforces it, by agency id; empty if it cannot be loaded. */
+  const getSubscriptions = async (): Promise<Record<string, SubscriptionState>> => {
+    try {
+      return (await api.get<{ items: Record<string, SubscriptionState> }>('/records/subscriptions')).items
+    } catch (err) {
+      console.error('Get subscriptions error:', err)
+      return {}
+    }
+  }
+
+  const getPayments = async (agencyId: number): Promise<SubscriptionPayment[]> =>
+    (await api.get<{ items: SubscriptionPayment[] }>(`/records/agencies/${agencyId}/payments`)).items
+
+  /** Throws ApiError with the API's own wording when the payment is refused. */
+  const recordPayment = async (agencyId: number, input: PaymentInput) =>
+    api.post<{ payment: SubscriptionPayment; subscription: SubscriptionState }>(
+      `/records/agencies/${agencyId}/payments`,
+      input,
+    )
+
   return {
     createAgency,
+    getSubscriptions,
+    getPayments,
+    recordPayment,
     uploadRegistrationDocument,
     getAgencies,
     approveAgency,

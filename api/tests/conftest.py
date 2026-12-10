@@ -75,6 +75,25 @@ def _fresh_login_limits():
 
 
 @pytest.fixture(autouse=True)
+def _agencies_paid_up(request, monkeypatch):
+    """
+    Every agency counts as active and paid up, so the per-request subscription
+    check (routers/deps.py) never reaches the real database. Tests of the
+    check itself (tests/test_subscription.py) are marked `real_subscription`.
+    """
+    from services.accounts import subscription
+    subscription.forget()
+    if request.node.get_closest_marker("real_subscription"):
+        yield
+    else:
+        async def allow(agency_id, *, fresh=False):
+            return subscription._ALLOW_ALL
+        monkeypatch.setattr(subscription, "agency_access", allow)
+        yield
+    subscription.forget()
+
+
+@pytest.fixture(autouse=True)
 def _no_casualty_hold(monkeypatch):
     """
     Most gate tests judge a body on two sightings a second or two apart and

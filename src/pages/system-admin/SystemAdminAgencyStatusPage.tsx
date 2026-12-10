@@ -5,7 +5,7 @@ import { AgencyStatusTable } from '../../components/system-admin'
 import { useSystemAdminData } from '../../features/system-admin'
 
 export function SystemAdminAgencyStatusPage() {
-  const { agencies, setAgencyAccountStatus } = useSystemAdminData()
+  const { agencies, setAgencyAccountStatus, loadPayments, recordPayment } = useSystemAdminData()
 
   const approvedAgencies = agencies
     .filter((a) => a.registrationStatus === 'APPROVED')
@@ -15,13 +15,18 @@ export function SystemAdminAgencyStatusPage() {
     <>
       <PageHeader
         title="Manage Agency"
-        description="Activate or deactivate approved agencies. Deactivating never deletes the agency record."
+        description="Activate or deactivate approved agencies and record their subscription payments. Deactivating never deletes the agency record."
       />
 
       <div className="flex flex-col gap-4 px-4 py-4">
         <Reveal>
           <Panel title={`Approved Agencies (${approvedAgencies.length})`}>
-            <AgencyStatusTable agencies={approvedAgencies} onSetStatus={setAgencyAccountStatus} />
+            <AgencyStatusTable
+              agencies={approvedAgencies}
+              onSetStatus={setAgencyAccountStatus}
+              loadPayments={loadPayments}
+              recordPayment={recordPayment}
+            />
           </Panel>
         </Reveal>
       </div>

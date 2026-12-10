@@ -8,6 +8,7 @@ POST /auth/register     organization sign-up: inactive Agency Admin + pending ag
 POST /auth/users        Agency Admin adds Command Staff / Field Responder to their agency
 POST /auth/password     change your own password
 GET  /auth/me           the session the token describes
+GET  /auth/subscription your agency's subscription: end date and any warning
 """
 from __future__ import annotations
 
@@ -17,8 +18,8 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from routers.deps import current_user, require_roles
-from services.accounts import auth, login_limiter, validation
+from routers.deps import current_user, require_operating, require_roles
+from services.accounts import auth, login_limiter, subscription, validation
 from services.system import supabase_db
 
 logger = logging.getLogger("rescueeye.auth")
@@ -51,7 +52,8 @@ async def _user_by_email(email: str) -> dict | None:
     return rows[0] if rows else None
 
 
-def _session_payload(user: dict, agency_name: str | None, token: str) -> dict:
+def _session_payload(user: dict, agency_name: str | None, token: str,
+                     access: subscription.Access | None = None) -> dict:
     name = " ".join(p for p in (user.get("firstName"), user.get("lastName")) if p).strip()
     return {
         "token": token,
@@ -65,6 +67,7 @@ def _session_payload(user: dict, agency_name: str | None, token: str) -> dict:
             "agencyId": str(user["agencyId"]) if user.get("agencyId") is not None else None,
             "agencyName": agency_name,
         },
+        "subscription": access.to_dict() if access else None,
     }
 
 
@@ -99,12 +102,20 @@ async def login(body: LoginRequest, request: Request) -> dict:
         logger.info(f"[auth] user {user['id']} password hash upgraded to bcrypt")
 
     agency_name = None
+    access = None
     if user.get("agencyId") is not None:
         agencies = await _run(supabase_db.select("agency", id=user["agencyId"]))
         agency_name = agencies[0].get("name") if agencies else None
+        if user["role"] != "SYSTEM_ADMIN":
+            # A deactivated agency, or one past its grace period, cannot sign in.
+            access = subscription.access_for(agencies[0]) if agencies else None
+            if access is None or not access.can_sign_in:
+                raise HTTPException(403, access.message if access else
+                                    "Your agency no longer exists in RescueEye. Contact the RescueEye administrator.")
+            subscription.forget(user["agencyId"])
 
     token = auth.issue_token(str(user["id"]), user["role"], str(user["agencyId"]) if user.get("agencyId") else None)
-    return _session_payload(user, agency_name, token)
+    return _session_payload(user, agency_name, token, access)
 
 
 class DemoLoginRequest(BaseModel):
@@ -126,6 +137,14 @@ async def demo_login(body: DemoLoginRequest) -> dict:
 @router.get("/me")
 async def me(user: auth.Principal = Depends(current_user)) -> dict:
     return {"id": user.user_id, "role": user.role, "agencyId": user.agency_id, "demo": user.demo}
+
+
+@router.get("/subscription")
+async def my_subscription(user: auth.Principal = Depends(current_user)) -> dict:
+    """The caller's agency's subscription, for the warning banner. None for System Admins and demo sessions."""
+    if not subscription.applies_to(user.role, user.agency_id, user.demo):
+        return {"subscription": None}
+    return {"subscription": (await subscription.agency_access(user.agency_id)).to_dict()}
 
 
 # ── Organization sign-up ─────────────────────────────────────────────────────
@@ -254,6 +273,7 @@ class CreateStaffRequest(BaseModel):
 async def create_staff(body: CreateStaffRequest, user: auth.Principal = Depends(require_roles("AGENCY_ADMIN"))) -> dict:
     if user.db_id is None or not (user.agency_id or "").isdigit():
         raise HTTPException(403, "Demo accounts cannot create real users.")
+    await require_operating(user)
     try:
         staff_email = validation.email(body.email)
         # Responders are paged by SMS, so theirs is required; any personal number must be mobile.

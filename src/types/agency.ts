@@ -1,5 +1,6 @@
 import type { AccountStatus } from './common'
 import type { DocumentId } from '../components/landing/registration/types'
+import type { SubscriptionState } from './subscription'
 
 /** System Admin reviews a new agency's registration before it can operate. */
 export type AgencyRegistrationStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'RESUBMISSION_REQUIRED'
@@ -45,4 +46,6 @@ export interface Agency {
   reviewedAt?: string
   /** Rejection reason, or corrections requested for resubmission. Shown to the agency admin. */
   reviewNotes?: string
+  /** As the API enforces it; absent if it could not be loaded. */
+  subscription?: SubscriptionState
 }

@@ -29,7 +29,7 @@ router = APIRouter()
 @router.websocket("/ws")
 async def live_updates(ws: WebSocket) -> None:
     # Browsers cannot set headers on a WebSocket, so the token rides in ?token=.
-    user = websocket_user(ws)
+    user = await websocket_user(ws)
     if user is None:
         await ws.close(code=4401, reason="sign in required")
         return

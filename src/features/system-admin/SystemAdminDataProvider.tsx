@@ -8,6 +8,7 @@ import { supabase } from '../../lib/supabase'
 import { api, apiUrl } from '../../lib/apiClient'
 import { withToken } from '../../lib/sessionToken'
 import type { AgencyDocument } from '../../types/agency'
+import type { PaymentInput, SubscriptionPayment, SubscriptionState } from '../../types/subscription'
 import {
   categoryForType,
   DOCUMENT_CATALOGUE,
@@ -25,6 +26,10 @@ interface SystemAdminDataContextValue {
   resubmitAgency: (agencyId: string) => Promise<void>
   /** False when it could not be saved. */
   setAgencyAccountStatus: (agencyId: string, status: AgencyAccountStatus) => Promise<boolean>
+  /** The agency's recorded subscription payments, newest first. Throws if they cannot be loaded. */
+  loadPayments: (agencyId: string) => Promise<SubscriptionPayment[]>
+  /** Records a payment and refreshes the list. Throws ApiError with the API's reason if refused. */
+  recordPayment: (agencyId: string, input: PaymentInput) => Promise<SubscriptionState>
 }
 
 const SystemAdminDataContext = createContext<SystemAdminDataContextValue | undefined>(undefined)
@@ -137,7 +142,11 @@ export function SystemAdminDataProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    const mapped = dbAgencies.map((a) => mapDbAgencyToAgency(a, creatorsById.get(a.createdBy)))
+    const subscriptions = await db.getSubscriptions()
+    const mapped = dbAgencies.map((a) => ({
+      ...mapDbAgencyToAgency(a, creatorsById.get(a.createdBy)),
+      subscription: subscriptions[String(a.id)],
+    }))
     const withDocuments = await Promise.all(
       mapped.map(async (agency) => ({ ...agency, documents: await loadDocuments(agency) })),
     )
@@ -181,6 +190,14 @@ export function SystemAdminDataProvider({ children }: { children: ReactNode }) {
     return ok
   }
 
+  const loadPayments = (agencyId: string) => db.getPayments(Number(agencyId))
+
+  async function recordPayment(agencyId: string, input: PaymentInput) {
+    const res = await db.recordPayment(Number(agencyId), input)
+    await refresh()
+    return res.subscription
+  }
+
   return (
     <SystemAdminDataContext.Provider
       value={{
@@ -192,6 +209,8 @@ export function SystemAdminDataProvider({ children }: { children: ReactNode }) {
         requestResubmission,
         resubmitAgency,
         setAgencyAccountStatus,
+        loadPayments,
+        recordPayment,
       }}
     >
       {children}
